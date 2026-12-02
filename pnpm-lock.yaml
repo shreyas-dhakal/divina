@@ -315,6 +315,18 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/remote-store:
+    dependencies:
+      '@divina/core':
+        specifier: workspace:*
+        version: link:../core
+      '@divina/spec':
+        specifier: workspace:*
+        version: link:../spec
+      vitest:
+        specifier: ^2.1.0
+        version: 2.1.9(@types/node@22.20.7)(lightningcss@1.33.0)(supports-color@7.2.0)
+
   packages/spec: {}
 
 packages:
