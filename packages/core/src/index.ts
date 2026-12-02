@@ -49,3 +49,7 @@ export type PromisesForFiles = (promises: PromiseRecord[], paths: string[]) => M
 
 /** Parse a unified diff (git diff output) into a Diff. */
 export type ParseUnifiedDiff = (patch: string) => Diff;
+
+export { detect, promisesForFiles } from "./detect.js";
+export { parseUnifiedDiff } from "./diff.js";
+export { LocalStore, createLocalStore, validatePromiseRecord, DEFAULT_PROMISES_PATH } from "./local-store.js";

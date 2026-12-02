@@ -1,0 +1,13 @@
+[
+  {
+    "id": "refund-30",
+    "promise": "Annual plan customers can get a refund within 30 days.",
+    "value": { "refund_window_days": 30 },
+    "scope": { "plan": "annual" },
+    "source": "ToS 4.2",
+    "severity": "block",
+    "enforce": true,
+    "anchors": { "files": ["src/billing/**"], "symbols": ["refundWindow"], "keys": ["REFUND_WINDOW_DAYS"], "literals": ["30"] }
+  },
+  { "id": "unanchored", "promise": "We care.", "source": "Sales call", "severity": "info" }
+]
