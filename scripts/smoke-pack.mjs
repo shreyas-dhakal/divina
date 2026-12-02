@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { constants } from "node:fs";
+import { access, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = await realpath(fileURLToPath(new URL("..", import.meta.url)));
+const packages = ["spec", "core", "mcp", "cli"];
+const shebang = "#!/usr/bin/env node";
+const bins = {
+  cli: ["divina", "dist/index.js"],
+  mcp: ["divina-mcp", "dist/bin.js"],
+};
+const promiseId = "refund-window-annual";
+const promises = `# Promises
+
+## ${promiseId}
+- promise: Annual plans can be refunded within 30 days
+- source: Example terms of service
+- severity: review
+- anchors:
+  - files: src/refunds.ts
+`;
+const diff = `diff --git a/src/refunds.ts b/src/refunds.ts
+--- a/src/refunds.ts
++++ b/src/refunds.ts
+@@ -1 +1 @@
+-const refundDays = 30;
++const refundDays = 14;
+`;
+
+function run(command, args, options) {
+  return execFileSync(command, args, { encoding: "utf8", stdio: "inherit", ...options });
+}
+
+async function checkMcp(command, cwd, version) {
+  const require = createRequire(join(cwd, "package.json"));
+  const fromMcp = createRequire(require.resolve("@divina/mcp"));
+  const { Client } = fromMcp("@modelcontextprotocol/sdk/client/index.js");
+  const { StdioClientTransport } = fromMcp("@modelcontextprotocol/sdk/client/stdio.js");
+  const client = new Client({ name: "divina-pack-smoke", version });
+  const transport = new StdioClientTransport({ command, cwd });
+  try {
+    await client.connect(transport);
+    const { tools } = await client.listTools();
+    const names = tools.map(({ name }) => name).sort();
+    assert.deepEqual(names, [
+      "explain_promise",
+      "list_promises",
+      "promises_for_diff",
+      "promises_for_files",
+      "suggest_anchors",
+    ]);
+    console.log(`divina-mcp initialize + tools/list: ${names.join(", ")}`);
+  } finally {
+    await client.close();
+  }
+}
+
+const temp = await realpath(tmpdir());
+const fromRoot = relative(root, temp);
+assert.ok(fromRoot === ".." || fromRoot.startsWith(`..${sep}`), "Temporary directory must be outside the repo");
+const scratch = await mkdtemp(join(temp, "divina-pack-"));
+try {
+  run("pnpm", ["build"], { cwd: root });
+  const manifests = new Map();
+  for (const name of packages) {
+    const manifest = JSON.parse(await readFile(join(root, "packages", name, "package.json"), "utf8"));
+    manifests.set(manifest.name, manifest);
+  }
+
+  const tarballs = [];
+  for (const name of packages) {
+    const cwd = join(root, "packages", name);
+    const manifest = manifests.get(`@divina/${name}`);
+    const { version } = manifest;
+    if (bins[name]) {
+      const [command, target] = bins[name];
+      assert.equal(manifest.bin[command], target);
+      const built = await readFile(join(cwd, target), "utf8");
+      assert.equal(built.split("\n", 1)[0], shebang, `${command} built shebang`);
+    }
+
+    run("pnpm", ["pack", "--silent", "--pack-destination", scratch], { cwd });
+    const tarball = join(scratch, `divina-${name}-${version}.tgz`);
+    tarballs.push(tarball);
+    const packed = JSON.parse(run("tar", ["-xOf", tarball, "package/package.json"], {
+      stdio: ["ignore", "pipe", "inherit"],
+    }));
+    assert.equal(packed.name, manifest.name);
+    assert.equal(packed.version, version);
+    const rewritten = [];
+    for (const [dependency, range] of Object.entries(manifest.dependencies ?? {})) {
+      if (range !== "workspace:*") continue;
+      const dependencyVersion = manifests.get(dependency).version;
+      assert.equal(packed.dependencies?.[dependency], dependencyVersion, `${packed.name} dependency ${dependency}`);
+      rewritten.push(`${dependency}@${dependencyVersion}`);
+    }
+    console.log(`Packed ${packed.name}@${version}${rewritten.length ? ` (${rewritten.join(", ")})` : ""}`);
+  }
+
+  await writeFile(join(scratch, "package.json"), JSON.stringify({ private: true }));
+  run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", ...tarballs], { cwd: scratch });
+  for (const [name, [command, target]] of Object.entries(bins)) {
+    const installed = join(scratch, "node_modules", "@divina", name, target);
+    const source = await readFile(installed, "utf8");
+    assert.equal(source.split("\n", 1)[0], shebang, `${command} installed shebang`);
+    await access(join(scratch, "node_modules", ".bin", command), constants.X_OK);
+    await access(installed, constants.X_OK);
+    console.log(`Verified ${command} shebang and installed executable`);
+  }
+
+  const divina = join(scratch, "node_modules", ".bin", "divina");
+  const promisesFile = join(scratch, "PROMISES.md");
+  run("npx", ["--no", "--offline", "divina", "init"], { cwd: scratch });
+  await access(promisesFile);
+  await writeFile(promisesFile, promises);
+  run(divina, ["validate"], { cwd: scratch });
+  const check = run(divina, ["check", "--diff", "-"], {
+    cwd: scratch,
+    stdio: ["pipe", "pipe", "inherit"],
+    input: diff,
+  });
+  assert.match(check, new RegExp(`Touches 1 promise\\b[\\s\\S]*${promiseId}`));
+  process.stdout.write(check);
+  await checkMcp(join(scratch, "node_modules", ".bin", "divina-mcp"), scratch, manifests.get("@divina/mcp").version);
+  console.log("Package smoke test passed.");
+} finally {
+  await rm(scratch, { recursive: true, force: true });
+}
