@@ -1,1 +1,103 @@
-export {};
+import {
+  detect,
+  parseUnifiedDiff,
+  promisesForFiles,
+  type Match,
+  type PromiseRecord,
+  type PromiseStore,
+} from "@divina/core";
+import type { Anchors } from "@divina/spec";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+
+const anchorShape = {
+  files: z.array(z.string()).optional().describe("Repository-relative file globs."),
+  symbols: z.array(z.string()).optional().describe("Exact function, class, or variable names."),
+  keys: z.array(z.string()).optional().describe("Configuration or feature-flag keys."),
+  literals: z.array(z.string()).optional().describe("Distinctive literal values or patterns from the code."),
+  confirmed: z.boolean().optional().describe("Leave unset or false until a human confirms."),
+} satisfies Record<keyof Anchors, z.ZodType>;
+
+const anchorSchema = z.strictObject(anchorShape) satisfies z.ZodType<Anchors>;
+const anchorsSchema = z.toJSONSchema(anchorSchema);
+
+const idInput = { id: z.string().min(1).describe("ID of an existing promise.") };
+const readOnly = { readOnlyHint: true, openWorldHint: false };
+
+function result(data: Record<string, unknown>): CallToolResult {
+  return {
+    structuredContent: data,
+    content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+  };
+}
+
+function summarize({ id, promise, severity, source, owner }: PromiseRecord) {
+  return { id, promise, severity, source, ...(owner === undefined ? {} : { owner }) };
+}
+
+function describeMatches(promises: PromiseRecord[], matches: Match[]) {
+  const byId = new Map(promises.map((promise) => [promise.id, promise]));
+  return matches.map(({ promiseId, reasons }) => {
+    const promise = byId.get(promiseId);
+    if (!promise) {
+      throw new Error(`Match refers to unknown promise ID ${JSON.stringify(promiseId)}.`);
+    }
+    return { ...summarize(promise), reasons };
+  });
+}
+
+export function createServer(store: PromiseStore): McpServer {
+  const server = new McpServer({ name: "divina", version: "0.0.0" });
+
+  async function getPromise(id: string): Promise<PromiseRecord> {
+    const promise = await store.get(id);
+    if (!promise) {
+      throw new Error(`Unknown promise ID ${JSON.stringify(id)}. Use list_promises to find available IDs.`);
+    }
+    return promise;
+  }
+
+  server.registerTool("list_promises", {
+    description: "Call when you need an inventory of recorded commitments or need to look up a promise ID. Returns each promise's summary, severity, source, and owner when available.",
+    inputSchema: z.strictObject({}),
+    annotations: readOnly,
+  }, async () => result({ promises: (await store.list()).map(summarize) }));
+
+  server.registerTool("explain_promise", {
+    description: "Call when you need the full record for a known promise ID, for example to check its source, scope, structured value, or anchors before making a decision.",
+    inputSchema: idInput,
+    annotations: readOnly,
+  }, async ({ id }) => result({ promise: await getPromise(id) }));
+
+  server.registerTool("promises_for_files", {
+    description: "Call before editing code. Provide the repository-relative paths you plan to edit to see which promises may apply and why.",
+    inputSchema: { paths: z.array(z.string()).describe("Repository-relative paths of files you plan to edit.") },
+    annotations: readOnly,
+  }, async ({ paths }) => {
+    const promises = await store.list();
+    return result({ promises: describeMatches(promises, promisesForFiles(promises, paths)) });
+  });
+
+  server.registerTool("promises_for_diff", {
+    description: "Call after editing or when reviewing a change. Provide a unified diff to find which promises the change touches and why. Use the reasons and promise details to judge whether the change breaks a commitment.",
+    inputSchema: { diff: z.string().describe("Unified diff text, such as the output of git diff.") },
+    annotations: readOnly,
+  }, async ({ diff }) => {
+    const parsed = parseUnifiedDiff(diff);
+    const promises = await store.list();
+    return result({ promises: describeMatches(promises, detect(promises, parsed)) });
+  });
+
+  server.registerTool("suggest_anchors", {
+    description: "Call when a new or changed promise needs anchors that tie it to the code. Use the returned promise and schema to propose anchors for a human to confirm.",
+    inputSchema: idInput,
+    annotations: readOnly,
+  }, async ({ id }) => result({
+    promise: await getPromise(id),
+    guidance: "Inspect the repository for the code or configuration that implements this promise. Use the scope, structured value, and any existing anchors to choose specific paths, symbols, keys, or literals. Reply with an Anchors object matching anchorsSchema and ask a human to confirm the proposal. Leave confirmed unset or false until then.",
+    anchorsSchema,
+  }));
+
+  return server;
+}

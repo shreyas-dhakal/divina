@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@divina/core": "workspace:*",
-    "@divina/spec": "workspace:*"
+    "@divina/spec": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   }
 }
