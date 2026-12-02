@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import {
   DEFAULT_PROMISES_PATH,
@@ -9,6 +8,7 @@ import {
   detect,
   parseUnifiedDiff,
   validatePromiseRecord,
+  readPromisesFile,
   type Match,
   type PromiseRecord,
 } from "@divina/core";
@@ -36,7 +36,7 @@ export const defaultIO: IO = {
 const HELP = `divina: check code changes against company promises (no LLM, flag-only by default)
 
 Usage:
-  divina init                       create .divina/promises.json if missing
+  divina init                       create PROMISES.md if missing
   divina validate [--file path]     validate the promises file
   divina list [--file path]         list promises
   divina check [options]            find promises a diff touches
@@ -125,17 +125,39 @@ async function check(args: string[], io: IO): Promise<number> {
   return values["fail-on-enforced"] && findings.some((f) => isEnforced(f.promise)) ? 1 : 0;
 }
 
+export const PROMISES_TEMPLATE = `# Promises
+
+What this software has promised customers and regulators. Divina checks code
+changes against the promises below. Format: docs/promises-format.md in the
+Divina repo.
+
+<!--
+Copy this block, remove the comment markers, and edit it.
+
+## refund-window-annual
+- promise: Annual plans can be refunded pro rata within 30 days
+- value: refund_window_days = 30
+- scope: plan = annual
+- source: Terms of Service §4.2; Acme contract, clause 7.1
+- severity: block
+- owner: legal
+- anchors:
+  - files: src/billing/**
+  - literals: 30 near refund|window
+  - ignore: **/*.test.ts
+-->
+`;
+
 async function init(io: IO): Promise<number> {
   if (existsSync(DEFAULT_PROMISES_PATH)) {
     io.out(`${DEFAULT_PROMISES_PATH} already exists; left unchanged.\n`);
   } else {
-    await mkdir(dirname(DEFAULT_PROMISES_PATH), { recursive: true });
-    await writeFile(DEFAULT_PROMISES_PATH, "[]\n");
+    await writeFile(DEFAULT_PROMISES_PATH, PROMISES_TEMPLATE);
     io.out(`Created ${DEFAULT_PROMISES_PATH}.\n`);
   }
   io.out(`
 Next:
-  1. Add promises to ${DEFAULT_PROMISES_PATH} (provisional format; PROMISES.md comes later).
+  1. Add promises to ${DEFAULT_PROMISES_PATH} (one "## id" section each) and run: divina validate
   2. Register the MCP server so your agent can read them: see packages/mcp/README.md
   3. Install the agent skill: see skills/divina/SKILL.md and docs/agents/README.md
   4. Try it: divina check            (checks your uncommitted changes)
@@ -146,33 +168,12 @@ Next:
 async function validate(args: string[], io: IO): Promise<number> {
   const { values } = parseArgs({ args, options: { file: { type: "string" } } });
   const path = values.file ?? DEFAULT_PROMISES_PATH;
-  let data: unknown;
-  try {
-    data = JSON.parse(await readFile(path, "utf8"));
-  } catch (e) {
-    io.err(`${path}: ${(e as Error).message}\n`);
-    return 1;
-  }
-  if (!Array.isArray(data)) {
-    io.err(`${path}: must contain a JSON array of promises\n`);
-    return 1;
-  }
-  const errors: string[] = [];
-  const seen = new Set<string>();
-  data.forEach((raw, i) => {
-    try {
-      const rec = validatePromiseRecord(raw, `${path}[${i}]`);
-      if (seen.has(rec.id)) errors.push(`${path}[${i}]: duplicate promise id "${rec.id}"`);
-      seen.add(rec.id);
-    } catch (e) {
-      errors.push((e as Error).message);
-    }
-  });
+  const { promises, errors } = await readPromisesFile(path);
   if (errors.length) {
     io.err(errors.join("\n") + `\n${errors.length} error${errors.length === 1 ? "" : "s"}\n`);
     return 1;
   }
-  io.out(`${path}: ${data.length} promise${data.length === 1 ? "" : "s"}, valid.\n`);
+  io.out(`${path}: ${promises.length} promise${promises.length === 1 ? "" : "s"}, valid.\n`);
   return 0;
 }
 

@@ -15,7 +15,8 @@ const anchorShape = {
   files: z.array(z.string()).optional().describe("Repository-relative file globs."),
   symbols: z.array(z.string()).optional().describe("Exact function, class, or variable names."),
   keys: z.array(z.string()).optional().describe("Configuration or feature-flag keys."),
-  literals: z.array(z.string()).optional().describe("Distinctive literal values or patterns from the code."),
+  literals: z.array(z.string()).optional().describe("Distinctive literal values from the code. Grammar: `<text> [near a|b] [in <glob>]`, e.g. `30 near refund|window in src/billing/**`. Use near/in for short or common values like numbers. Backticks protect spaces and commas."),
+  ignore: z.array(z.string()).optional().describe("File globs to exclude from all matching for this promise, e.g. tests and fixtures."),
   confirmed: z.boolean().optional().describe("Leave unset or false until a human confirms."),
 } satisfies Record<keyof Anchors, z.ZodType>;
 
@@ -95,7 +96,7 @@ export function createServer(store: PromiseStore): McpServer {
     annotations: readOnly,
   }, async ({ id }) => result({
     promise: await getPromise(id),
-    guidance: "Inspect the repository for the code or configuration that implements this promise. Use the scope, structured value, and any existing anchors to choose specific paths, symbols, keys, or literals. Reply with an Anchors object matching anchorsSchema and ask a human to confirm the proposal. Leave confirmed unset or false until then.",
+    guidance: "Inspect the repository for the code or configuration that implements this promise. Use the scope, structured value, and any existing anchors to choose specific paths, symbols, keys, or literals. Prefer precise anchors: constrain short or common literals (numbers) with `near` and `in`, and add `ignore` globs for tests and fixtures. Reply with an Anchors object matching anchorsSchema and ask a human to confirm the proposal. Leave confirmed unset or false until then.",
     anchorsSchema,
   }));
 

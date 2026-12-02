@@ -52,4 +52,11 @@ export type ParseUnifiedDiff = (patch: string) => Diff;
 
 export { detect, promisesForFiles } from "./detect.js";
 export { parseUnifiedDiff } from "./diff.js";
-export { LocalStore, createLocalStore, validatePromiseRecord, DEFAULT_PROMISES_PATH } from "./local-store.js";
+export {
+  LocalStore,
+  createLocalStore,
+  readPromisesFile,
+  validatePromiseRecord,
+  DEFAULT_PROMISES_PATH,
+  type PromisesFile,
+} from "./local-store.js";

@@ -1,7 +1,6 @@
 /**
- * PROVISIONAL types. The real PROMISES.md format (field names, anchor syntax)
- * is deliberately deferred. Code outside this package should depend only on
- * these exported names so the format can change underneath them.
+ * Promise types and the PROMISES.md format (see docs/promises-format.md).
+ * The format is v0: expect additive changes until it is declared stable.
  */
 
 export type Severity = "block" | "review" | "info";
@@ -14,8 +13,13 @@ export interface Anchors {
   symbols?: string[];
   /** Config or feature-flag keys */
   keys?: string[];
-  /** Literal values or patterns that appear in code, e.g. "30" near "refund" */
+  /**
+   * Literal values that appear in code. Grammar: `<text> [near a|b] [in <glob>]`,
+   * e.g. "30 near refund|window in src/billing/**". See parseLiteralAnchor.
+   */
   literals?: string[];
+  /** File globs excluded from all matching for this promise (tests, fixtures, ...) */
+  ignore?: string[];
   /** True once a human confirmed agent-proposed anchors */
   confirmed?: boolean;
 }
@@ -36,3 +40,7 @@ export interface PromiseRecord {
   /** Opt-in: fail CI until acknowledged (only meaningful with severity "block") */
   enforce?: boolean;
 }
+
+export { parseLiteralAnchor, type LiteralAnchor } from "./literal.js";
+export { validatePromiseRecord } from "./validate.js";
+export { parsePromisesMarkdown, splitList, type ParseResult, type PromiseParseError } from "./parse.js";

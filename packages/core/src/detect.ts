@@ -1,3 +1,4 @@
+import { parseLiteralAnchor } from "@divina/spec";
 import picomatch from "picomatch";
 import type { Detect, Diff, Match, MatchReason, PromiseRecord, PromisesForFiles } from "./index.js";
 
@@ -37,6 +38,30 @@ export function containsWord(line: string, anchor: string): boolean {
   }
 }
 
+function isIgnoredBy(globs: string[] | undefined): (path: string) => boolean {
+  const matchers = (globs ?? []).filter(Boolean).map((g) => picomatch(g, { dot: true }));
+  return (path) => matchers.some((m) => m(normalizePath(path)));
+}
+
+/** Does `line` of `path` satisfy a literal anchor (`text [near a|b] [in glob]`)? */
+function literalMatcher(raw: string): (path: string, line: string) => boolean {
+  let lit;
+  try {
+    lit = parseLiteralAnchor(raw);
+  } catch {
+    // Not valid grammar (record built without validation): treat as plain text.
+    lit = { text: raw, near: [] as string[], in: undefined };
+  }
+  const inGlob = lit.in ? picomatch(lit.in, { dot: true }) : undefined;
+  return (path, line) => {
+    if (inGlob && !inGlob(normalizePath(path))) return false;
+    if (!containsWord(line, lit.text)) return false;
+    if (lit.near.length === 0) return true;
+    const lower = line.toLowerCase();
+    return lit.near.some((w) => lower.includes(w));
+  };
+}
+
 function fileReasons(globs: string[] | undefined, paths: string[]): MatchReason[] {
   const out: MatchReason[] = [];
   for (const glob of globs ?? []) {
@@ -53,26 +78,36 @@ function fileReasons(globs: string[] | undefined, paths: string[]): MatchReason[
  * Deterministic detector (no LLM). Returns one {@link Match} per promise the
  * diff touches, with every reason: `files` globs against changed paths, and
  * `symbols` / `keys` / `literals` as whole-word matches against both added and
- * removed lines (so deleting a `30` still counts). Promises without anchors
- * never match.
+ * removed lines (so deleting a `30` still counts). Literals may carry `near`
+ * and `in` constraints (see parseLiteralAnchor). Files matching `ignore` globs
+ * are skipped. Promises without anchors never match.
  */
 export const detect: Detect = (promises: PromiseRecord[], diff: Diff): Match[] => {
   const matches: Match[] = [];
   for (const p of promises) {
     const a = p.anchors;
     if (!a) continue;
-    const reasons = fileReasons(a.files, diff.files.map((f) => f.path));
-    const kinds = [
+    const ignored = isIgnoredBy(a.ignore);
+    const files = diff.files.filter((f) => !ignored(f.path));
+    const reasons = fileReasons(a.files, files.map((f) => f.path));
+    const plain = [
       ["symbol", a.symbols],
       ["key", a.keys],
-      ["literal", a.literals],
     ] as const;
-    for (const [kind, anchors] of kinds) {
+    for (const [kind, anchors] of plain) {
       for (const anchor of anchors ?? []) {
-        for (const file of diff.files) {
+        for (const file of files) {
           for (const line of [...file.added, ...file.removed]) {
             if (containsWord(line, anchor)) reasons.push({ kind, anchor, path: file.path, line });
           }
+        }
+      }
+    }
+    for (const anchor of a.literals ?? []) {
+      const matches = literalMatcher(anchor);
+      for (const file of files) {
+        for (const line of [...file.added, ...file.removed]) {
+          if (matches(file.path, line)) reasons.push({ kind: "literal", anchor, path: file.path, line });
         }
       }
     }
@@ -88,7 +123,8 @@ export const detect: Detect = (promises: PromiseRecord[], diff: Diff): Match[] =
 export const promisesForFiles: PromisesForFiles = (promises, paths) => {
   const matches: Match[] = [];
   for (const p of promises) {
-    const reasons = fileReasons(p.anchors?.files, paths);
+    const ignored = isIgnoredBy(p.anchors?.ignore);
+    const reasons = fileReasons(p.anchors?.files, paths.filter((path) => !ignored(path)));
     if (reasons.length > 0) matches.push({ promiseId: p.id, reasons });
   }
   return matches;

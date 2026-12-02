@@ -25,7 +25,7 @@ describe("LocalStore", () => {
     await expect(createLocalStore("/nonexistent/p.json").list()).rejects.toThrow(/Cannot read promises file/);
   });
   it("invalid JSON", async () => {
-    await expect(createLocalStore(tmp("{nope")).list()).rejects.toThrow(/Invalid JSON/);
+    await expect(createLocalStore(tmp("{nope")).list()).rejects.toThrow(/invalid JSON/);
   });
   it("not an array", async () => {
     await expect(createLocalStore(tmp("{}")).list()).rejects.toThrow(/JSON array/);
@@ -54,7 +54,7 @@ describe("LocalStore", () => {
   it("rejects duplicate ids", async () => {
     await expect(createLocalStore(tmp(JSON.stringify([rec, rec]))).list()).rejects.toThrow(/duplicate promise id "a"/);
   });
-  it("defaults to .divina/promises.json", async () => {
-    await expect(new LocalStore().list()).rejects.toThrow(/\.divina\/promises\.json/);
+  it("defaults to PROMISES.md", async () => {
+    await expect(new LocalStore().list()).rejects.toThrow(/PROMISES\.md/);
   });
 });

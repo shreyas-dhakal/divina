@@ -3,3 +3,9 @@ dist
 .DS_Store
 *.log
 .env
+
+# compiled output must never land next to sources
+packages/*/src/**/*.js
+packages/*/src/**/*.d.ts
+packages/*/src/**/*.js.map
+action/src/**/*.js

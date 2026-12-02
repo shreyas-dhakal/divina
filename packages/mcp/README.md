@@ -11,7 +11,7 @@ pnpm install
 pnpm --filter @divina/mcp... build
 ```
 
-The package also exposes the `divina-mcp` executable when installed. The examples below run the built entry point from a checkout. Replace both absolute paths with your own. Set `DIVINA_PROMISES` to the local promise file for the project. If you omit it, core's default is `.divina/promises.json`, relative to the server's working directory. See the [local store](../core/src/local-store.ts) for the provisional store details.
+The package also exposes the `divina-mcp` executable when installed. The examples below run the built entry point from a checkout. Replace both absolute paths with your own. Set `DIVINA_PROMISES` to the local promise file for the project. If you omit it, the default is `PROMISES.md`, relative to the server's working directory. See [the format](../../docs/promises-format.md).
 
 ### Claude Code and Cursor
 
@@ -25,7 +25,7 @@ Add this entry to `.mcp.json` in the Claude Code project root or `.cursor/mcp.js
       "command": "node",
       "args": ["/absolute/path/to/divina/packages/mcp/dist/bin.js"],
       "env": {
-        "DIVINA_PROMISES": "/absolute/path/to/project/.divina/promises.json"
+        "DIVINA_PROMISES": "/absolute/path/to/project/PROMISES.md"
       }
     }
   }
@@ -42,7 +42,7 @@ command = "node"
 args = ["/absolute/path/to/divina/packages/mcp/dist/bin.js"]
 
 [mcp_servers.divina.env]
-DIVINA_PROMISES = "/absolute/path/to/project/.divina/promises.json"
+DIVINA_PROMISES = "/absolute/path/to/project/PROMISES.md"
 ```
 
 ## Tools

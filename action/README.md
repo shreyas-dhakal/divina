@@ -41,7 +41,7 @@ GitHub gives fork and Dependabot PRs a read-only token by default. If GitHub den
 | Input | Default | Description |
 | --- | --- | --- |
 | `github-token` | `${{ github.token }}` | Token used to read the PR diff and publish the comment. |
-| `promises-path` | `.divina/promises.json` | Path to the local promise store, relative to the checked-out workspace. |
+| `promises-path` | `PROMISES.md` | Path to the local promise store, relative to the checked-out workspace. |
 | `fail-on-enforced` | `true` | Fail a check when a touched promise has both `severity: block` and `enforce: true`. Set to `false` for a flag-only workflow. |
 | `comment-when-clean` | `false` | With `true`, publish a clean result and replace any previous findings. With `false`, clean runs leave comments alone. |
 
