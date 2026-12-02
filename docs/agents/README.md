@@ -1,8 +1,24 @@
 # Using Divina with coding agents
 
-Three steps for every agent: register the MCP server `divina-mcp`, install the skill from `skills/divina/`, add one line to the agent's instructions file.
+Three steps for every agent: register the MCP server `@divina/mcp`, install the skill from `skills/divina/`, add one line to the agent's instructions file.
 
 MCP tools: `list_promises`, `explain_promise`, `promises_for_files`, `promises_for_diff`, `suggest_anchors`.
+
+The server reads `PROMISES.md` from its working directory. To use another path, set the `DIVINA_PROMISES` environment variable in the server config (examples below). Format: [promises-format.md](../promises-format.md).
+
+## Anchors
+
+A promise only matches a diff through its anchors, so a promise without them is invisible. The agent proposes anchors with `suggest_anchors`; a human confirms them once, then the agent writes them to `PROMISES.md` with `confirmed: true`. The skill tells the agent to:
+
+- prefer `files` plus `symbols` or `keys` (`promises_for_files` only looks at `files`);
+- constrain numeric literals with `near` and `in`, e.g. `30 near refund|window in src/billing/**`, because a bare `30` flags unrelated changes;
+- add `ignore` for tests and fixtures.
+
+Literal grammar and the rest: [Anchors](../promises-format.md#anchors).
+
+## Not published yet
+
+`@divina/mcp` is not on npm yet. Until it is, every `npx -y @divina/mcp` below becomes `node /path/to/divina/packages/mcp/dist/bin.js` after `pnpm install && pnpm build` in a checkout. See the [quick start](../quickstart.md).
 
 Instruction line (put in AGENTS.md or CLAUDE.md):
 
@@ -13,7 +29,8 @@ Check Divina promises before and after changes: call promises_for_files before e
 ## Claude Code
 
 ```sh
-claude mcp add divina -- npx -y divina-mcp
+claude mcp add divina -- npx -y @divina/mcp
+# another promises file: claude mcp add divina -e DIVINA_PROMISES=docs/PROMISES.md -- npx -y @divina/mcp
 mkdir -p .claude/skills && cp -r skills/divina .claude/skills/divina
 echo '- Check Divina promises before and after changes (see the divina skill).' >> CLAUDE.md
 ```
@@ -25,7 +42,8 @@ echo '- Check Divina promises before and after changes (see the divina skill).' 
 ```toml
 [mcp_servers.divina]
 command = "npx"
-args = ["-y", "divina-mcp"]
+args = ["-y", "@divina/mcp"]
+# optional: env = { DIVINA_PROMISES = "docs/PROMISES.md" }
 ```
 
 ```sh
@@ -38,7 +56,7 @@ echo '- Check Divina promises before and after changes (see the divina skill).' 
 `.cursor/mcp.json`:
 
 ```json
-{ "mcpServers": { "divina": { "command": "npx", "args": ["-y", "divina-mcp"] } } }
+{ "mcpServers": { "divina": { "command": "npx", "args": ["-y", "@divina/mcp"], "env": { "DIVINA_PROMISES": "PROMISES.md" } } } }
 ```
 
 Cursor has no skill loader: make the skill a rule.
@@ -48,5 +66,3 @@ mkdir -p .cursor/rules
 { printf -- '---\ndescription: Check Divina promises when editing code or billing/pricing/retention/SLA/terms\nalwaysApply: true\n---\n'; sed '1,/^---$/{/^---$/!d;}' skills/divina/SKILL.md | sed '1d'; } > .cursor/rules/divina.mdc
 echo '- Check Divina promises before and after changes.' >> AGENTS.md
 ```
-
-If the server is not published yet, replace `npx -y divina-mcp` with `node /path/to/divina/packages/mcp/dist/index.js`.

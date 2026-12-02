@@ -4,7 +4,16 @@
 
 Divina checks every code change against what your company has promised its customers and regulators, before it merges.
 
-> **Status: early.** The `PROMISES.md` format is still being designed. Package APIs, the promise shape and anchor syntax may change.
+> **Status: early (v0).** The `PROMISES.md` format and anchor syntax are implemented, but expect additive changes until the format is declared stable. **Nothing is published to npm yet**: today you build from source (see the [quick start](docs/quickstart.md)).
+
+| Works today | Planned, not built |
+| --- | --- |
+| `PROMISES.md` format, parser and validator | Hosted server (`RemoteStore`) for keeping promises outside the repo |
+| Deterministic detector (files, symbols, keys, literals) | Importers (contracts, terms, tickets into promises) |
+| `divina` CLI: `init`, `validate`, `list`, `check` | npm releases of `@divina/*` |
+| MCP server with five tools, local `PROMISES.md` | |
+| Agent skill and setup for Claude Code, Codex, Cursor | |
+| GitHub Action that comments on PRs | |
 
 ## What it is
 
@@ -43,23 +52,41 @@ See [docs/architecture.md](docs/architecture.md).
 
 | Path | Contents |
 | --- | --- |
-| [`packages/spec`](packages/spec) | Schema, parser, validator for `PROMISES.md` |
-| [`packages/core`](packages/core) | `PromiseStore` interface, `LocalStore`, detector |
-| [`packages/mcp`](packages/mcp) | MCP server |
-| [`packages/cli`](packages/cli) | `divina init`, `divina check`, `divina validate` |
-| `skills/divina` | Agent skill: when to call the tools, fix vs escalate |
-| [`action`](action) | GitHub Action: runs the detector, posts a flagging comment |
+| [`packages/spec`](packages/spec/README.md) | Types, `PROMISES.md` parser, literal-anchor grammar |
+| [`packages/core`](packages/core/README.md) | `PromiseStore`, `LocalStore`, diff parser, detector |
+| [`packages/mcp`](packages/mcp/README.md) | MCP server (`divina-mcp`) |
+| [`packages/cli`](packages/cli/README.md) | `divina init`, `validate`, `list`, `check` |
+| [`skills/divina`](skills/divina/SKILL.md) | Agent skill: when to call the tools, fix vs escalate |
+| [`action`](action/README.md) | GitHub Action: runs the detector, posts a flagging comment |
 
 ## Quick start
 
-Each piece documents its own setup; follow the links rather than this page.
+Full walk-through with real output: [docs/quickstart.md](docs/quickstart.md). In short:
 
-- **CLI:** see [`packages/cli/README.md`](packages/cli/README.md)
-- **MCP server:** see [`packages/mcp/README.md`](packages/mcp/README.md)
-- **Agent skill:** see [`skills/divina/README.md`](skills/divina/README.md)
-- **GitHub Action:** see [`action/README.md`](action/README.md)
+```sh
+git clone https://github.com/shreyas-dhakal/divina.git && cd divina && pnpm install && pnpm build   # works today
+alias divina='node '"$PWD"'/packages/cli/dist/index.js'     # once published: npx @divina/cli
+```
 
-These READMEs are being written and may not exist yet.
+Then, in your own repository:
+
+```sh
+divina init                       # creates PROMISES.md
+# add a promise (see examples/PROMISES.md), then:
+divina validate                   # PROMISES.md: 1 promise, valid.
+divina check                      # promises your uncommitted changes touch, and why
+claude mcp add divina -- node /path/to/divina/packages/mcp/dist/bin.js   # once published: npx -y @divina/mcp
+```
+
+Install the skill and the GitHub Action as described in the [quick start](docs/quickstart.md) and [agent setup](docs/agents/README.md).
+
+## Docs
+
+- [Quick start](docs/quickstart.md)
+- [PROMISES.md format and anchors](docs/promises-format.md), with a [sample file](examples/PROMISES.md)
+- [Agent setup: Claude Code, Codex, Cursor](docs/agents/README.md)
+- [Architecture](docs/architecture.md)
+- [PLAN.md](PLAN.md), [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Development
 
