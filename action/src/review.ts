@@ -1,5 +1,5 @@
 import type { Detect, ParseUnifiedDiff, PromiseStore } from "@divina/core";
-import { createReport, renderComment } from "./report.js";
+import { createReport, renderComment, type ReviewReport } from "./report.js";
 
 interface ReviewOptions {
   promisesPath: string;
@@ -15,7 +15,7 @@ interface ReviewPorts {
   detect: Detect;
 }
 
-export async function reviewPullRequest(options: ReviewOptions, ports: ReviewPorts) {
+export async function reviewPullRequest(options: ReviewOptions, ports: ReviewPorts): Promise<ReviewReport> {
   const patch = await ports.getDiff();
   const promises = await ports.createLocalStore(options.promisesPath).list();
   const matches = ports.detect(promises, ports.parseUnifiedDiff(patch));

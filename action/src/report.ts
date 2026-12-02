@@ -7,7 +7,7 @@ interface TouchedPromise {
   reasons: MatchReason[];
 }
 
-interface ReviewReport {
+export interface ReviewReport {
   touched: TouchedPromise[];
   touchedCount: number;
   blockingCount: number;
