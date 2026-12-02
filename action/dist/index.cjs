@@ -21592,6 +21592,294 @@ var require_picomatch2 = __commonJS({
 var import_promises2 = require("node:fs/promises");
 var import_core = __toESM(require_core(), 1);
 
+// ../packages/spec/dist/literal.js
+function tokenize(raw) {
+  const tokens = [];
+  let cur = "";
+  let quoted = false;
+  let inTicks = false;
+  const flush = () => {
+    if (cur !== "" || quoted)
+      tokens.push({ value: cur, quoted });
+    cur = "";
+    quoted = false;
+  };
+  for (const ch of raw) {
+    if (ch === "`") {
+      inTicks = !inTicks;
+      quoted = true;
+    } else if (!inTicks && /\s/.test(ch))
+      flush();
+    else
+      cur += ch;
+  }
+  if (inTicks)
+    throw new Error(`unclosed backtick in literal anchor "${raw}"`);
+  flush();
+  return tokens;
+}
+function parseLiteralAnchor(raw) {
+  const tokens = tokenize(raw);
+  const isKw = (t, kw) => t !== void 0 && !t.quoted && t.value === kw;
+  if (tokens.length === 0 || tokens[0].value === "")
+    throw new Error(`literal anchor "${raw}" has no text`);
+  let i = 1;
+  const out = { text: tokens[0].value, near: [] };
+  let sawNear = false;
+  while (i < tokens.length) {
+    const kw = tokens[i];
+    const arg = tokens[i + 1];
+    if (isKw(kw, "near") || isKw(kw, "in")) {
+      if (!arg || arg.value === "")
+        throw new Error(`"${kw.value}" in literal anchor "${raw}" needs a value`);
+      if (kw.value === "near") {
+        if (sawNear)
+          throw new Error(`literal anchor "${raw}" has more than one "near"`);
+        sawNear = true;
+        out.near = arg.value.split("|").map((w) => w.trim().toLowerCase()).filter(Boolean);
+        if (out.near.length === 0)
+          throw new Error(`"near" in literal anchor "${raw}" needs at least one word`);
+      } else {
+        if (out.in !== void 0)
+          throw new Error(`literal anchor "${raw}" has more than one "in"`);
+        out.in = arg.value;
+      }
+      i += 2;
+    } else {
+      throw new Error(`unexpected "${kw.value}" in literal anchor "${raw}" (use \`near\`/\`in\`, or backticks around the text)`);
+    }
+  }
+  return out;
+}
+
+// ../packages/spec/dist/validate.js
+var SEVERITIES = ["block", "review", "info"];
+var ANCHOR_LISTS = ["files", "symbols", "keys", "literals", "ignore"];
+var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+function isPrimitiveMap(v, prim) {
+  return isObj(v) && Object.values(v).every(prim);
+}
+function validatePromiseRecord(raw, where = "record") {
+  if (!isObj(raw))
+    throw new Error(`${where}: expected an object, got ${Array.isArray(raw) ? "array" : typeof raw}`);
+  const label = typeof raw.id === "string" && raw.id ? `${where} (id "${raw.id}")` : where;
+  const bad = (msg) => {
+    throw new Error(`${label}: ${msg}`);
+  };
+  for (const k of ["id", "promise", "source"]) {
+    if (typeof raw[k] !== "string" || raw[k] === "")
+      bad(`"${k}" must be a non-empty string`);
+  }
+  if (typeof raw.severity !== "string" || !SEVERITIES.includes(raw.severity))
+    bad(`"severity" must be one of ${SEVERITIES.join(", ")}`);
+  if (raw.owner !== void 0 && typeof raw.owner !== "string")
+    bad(`"owner" must be a string`);
+  if (raw.enforce !== void 0 && typeof raw.enforce !== "boolean")
+    bad(`"enforce" must be a boolean`);
+  if (raw.value !== void 0 && !isPrimitiveMap(raw.value, (x) => ["string", "number", "boolean"].includes(typeof x)))
+    bad(`"value" must be an object of string/number/boolean values`);
+  if (raw.scope !== void 0 && !isPrimitiveMap(raw.scope, (x) => typeof x === "string"))
+    bad(`"scope" must be an object of string values`);
+  if (raw.anchors !== void 0) {
+    if (!isObj(raw.anchors))
+      bad(`"anchors" must be an object`);
+    const a = raw.anchors;
+    for (const k of ANCHOR_LISTS) {
+      const v = a[k];
+      if (v !== void 0 && !(Array.isArray(v) && v.every((x) => typeof x === "string")))
+        bad(`"anchors.${k}" must be an array of strings`);
+    }
+    for (const lit of a.literals ?? []) {
+      try {
+        parseLiteralAnchor(lit);
+      } catch (e) {
+        bad(`"anchors.literals": ${e.message}`);
+      }
+    }
+    if (a.confirmed !== void 0 && typeof a.confirmed !== "boolean")
+      bad(`"anchors.confirmed" must be a boolean`);
+  }
+  return raw;
+}
+
+// ../packages/spec/dist/parse.js
+var ID = /^[a-z0-9][a-z0-9._-]*$/;
+var KEY = /^[A-Za-z_][\w.-]*$/;
+var TOP_FIELDS = ["promise", "source", "severity", "owner", "enforce", "value", "scope", "anchors"];
+var ANCHOR_FIELDS = ["files", "symbols", "keys", "literals", "ignore", "confirmed"];
+function splitList(value) {
+  const out = [];
+  let cur = "";
+  let inTicks = false;
+  for (const ch of value) {
+    if (ch === "`")
+      inTicks = !inTicks;
+    if (ch === "," && !inTicks) {
+      out.push(cur);
+      cur = "";
+    } else
+      cur += ch;
+  }
+  out.push(cur);
+  return out.map((s) => s.trim()).filter(Boolean);
+}
+function unwrap(s) {
+  return s.length >= 2 && s.startsWith("`") && s.endsWith("`") && !s.slice(1, -1).includes("`") ? s.slice(1, -1) : s;
+}
+function distance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++)
+    d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function suggest(name, known) {
+  const best = known.map((k) => [k, distance(name.toLowerCase(), k)]).sort((x, y) => x[1] - y[1])[0];
+  return best && best[1] <= 2 ? ` Did you mean "${best[0]}"?` : "";
+}
+function coerce(v) {
+  if (v === "true")
+    return true;
+  if (v === "false")
+    return false;
+  if (/^-?\d+(\.\d+)?$/.test(v))
+    return Number(v);
+  return v;
+}
+function parseMap(f, name, typed, err) {
+  const out = {};
+  for (const item of splitList(f.value)) {
+    const eq = item.indexOf("=");
+    const k = eq === -1 ? "" : item.slice(0, eq).trim();
+    if (eq === -1 || !KEY.test(k)) {
+      err(f.line, `"${name}" entries must look like key = value (got "${item}")`);
+      continue;
+    }
+    const raw = unwrap(item.slice(eq + 1).trim());
+    out[k] = typed ? coerce(raw) : raw;
+  }
+  return out;
+}
+function parsePromisesMarkdown(text) {
+  const errors = [];
+  const err = (line, message) => errors.push({ line, message });
+  const promises = [];
+  const seen = /* @__PURE__ */ new Map();
+  const cleaned = text.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ""));
+  const lines = cleaned.split(/\r?\n/);
+  let sec;
+  const finish = () => {
+    if (!sec)
+      return;
+    const s = sec;
+    sec = void 0;
+    const before = errors.length;
+    const get = (k) => s.fields.get(k);
+    const rec = { id: s.id };
+    for (const k of ["promise", "source"]) {
+      const f = get(k);
+      if (!f || !f.value)
+        err(s.line, `promise "${s.id}" is missing required field "${k}"`);
+      else
+        rec[k] = f.value;
+    }
+    const sev = get("severity");
+    if (!sev)
+      err(s.line, `promise "${s.id}" is missing required field "severity"`);
+    else if (!["block", "review", "info"].includes(sev.value))
+      err(sev.line, `"severity" must be block, review or info (got "${sev.value}")`);
+    else
+      rec.severity = sev.value;
+    const owner = get("owner");
+    if (owner)
+      rec.owner = owner.value;
+    const enf = get("enforce");
+    if (enf) {
+      if (enf.value !== "true" && enf.value !== "false")
+        err(enf.line, `"enforce" must be true or false (got "${enf.value}")`);
+      else {
+        rec.enforce = enf.value === "true";
+        if (rec.enforce && sev?.value !== "block")
+          err(enf.line, `"enforce: true" only applies to severity: block`);
+      }
+    }
+    const val = get("value");
+    if (val)
+      rec.value = parseMap(val, "value", true, err);
+    const scope = get("scope");
+    if (scope)
+      rec.scope = parseMap(scope, "scope", false, err);
+    if (s.anchors.size > 0) {
+      const a = {};
+      for (const [k, f] of s.anchors) {
+        if (k === "confirmed") {
+          if (f.value !== "true" && f.value !== "false")
+            err(f.line, `"confirmed" must be true or false (got "${f.value}")`);
+          else
+            a.confirmed = f.value === "true";
+        } else
+          a[k] = splitList(f.value).map(k === "literals" ? (x) => x : unwrap);
+      }
+      rec.anchors = a;
+    }
+    if (errors.length === before) {
+      try {
+        promises.push(validatePromiseRecord(rec, "promise"));
+      } catch (e) {
+        err(s.line, e.message);
+      }
+    }
+  };
+  lines.forEach((raw, idx) => {
+    const n = idx + 1;
+    const h = /^##(?!#)\s+(.*?)\s*$/.exec(raw);
+    if (h) {
+      finish();
+      const id = h[1].replace(/`/g, "");
+      if (!ID.test(id)) {
+        err(n, `invalid promise id "${id}": use lowercase letters, digits, "-", "_" or "." (e.g. refund-window-annual)`);
+        sec = void 0;
+        return;
+      }
+      if (seen.has(id))
+        err(n, `duplicate promise id "${id}" (first defined on line ${seen.get(id)})`);
+      seen.set(id, n);
+      sec = { id, line: n, fields: /* @__PURE__ */ new Map(), anchors: /* @__PURE__ */ new Map() };
+      return;
+    }
+    if (!sec)
+      return;
+    const m = /^(\s*)[-*]\s+([A-Za-z_][\w-]*)\s*:\s*(.*?)\s*$/.exec(raw);
+    if (!m)
+      return;
+    const indent = m[1].length;
+    const key = m[2];
+    const value = m[3];
+    if (indent < 2) {
+      if (!TOP_FIELDS.includes(key))
+        return err(n, `unknown field "${key}" in "${sec.id}".${suggest(key, TOP_FIELDS)}`);
+      if (sec.fields.has(key))
+        return err(n, `duplicate field "${key}" in "${sec.id}"`);
+      if (key === "anchors" && value)
+        return err(n, `"anchors" takes nested bullets (- files: ..., - literals: ...), not an inline value`);
+      sec.lastTop = key;
+      sec.fields.set(key, { value, line: n });
+    } else if (sec.lastTop === "anchors") {
+      if (!ANCHOR_FIELDS.includes(key))
+        return err(n, `unknown anchor "${key}" in "${sec.id}".${suggest(key, ANCHOR_FIELDS)}`);
+      if (sec.anchors.has(key))
+        return err(n, `duplicate anchor "${key}" in "${sec.id}"`);
+      sec.anchors.set(key, { value, line: n });
+    } else {
+      err(n, `nested bullet "${key}" in "${sec.id}" is only allowed under "anchors"`);
+    }
+  });
+  finish();
+  return { promises, errors };
+}
+
 // ../packages/core/dist/detect.js
 var import_picomatch = __toESM(require_picomatch2(), 1);
 var WORD = /[A-Za-z0-9_]/;
@@ -21626,6 +21914,29 @@ function containsWord(line, anchor) {
     from = i + 1;
   }
 }
+function isIgnoredBy(globs) {
+  const matchers = (globs ?? []).filter(Boolean).map((g) => (0, import_picomatch.default)(g, { dot: true }));
+  return (path) => matchers.some((m) => m(normalizePath(path)));
+}
+function literalMatcher(raw) {
+  let lit;
+  try {
+    lit = parseLiteralAnchor(raw);
+  } catch {
+    lit = { text: raw, near: [], in: void 0 };
+  }
+  const inGlob = lit.in ? (0, import_picomatch.default)(lit.in, { dot: true }) : void 0;
+  return (path, line) => {
+    if (inGlob && !inGlob(normalizePath(path)))
+      return false;
+    if (!containsWord(line, lit.text))
+      return false;
+    if (lit.near.length === 0)
+      return true;
+    const lower = line.toLowerCase();
+    return lit.near.some((w) => lower.includes(w));
+  };
+}
 function fileReasons(globs, paths) {
   const out = [];
   for (const glob of globs ?? []) {
@@ -21645,19 +21956,29 @@ var detect = (promises, diff) => {
     const a = p.anchors;
     if (!a)
       continue;
-    const reasons = fileReasons(a.files, diff.files.map((f) => f.path));
-    const kinds = [
+    const ignored = isIgnoredBy(a.ignore);
+    const files = diff.files.filter((f) => !ignored(f.path));
+    const reasons = fileReasons(a.files, files.map((f) => f.path));
+    const plain = [
       ["symbol", a.symbols],
-      ["key", a.keys],
-      ["literal", a.literals]
+      ["key", a.keys]
     ];
-    for (const [kind, anchors] of kinds) {
+    for (const [kind, anchors] of plain) {
       for (const anchor of anchors ?? []) {
-        for (const file of diff.files) {
+        for (const file of files) {
           for (const line of [...file.added, ...file.removed]) {
             if (containsWord(line, anchor))
               reasons.push({ kind, anchor, path: file.path, line });
           }
+        }
+      }
+    }
+    for (const anchor of a.literals ?? []) {
+      const matches2 = literalMatcher(anchor);
+      for (const file of files) {
+        for (const line of [...file.added, ...file.removed]) {
+          if (matches2(file.path, line))
+            reasons.push({ kind: "literal", anchor, path: file.path, line });
         }
       }
     }
@@ -21781,47 +22102,42 @@ var parseUnifiedDiff = (patch) => {
 
 // ../packages/core/dist/local-store.js
 var import_promises = require("node:fs/promises");
-var DEFAULT_PROMISES_PATH = ".divina/promises.json";
-var SEVERITIES = ["block", "review", "info"];
-var ANCHOR_LISTS = ["files", "symbols", "keys", "literals"];
-var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-function isPrimitiveMap(v, prim) {
-  return isObj(v) && Object.values(v).every(prim);
-}
-function validatePromiseRecord(raw, where = "record") {
-  if (!isObj(raw))
-    throw new Error(`${where}: expected an object, got ${Array.isArray(raw) ? "array" : typeof raw}`);
-  const label = typeof raw.id === "string" && raw.id ? `${where} (id "${raw.id}")` : where;
-  const bad = (msg) => {
-    throw new Error(`${label}: ${msg}`);
-  };
-  for (const k of ["id", "promise", "source"]) {
-    if (typeof raw[k] !== "string" || raw[k] === "")
-      bad(`"${k}" must be a non-empty string`);
+var DEFAULT_PROMISES_PATH = "PROMISES.md";
+async function readPromisesFile(path = DEFAULT_PROMISES_PATH) {
+  let text;
+  try {
+    text = await (0, import_promises.readFile)(path, "utf8");
+  } catch (e) {
+    throw new Error(`Cannot read promises file "${path}": ${e.message}`);
   }
-  if (typeof raw.severity !== "string" || !SEVERITIES.includes(raw.severity))
-    bad(`"severity" must be one of ${SEVERITIES.join(", ")}`);
-  if (raw.owner !== void 0 && typeof raw.owner !== "string")
-    bad(`"owner" must be a string`);
-  if (raw.enforce !== void 0 && typeof raw.enforce !== "boolean")
-    bad(`"enforce" must be a boolean`);
-  if (raw.value !== void 0 && !isPrimitiveMap(raw.value, (x) => ["string", "number", "boolean"].includes(typeof x)))
-    bad(`"value" must be an object of string/number/boolean values`);
-  if (raw.scope !== void 0 && !isPrimitiveMap(raw.scope, (x) => typeof x === "string"))
-    bad(`"scope" must be an object of string values`);
-  if (raw.anchors !== void 0) {
-    if (!isObj(raw.anchors))
-      bad(`"anchors" must be an object`);
-    const a = raw.anchors;
-    for (const k of ANCHOR_LISTS) {
-      const v = a[k];
-      if (v !== void 0 && !(Array.isArray(v) && v.every((x) => typeof x === "string")))
-        bad(`"anchors.${k}" must be an array of strings`);
+  if (/\.(md|markdown)$/i.test(path)) {
+    const { promises: promises2, errors: errors2 } = parsePromisesMarkdown(text);
+    return { promises: promises2, errors: errors2.map((e) => `${path}:${e.line}: ${e.message}`) };
+  }
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    return { promises: [], errors: [`${path}: invalid JSON: ${e.message}`] };
+  }
+  if (!Array.isArray(data))
+    return { promises: [], errors: [`${path}: must contain a JSON array of promises`] };
+  const promises = [];
+  const errors = [];
+  const seen = /* @__PURE__ */ new Set();
+  data.forEach((raw, i) => {
+    try {
+      const rec = validatePromiseRecord(raw, `${path}[${i}]`);
+      if (seen.has(rec.id))
+        errors.push(`${path}[${i}]: duplicate promise id "${rec.id}"`);
+      else
+        promises.push(rec);
+      seen.add(rec.id);
+    } catch (e) {
+      errors.push(e.message);
     }
-    if (a.confirmed !== void 0 && typeof a.confirmed !== "boolean")
-      bad(`"anchors.confirmed" must be a boolean`);
-  }
-  return raw;
+  });
+  return { promises, errors };
 }
 var LocalStore = class {
   path;
@@ -21829,28 +22145,12 @@ var LocalStore = class {
     this.path = path;
   }
   async list() {
-    let text;
-    try {
-      text = await (0, import_promises.readFile)(this.path, "utf8");
-    } catch (e) {
-      throw new Error(`Cannot read promises file "${this.path}": ${e.message}`);
+    const { promises, errors } = await readPromisesFile(this.path);
+    if (errors.length > 0) {
+      throw new Error(`Invalid promises file:
+${errors.map((e) => `  ${e}`).join("\n")}`);
     }
-    let data;
-    try {
-      data = JSON.parse(text);
-    } catch (e) {
-      throw new Error(`Invalid JSON in promises file "${this.path}": ${e.message}`);
-    }
-    if (!Array.isArray(data))
-      throw new Error(`Promises file "${this.path}" must contain a JSON array of promises`);
-    const seen = /* @__PURE__ */ new Set();
-    return data.map((r, i) => {
-      const rec = validatePromiseRecord(r, `${this.path}[${i}]`);
-      if (seen.has(rec.id))
-        throw new Error(`${this.path}[${i}]: duplicate promise id "${rec.id}"`);
-      seen.add(rec.id);
-      return rec;
-    });
+    return promises;
   }
   async get(id) {
     return (await this.list()).find((p) => p.id === id);

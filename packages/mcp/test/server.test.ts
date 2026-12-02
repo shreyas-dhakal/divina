@@ -147,6 +147,7 @@ describe("Divina MCP tools", () => {
           symbols: expect.objectContaining({ type: "array", items: { type: "string" } }),
           keys: expect.objectContaining({ type: "array", items: { type: "string" } }),
           literals: expect.objectContaining({ type: "array", items: { type: "string" } }),
+          ignore: expect.objectContaining({ type: "array", items: { type: "string" } }),
           confirmed: expect.objectContaining({ type: "boolean" }),
         },
       }),

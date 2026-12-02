@@ -6,7 +6,7 @@ inputs:
     default: ${{ github.token }}
   promises-path:
     description: Path to the local promise store, relative to the GitHub workspace.
-    default: .divina/promises.json
+    default: PROMISES.md
   fail-on-enforced:
     description: Fail when a touched promise has block severity and enforcement enabled.
     default: "true"

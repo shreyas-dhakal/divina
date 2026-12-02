@@ -4,24 +4,25 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { run, type IO } from "../src/commands.js";
 
-const PROMISES = [
-  {
-    id: "refund-window-annual",
-    promise: "Annual plans can be refunded within 30 days",
-    source: "Terms 4.2",
-    severity: "block",
-    enforce: true,
-    owner: "legal",
-    anchors: { files: ["src/billing/**"], literals: ["30"] },
-  },
-  {
-    id: "retention",
-    promise: "Logs kept 90 days",
-    source: "DPA",
-    severity: "review",
-    anchors: { keys: ["log_retention_days"] },
-  },
-];
+const MD = `# Promises
+
+## refund-window-annual
+- promise: Annual plans can be refunded within 30 days
+- source: Terms 4.2
+- severity: block
+- enforce: true
+- owner: legal
+- anchors:
+  - files: src/billing/**
+  - literals: 30 near refund
+
+## retention
+- promise: Logs kept 90 days
+- source: DPA
+- severity: review
+- anchors:
+  - keys: log_retention_days
+`;
 
 const DIFF_REFUND = `diff --git a/src/billing/refunds.ts b/src/billing/refunds.ts
 --- a/src/billing/refunds.ts
@@ -63,21 +64,23 @@ beforeEach(async () => {
 });
 afterEach(() => process.chdir(prev));
 
-async function seed(data: unknown = PROMISES) {
-  await run(["init"], io());
-  await writeFile(".divina/promises.json", JSON.stringify(data));
+async function seed(markdown: string = MD) {
+  await writeFile("PROMISES.md", markdown);
   out = err = "";
 }
 
 describe("init", () => {
-  it("creates the file and never overwrites it", async () => {
+  it("creates PROMISES.md, which validates as empty, and never overwrites it", async () => {
     expect(await run(["init"], io())).toBe(0);
-    expect(await readFile(".divina/promises.json", "utf8")).toBe("[]\n");
-    await writeFile(".divina/promises.json", '[{"keep":true}]');
+    expect(await readFile("PROMISES.md", "utf8")).toContain("# Promises");
+    out = "";
+    expect(await run(["validate"], io())).toBe(0);
+    expect(out).toContain("0 promises, valid");
+    await writeFile("PROMISES.md", "keep me");
     out = "";
     expect(await run(["init"], io())).toBe(0);
     expect(out).toContain("already exists");
-    expect(await readFile(".divina/promises.json", "utf8")).toBe('[{"keep":true}]');
+    expect(await readFile("PROMISES.md", "utf8")).toBe("keep me");
   });
 });
 
@@ -87,17 +90,21 @@ describe("validate", () => {
     expect(await run(["validate"], io())).toBe(0);
     expect(out).toContain("2 promises, valid");
   });
-  it("reports every bad record and duplicate ids", async () => {
-    await seed([{ id: "a" }, { ...PROMISES[1] }, { ...PROMISES[1] }]);
+  it("reports every problem with file:line", async () => {
+    await seed("## a\n- promise: x\n- severty: block\n\n## Bad Id\n\n## c\n- promise: x\n- source: y\n- severity: info\n- anchors:\n  - literals: 30 near\n");
     expect(await run(["validate"], io())).toBe(1);
-    expect(err).toContain('[0] (id "a")');
-    expect(err).toContain('duplicate promise id "retention"');
-    expect(err).toContain("2 errors");
+    expect(err).toContain('PROMISES.md:3: unknown field "severty"');
+    expect(err).toContain('PROMISES.md:5: invalid promise id "Bad Id"');
+    expect(err).toContain("PROMISES.md:7:");
+    expect(err).toContain("5 errors");
   });
-  it("fails on missing or non-array files", async () => {
-    expect(await run(["validate", "--file", "nope.json"], io())).toBe(1);
-    await seed({ not: "array" });
-    expect(await run(["validate"], io())).toBe(1);
+  it("fails on a missing file", async () => {
+    expect(await run(["validate", "--file", "nope.md"], io())).toBe(2);
+  });
+  it("still validates legacy JSON files via --file", async () => {
+    await writeFile("p.json", JSON.stringify([{ id: "a", promise: "x", source: "y", severity: "info" }, { id: "a", promise: "x", source: "y", severity: "info" }]));
+    expect(await run(["validate", "--file", "p.json"], io())).toBe(1);
+    expect(err).toContain('duplicate promise id "a"');
   });
 });
 
@@ -129,7 +136,7 @@ describe("check", () => {
     expect(out).toContain("No promises touched");
   });
   it("does not fail on a block promise that is not enforced", async () => {
-    await seed([{ ...PROMISES[0], enforce: false }]);
+    await seed(MD.replace("- enforce: true\n", ""));
     stdin = DIFF_REFUND;
     expect(await run(["check", "--diff", "-", "--fail-on-enforced"], io())).toBe(0);
   });
@@ -154,8 +161,7 @@ describe("check", () => {
   it("returns 2 for bad format, missing promises file and unknown commands", async () => {
     await seed();
     expect(await run(["check", "--diff", "-", "--format", "xml"], io())).toBe(2);
-    await run(["init"], io());
-    expect(await run(["check", "--diff", "-", "--file", "missing.json"], io())).toBe(2);
+    expect(await run(["check", "--diff", "-", "--file", "missing.md"], io())).toBe(2);
     expect(err).toContain("divina:");
     expect(await run(["bogus"], io())).toBe(2);
   });
