@@ -1,12 +1,41 @@
 {
   "name": "@divina/spec",
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "Parse and validate Divina PROMISES.md files and anchor rules.",
+  "keywords": [
+    "divina",
+    "promises",
+    "schema",
+    "validation"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shreyas-dhakal/divina.git",
+    "directory": "packages/spec"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "prepublishOnly": "pnpm build"
   }
 }
