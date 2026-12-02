@@ -1,0 +1,54 @@
+---
+name: divina
+description: Check code changes against promises the company made to customers and regulators (contracts, terms, SLAs, compliance, support and sales commitments). Use whenever you edit code in a repo that has Divina promises (PROMISES.md or a divina-mcp server), and whenever you touch billing, pricing, plans, refunds, retention, data deletion, SLA, uptime, rate limits, terms, privacy or entitlement code.
+---
+
+# Divina: check promises before and after you change code
+
+Divina holds promises the company made (contracts, terms, compliance, sales calls, tickets). You judge; Divina only retrieves. It makes no model calls. Use the `divina-mcp` tools: `list_promises`, `explain_promise`, `promises_for_files`, `promises_for_diff`, `suggest_anchors`.
+
+## Procedure
+
+1. **Before editing:** call `promises_for_files` with the paths you plan to change. Read every returned promise (`promise`, `value`, `scope`, `source`, `severity`, `owner`). Plan around them.
+2. **After editing:** call `promises_for_diff` with your own unified diff (`git diff`). Include new and renamed files.
+3. **Judge each touched promise.** Does the changed code still honour its value and scope? Use `explain_promise` if the match reason is unclear. Say "breaks", "keeps" or "unclear". Never claim a break without quoting the changed line and the promise source.
+4. **Decide who acts:**
+   - Code contradicts the promise and the task did not intend that: **fix the code** and re-run step 2.
+   - The task, ticket or user instruction deliberately contradicts the promise (e.g. new pricing vs. an old contract): **STOP. Do not edit the code to "fix" it and do not edit the promise.** Name the `owner` (or say none is listed), state the conflict, and ask the human. Wait for their decision.
+5. **Weight by severity:**
+   - `block` (contracts, compliance): must end resolved (code fixed) or escalated to the human. Never finish silently with one open.
+   - `review`: mention briefly, with source. Advice only.
+   - `info`: stay silent unless it changes your approach. Do not cry wolf; a promise you cannot connect to a changed line is not a finding.
+
+## Output format
+
+Lead with people and promises, not code style. One line per promise, strongest first, each with source and confidence (high/medium/low):
+
+```text
+Change: refund window 30 → 14 days
+
+✗ BLOCK   Conflicts with Terms §4.2 and 3 enterprise contracts (30 days)
+          src: contracts/acme.pdf §4; confidence high; owner: legal
+⚠ REVIEW  Sales call with Acme, 12 Nov: promised 30 days on annual plans
+          src: call notes; confidence medium
+✓ OK      Matches #billing decision, 28 Nov: 14 days for monthly plans
+
+→ Agent fix:  apply 14 days to monthly plans only; keep 30 for annual; update tests
+→ Human call: changing annual terms needs legal sign-off (owner: legal)
+```
+
+Rules: every line cites the promise `source`. Always include "Agent fix" (what you did or will do) and "Human call" (what only a person can decide), or write `none`. If nothing is touched, say "No Divina promises affected" in one line.
+
+## Anchors: `suggest_anchors`
+
+Anchors link a promise to code (files, symbols, keys, literals). When a promise has no anchors or `confirmed` is false and it plainly relates to your task:
+
+1. Call `suggest_anchors` for that promise.
+2. Propose the returned anchors to the human, once, in one short list.
+3. Only after they confirm, record them as confirmed. Do not write unconfirmed anchors, and do not ask again for the same promise.
+
+## Don'ts
+
+- Don't edit or delete promises to make a check pass.
+- Don't skip the before-edit call because the change looks small.
+- Don't guess a promise's meaning; cite it or ask.
