@@ -1,5 +1,9 @@
 packages:
   - "packages/*"
   - "action"
+  - "apps/*"
 allowBuilds:
   esbuild: true
+  sharp: true
+  unrs-resolver: true
+  msw: false
