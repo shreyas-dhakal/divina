@@ -1,2 +1,6 @@
 #!/usr/bin/env node
-export {};
+import { run } from "./commands.js";
+
+export { run } from "./commands.js";
+
+process.exitCode = await run(process.argv.slice(2));
