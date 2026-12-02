@@ -1,5 +1,5 @@
 packages:
   - "packages/*"
   - "action"
-onlyBuiltDependencies:
-  - esbuild
+allowBuilds:
+  esbuild: true
