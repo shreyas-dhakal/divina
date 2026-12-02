@@ -29,7 +29,7 @@ describe("parseUnifiedDiff", () => {
     it("binary file has no lines", () => expect(by("img.png")).toEqual({ path: "img.png", added: [], removed: [] }));
     it("mode-only change is listed", () => expect(by("run.sh")).toEqual({ path: "run.sh", added: [], removed: [] }));
     it("content lines that look like headers are content", () => {
-      expect(by("tricky.sql")).toEqual({ path: "tricky.sql", added: ["++ b comment"], removed: ["- a comment"] });
+      expect(by("tricky.sql")).toEqual({ path: "tricky.sql", added: ["++ b comment"], removed: ["-- a comment"] });
     });
   });
   it("pure rename without changes", () => {
