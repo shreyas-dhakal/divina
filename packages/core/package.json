@@ -10,6 +10,10 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@divina/spec": "workspace:*"
+    "@divina/spec": "workspace:*",
+    "picomatch": "^4.0.7"
+  },
+  "devDependencies": {
+    "@types/picomatch": "^4.0.3"
   }
 }
