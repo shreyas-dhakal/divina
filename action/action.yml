@@ -1,0 +1,23 @@
+name: Divina Promise Review
+description: Flag promises whose anchors match a pull request diff.
+inputs:
+  github-token:
+    description: GitHub token with permission to read pull requests and write PR comments.
+    default: ${{ github.token }}
+  promises-path:
+    description: Path to the local promise store, relative to the GitHub workspace.
+    default: .divina/promises.json
+  fail-on-enforced:
+    description: Fail when a touched promise has block severity and enforcement enabled.
+    default: "true"
+  comment-when-clean:
+    description: Publish or update a comment when the pull request touches no promises.
+    default: "false"
+outputs:
+  touched-count:
+    description: Number of distinct touched promises.
+  blocking-count:
+    description: Number of touched promises with block severity and enforcement enabled.
+runs:
+  using: node20
+  main: dist/index.cjs
