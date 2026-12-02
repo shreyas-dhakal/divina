@@ -21,7 +21,7 @@ interface PromiseStore {
 - **`LocalStore`** (now): reads promises from a `PROMISES.md` in the repo. Free, open source.
 - **`RemoteStore`** (later): reads from a hosted server where a company keeps its promises. It exposes the same MCP tools.
 
-The MCP server, CLI and action only see the interface, so moving from local to hosted is a config change, not a migration. The `PROMISES.md` file format itself is still being designed; code outside `packages/spec` depends only on the `PromiseRecord` type.
+The MCP server, CLI and action only see the interface, so moving from local to hosted is a config change, not a migration. The `PROMISES.md` format ([v0](promises-format.md)) is parsed in `packages/spec`; code outside it depends only on the `PromiseRecord` type. `RemoteStore` is planned and not built.
 
 ## Detector decides relevance; the agent decides violation
 

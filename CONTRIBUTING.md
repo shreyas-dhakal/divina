@@ -1,6 +1,6 @@
 # Contributing to Divina
 
-Thanks for helping. Divina is early: the `PROMISES.md` format is still being designed, so expect churn.
+Thanks for helping. Divina is early: the `PROMISES.md` format is v0 (implemented, but may still change additively), so expect some churn.
 
 ## Setup
 
@@ -23,7 +23,7 @@ pnpm workspaces, TypeScript, ESM (NodeNext: relative imports need a `.js` extens
 | `packages/cli` | `divina` CLI |
 | `skills/divina` | Agent skill |
 | `action/` | GitHub Action |
-| `docs/` | Documentation, see [docs/architecture.md](docs/architecture.md) |
+| `docs/` | Documentation: [quick start](docs/quickstart.md), [format](docs/promises-format.md), [agents](docs/agents/README.md), [architecture](docs/architecture.md) |
 
 Background: [PLAN.md](PLAN.md) (how it is built) and `divina concept.md` (why).
 

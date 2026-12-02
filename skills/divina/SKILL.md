@@ -1,11 +1,11 @@
 ---
 name: divina
-description: Check code changes against promises the company made to customers and regulators (contracts, terms, SLAs, compliance, support and sales commitments). Use whenever you edit code in a repo that has Divina promises (PROMISES.md or a divina-mcp server), and whenever you touch billing, pricing, plans, refunds, retention, data deletion, SLA, uptime, rate limits, terms, privacy or entitlement code.
+description: Check code changes against promises the company made to customers and regulators (contracts, terms, SLAs, compliance, support and sales commitments). Use whenever you edit code in a repo that has Divina promises (a `PROMISES.md` file or the Divina MCP server), and whenever you touch billing, pricing, plans, refunds, retention, data deletion, SLA, uptime, rate limits, terms, privacy or entitlement code.
 ---
 
 # Divina: check promises before and after you change code
 
-Divina holds promises the company made (contracts, terms, compliance, sales calls, tickets). You judge; Divina only retrieves. It makes no model calls. Use the `divina-mcp` tools: `list_promises`, `explain_promise`, `promises_for_files`, `promises_for_diff`, `suggest_anchors`.
+Divina holds promises the company made (contracts, terms, compliance, sales calls, tickets). You judge; Divina only retrieves. It makes no model calls. Promises live in `PROMISES.md` (or the file named by `DIVINA_PROMISES`). Use the Divina MCP tools: `list_promises`, `explain_promise`, `promises_for_files`, `promises_for_diff`, `suggest_anchors`.
 
 ## Procedure
 
@@ -41,14 +41,16 @@ Rules: every line cites the promise `source`. Always include "Agent fix" (what y
 
 ## Anchors: `suggest_anchors`
 
-Anchors link a promise to code (files, symbols, keys, literals). When a promise has no anchors or `confirmed` is false and it plainly relates to your task:
+Anchors link a promise to code. A promise without anchors never matches a diff. When one has none, or `confirmed` is not `true`, and it plainly relates to your task:
 
-1. Call `suggest_anchors` for that promise.
-2. Propose the returned anchors to the human, once, in one short list.
-3. Only after they confirm, record them as confirmed. Do not write unconfirmed anchors, and do not ask again for the same promise.
+1. Call `suggest_anchors` for that promise, then search the repo for where it is implemented.
+2. Propose anchors to the human once, in one short list. Prefer `files` plus `symbols` or `keys`. Constrain numeric literals: `30 near refund|window in src/billing/**`, never a bare `30`. Add `ignore` for tests and fixtures (`**/*.test.ts, fixtures/**`).
+3. Only after they confirm, write them under that promise's `anchors:` in `PROMISES.md` with `confirmed: true`. Never write unconfirmed anchors; do not ask again for the same promise.
+
+Literal grammar: `<text> [near a|b] [in <glob>]`. `near` needs one of the words on the same changed line (case-insensitive substring); `in` limits the files. Wrap multi-word text or text with commas in backticks: `` `grace period` ``. Anchors match whole words on added and removed lines, and `promises_for_files` uses only `files` anchors, so keep a `files` anchor on promises you want surfaced before editing. Format: `docs/promises-format.md`.
 
 ## Don'ts
 
-- Don't edit or delete promises to make a check pass.
+- Don't edit or delete promises to make a check pass. The only edit you may make is adding human-confirmed anchors.
 - Don't skip the before-edit call because the change looks small.
 - Don't guess a promise's meaning; cite it or ask.
