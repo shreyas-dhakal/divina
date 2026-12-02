@@ -151,7 +151,7 @@ describe("Divina MCP tools", () => {
         },
       }),
     });
-    expect(result.structuredContent?.anchorsSchema).not.toHaveProperty("required");
+    expect(result.structuredContent).not.toHaveProperty("anchorsSchema.required");
     expect(store.get).toHaveBeenCalledWith(refund.id);
   });
 
@@ -163,6 +163,7 @@ describe("Divina MCP tools", () => {
   });
 
   it.each([
+    { name: "list_promises", arguments: { id: "unexpected" } },
     { name: "explain_promise", arguments: {} },
     { name: "suggest_anchors", arguments: { id: 42 } },
     { name: "promises_for_files", arguments: { paths: ["src/billing/refund.ts", 42] } },
