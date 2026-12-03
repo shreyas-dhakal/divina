@@ -41,7 +41,8 @@ Add this entry to `.mcp.json` in the Claude Code project root or `.cursor/mcp.js
       "command": "node",
       "args": ["/absolute/path/to/divina/packages/mcp/dist/bin.js"],
       "env": {
-        "DIVINA_PROMISES": "/absolute/path/to/project/PROMISES.md"
+        "DIVINA_PROMISES": "/absolute/path/to/project/PROMISES.md",
+        "DIVINA_ROOT": "/absolute/path/to/project"
       }
     }
   }
@@ -59,6 +60,7 @@ args = ["/absolute/path/to/divina/packages/mcp/dist/bin.js"]
 
 [mcp_servers.divina.env]
 DIVINA_PROMISES = "/absolute/path/to/project/PROMISES.md"
+DIVINA_ROOT = "/absolute/path/to/project"
 ```
 
 ## Tools
@@ -69,8 +71,46 @@ DIVINA_PROMISES = "/absolute/path/to/project/PROMISES.md"
 | `explain_promise { id }` | Check the source, scope, or exact terms of a known promise. | The complete promise record, including any structured value and anchors. |
 | `promises_for_files { paths }` | Before editing, pass the repository-relative paths you plan to change. | Relevant promises with match reasons. |
 | `promises_for_diff { diff }` | After editing or during review, pass a unified diff such as the output of `git diff`. | Touched promises with match reasons, severity, source, and owner if set. |
-| `suggest_anchors { id }` | A new or changed promise needs anchors. | The full promise, guidance, and a JSON Schema for the agent's proposed `Anchors` object. |
+| `suggest_anchors { id, root? }` | A new or changed promise needs anchors. | The full promise, guidance, `anchorsSchema`, ranked `suggestion` lists with evidence and warnings, and a `truncated` flag. |
 
-For an anchor proposal, inspect the repository and reply with specific file globs, symbols, config keys, or literals that tie the promise to its implementation. Leave `confirmed` unset or false until a human confirms the proposal. The tool reads the promise and provides context for this step.
+The tool scans the local repository without editing `PROMISES.md`. The scan root comes from the call's `root`, then `DIVINA_ROOT`, then the server's working directory. The promise still comes from the configured store. The reader honours root and nested `.gitignore` rules and skips symlinks, binary files, `.git`, `node_modules`, `dist`, and files over 256 KiB. Ranking uses up to 1,000 files and 4 MiB of text. The scan times out after three seconds. A scan that hits a limit returns `truncated: true` and a warning. A timeout returns existing anchors without new evidence.
+
+This excerpt was captured from `suggest_anchors` for a fixture with `refund_window_days = 30` and `export const refundWindowDays = 30;` at `src/billing/policy.ts:2`. The full result also includes the promise, guidance, schema, and store source.
+
+```json
+{
+  "suggestion": {
+    "files": ["src/billing/policy.ts"],
+    "symbols": ["refundWindowDays"],
+    "keys": [],
+    "literals": ["30 near refund|window in src/billing/**"],
+    "ignore": [],
+    "evidence": [
+      {
+        "anchor": "src/billing/policy.ts",
+        "path": "src/billing/policy.ts",
+        "line": 2,
+        "why": "Value key refundWindowDays and value 30 on the same line"
+      },
+      {
+        "anchor": "refundWindowDays",
+        "path": "src/billing/policy.ts",
+        "line": 2,
+        "why": "Value key refundWindowDays and value 30 on the same line"
+      },
+      {
+        "anchor": "30 near refund|window in src/billing/**",
+        "path": "src/billing/policy.ts",
+        "line": 2,
+        "why": "Value key refundWindowDays and value 30 on the same line"
+      }
+    ],
+    "warnings": []
+  },
+  "truncated": false
+}
+```
+
+Review the evidence and warnings, then use [`divina anchors apply`](../cli/README.md#divina-anchors-apply-id---root-dir---yes) to preview and approve a merge into the local `PROMISES.md`. After reviewing the resulting anchors, a human sets `confirmed: true`.
 
 Tool results are available as structured MCP content and as JSON text. Every result carries a short `source` string that says which store served it, never a URL or token: `local:PROMISES.md` (path relative to the working directory), `remote:acme/web-app`, or `remote:acme/web-app (offline snapshot; server unreachable)`. For example, `list_promises` returns `{ "promises": [...], "source": "local:PROMISES.md" }`. To embed the server with a custom store, call `createServer(store, { source })` with a `PromiseStore` from `@divina/core` (`source` is optional, a string or a function, and is omitted from results when not set) and connect it to an MCP transport.
