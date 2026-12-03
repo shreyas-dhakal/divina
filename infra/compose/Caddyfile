@@ -1,10 +1,51 @@
+{
+	# The admin API stays off; nothing is exposed on :2019 and no metrics are enabled.
+	admin off
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 20s
+			write 40s
+			idle 2m
+		}
+	}
+}
+
 {$DIVINA_DOMAIN} {
+	# HSTS is only sent from this TLS site block.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+		defer
+	}
+
 	@api path /v1 /v1/* /healthz
 	handle @api {
-		reverse_proxy server:8080
+		# The server's own body limit is 64 KiB; leave headroom so it, not the proxy, answers with problem+json.
+		request_body {
+			max_size 128KB
+		}
+		reverse_proxy server:8080 {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 30s
+			}
+		}
 	}
 
 	handle {
-		reverse_proxy web:3000
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy web:3000 {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 30s
+			}
+		}
 	}
 }
