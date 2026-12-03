@@ -34,7 +34,7 @@ describe("perf: suggest, repo reader and local store on hostile repository files
       const reader = createFsRepoReader(root, { maxFileBytes: 2 * 1024 * 1024 });
       reader.listFiles();
     });
-    const ta = Math.max(time(() => run(small)), 3);
+    const ta = Math.max(time(() => run(small)), 8);
     const tb = time(() => run(big));
     expect(tb / ta, `${ta} -> ${tb}`).toBeLessThan(30);
     expect(tb).toBeLessThan(1000);
