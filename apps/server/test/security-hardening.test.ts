@@ -1,0 +1,106 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { bootstrap, issueToken } from "../src/bootstrap.js";
+import { migrate } from "../src/migrate.js";
+import { buildServer } from "../src/server.js";
+
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl && process.env.CI) throw new Error("DATABASE_URL is required for server hardening tests in CI");
+
+describe.skipIf(!databaseUrl)("hosted server hardening", () => {
+  const database = "divina_hardening_" + randomBytes(6).toString("hex");
+  const role = database + "_app";
+  const project = "/v1/orgs/acme/projects/web";
+  const validRecord = (id: string) => ({
+    id, promise: "Refunds are available for 30 days.", source: "Terms", severity: "review",
+    value: { days: 30 },
+  });
+  const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+  let control: Pool;
+  let owner: Pool;
+  let runtime: Pool;
+  let app: Awaited<ReturnType<typeof buildServer>>;
+  let tenant: Awaited<ReturnType<typeof bootstrap>>;
+  let userSession: string;
+
+  beforeAll(async () => {
+    const url = new URL(databaseUrl!);
+    const password = randomBytes(24).toString("hex");
+    control = new Pool({ connectionString: url.href });
+    await control.query(`create database ${database}`);
+    await control.query(`create role ${role} login password '${password}'`);
+    url.pathname = "/" + database;
+    owner = new Pool({ connectionString: url.href });
+    await migrate(owner);
+    await owner.query(`grant usage on schema public to ${role};
+      grant select, insert, update, delete on all tables in schema public to ${role};
+      grant usage, select on all sequences in schema public to ${role}`);
+    tenant = await bootstrap(owner, "acme", "web", [
+      "admin", "promises:read", "promises:write", "sync:write", "impact:read", "findings:write",
+    ]);
+    const user = randomUUID();
+    userSession = `dvs_${tenant.orgId}.${randomBytes(32).toString("base64url")}`;
+    await owner.query("insert into users (id, email) values ($1, $2)", [user, user + "@example.test"]);
+    await owner.query("insert into memberships values ($1, $2, 'admin')", [tenant.orgId, user]);
+    await owner.query(
+      "insert into approval_sessions (org_id, user_id, secret_hash, expires_at) values ($1, $2, $3, now() + interval '1 hour')",
+      [tenant.orgId, user, createHash("sha256").update(userSession).digest()],
+    );
+    url.username = role;
+    url.password = password;
+    runtime = new Pool({ connectionString: url.href, max: 1 });
+    app = await buildServer(runtime, { logger: false });
+  }, 20_000);
+
+  afterAll(async () => {
+    await app?.close();
+    await runtime?.end();
+    await owner?.end();
+    await control?.query(`drop database if exists ${database} with (force)`);
+    await control?.query(`drop role if exists ${role}`);
+    await control?.end();
+  });
+
+  it("attributes publish and anchor writes to the authenticated token", async () => {
+    const headers = auth(tenant.token);
+    const id = "audit-attribution";
+    const prior = await owner.query("select seq, hash from audit_events where org_id = $1 order by seq", [tenant.orgId]);
+    expect(prior.rows.length).toBeGreaterThan(0);
+    const created = await app.inject({ method: "POST", url: project + "/promises", headers, payload: validRecord(id) });
+    expect(created.statusCode).toBe(201);
+    const revised = await app.inject({
+      method: "PUT", url: project + `/promises/${id}/anchors`, headers: { ...headers, "if-match": '"1"' },
+      payload: { anchors: { literals: ["30"], confirmed: true }, confirmedBy: "Release reviewer" },
+    });
+    expect(revised.statusCode).toBe(200);
+    const audit = await owner.query(
+      "select actor_kind, actor_id, action, data from audit_events where org_id = $1 and seq > $2 order by seq",
+      [tenant.orgId, prior.rows.at(-1)!.seq],
+    );
+    const tokenId = tenant.token.split(".")[0]!.slice(4);
+    expect(audit.rows).toEqual([
+      expect.objectContaining({ actor_kind: "token", actor_id: tokenId, action: "promise.created" }),
+      expect.objectContaining({ actor_kind: "token", actor_id: tokenId, action: "promise.revised" }),
+      expect.objectContaining({ actor_kind: "token", actor_id: tokenId, action: "anchors.revised" }),
+      expect.objectContaining({ actor_kind: "token", actor_id: tokenId, action: "anchors.revised",
+        data: expect.objectContaining({ confirmedBy: "Release reviewer" }) }),
+      expect.objectContaining({ actor_kind: "token", actor_id: tokenId, action: "anchors.confirmed",
+        data: expect.objectContaining({ confirmedBy: "Release reviewer" }) }),
+    ]);
+    expect((await owner.query("select seq, hash from audit_events where org_id = $1 and seq <= $2 order by seq",
+      [tenant.orgId, prior.rows.at(-1)!.seq])).rows).toEqual(prior.rows);
+    const verified = await app.inject({ url: "/v1/orgs/acme/audit/verify", headers: auth(userSession) });
+    expect(verified.json()).toEqual({ valid: true });
+  });
+
+  it("escapes formula-leading cells already in audit history", async () => {
+    for (const prefix of ["=", "+", "-", "@", "\t", "\r"]) {
+      await owner.query("select append_audit_event($1, $2, 'fixture.created', 'fixture', 'legacy', '{}')",
+        [tenant.orgId, "user:" + prefix + "legacy"]);
+    }
+    const csv = await app.inject({ url: "/v1/orgs/acme/audit?format=csv", headers: auth(userSession) });
+    expect(csv.statusCode).toBe(200);
+    for (const prefix of ["=", "+", "-", "@", "\t", "\r"]) expect(csv.body).toContain(`"'${prefix}legacy"`);
+  });
+});
