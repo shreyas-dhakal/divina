@@ -11,6 +11,7 @@ import { invalid, Problem } from "./problem.js";
 import { etag, getPromise, listPromises, projectETag, writePromise } from "./promises.js";
 import { registerImports, type ImportOptions } from "./imports.js";
 import { anchorRevision, anchorRevisionHeader, baseHashHeader, prepareExport, registerSyncRoutes } from "./sync.js";
+import { registerTokenRoutes } from "./tokens.js";
 import { listQuery, ORG_SLUG, PROJECT_SLUG, readRecord } from "./validation.js";
 
 const projectRoute = "/v1/orgs/:org/projects/:project";
@@ -233,6 +234,7 @@ export async function buildServer(pool: Pool, options: {
   app.register((routes) => registerFindings(routes, projectRoute, withOrg, withProject));
   app.register((routes) => registerApprovals(routes, pool, limiter, withOrg));
   registerImports(app, pool, withProject, options.imports);
+  registerTokenRoutes(app, pool, limiter);
 
   return app;
 }
