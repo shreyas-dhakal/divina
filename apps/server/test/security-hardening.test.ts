@@ -167,4 +167,22 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
       await proxied.close();
     }
   });
+
+  it("accepts a trimmed redacted excerpt and refuses source-like findings text", async () => {
+    const id = "excerpt-policy";
+    const headers = auth(tenant.token);
+    expect((await app.inject({ method: "POST", url: project + "/promises",
+      headers, payload: validRecord(id) })).statusCode).toBe(201);
+    const send = (excerpt: string) => app.inject({ method: "POST", url: project + "/findings", headers,
+      payload: { repo: "acme/web", ref: "main", via: "action", severity: "review",
+        matches: [{ promiseId: id, reasons: [{ kind: "file", path: "refund.ts", anchor: "refund.ts", excerpt }] }],
+      },
+    });
+    const accepted = await send("  [redacted]  ");
+    expect(accepted.statusCode).toBe(201);
+    expect(accepted.json().matches[0].reasons[0].excerpt).toBe("[redacted]");
+    for (const excerpt of ["   ", "x".repeat(121), "line one\nline two", "  ```ts", "~~~js", "@@ -1 +1 @@"]) {
+      expect((await send(excerpt)).statusCode).toBe(400);
+    }
+  });
 });
