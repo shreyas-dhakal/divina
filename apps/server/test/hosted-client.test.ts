@@ -8,6 +8,7 @@ import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
 import { WebhookNotifier } from "../src/notify.js";
 import { buildServer } from "../src/server.js";
+import { installRuntimeGrants } from "./runtime-grants.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl && process.env.CI) throw new Error("DATABASE_URL is required for HostedClient tests in CI");
@@ -52,6 +53,8 @@ describe.skipIf(!databaseUrl)("HostedClient against the hosted server and Postgr
   }
 
   beforeAll(async () => {
+    // The fixture controls delivery through an injected notifier.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     vi.stubEnv("DIVINA_WEBHOOK_ENCRYPTION_KEY", randomBytes(32).toString("base64url"));
     const connection = new URL(databaseUrl!);
     const password = randomBytes(24).toString("hex");
@@ -63,27 +66,7 @@ describe.skipIf(!databaseUrl)("HostedClient against the hosted server and Postgr
     owner = new Pool({ connectionString: connection.href });
     owner.on("error", ignorePoolError);
     await migrate(owner);
-    await owner.query([
-      "grant usage on schema public to " + role,
-      "grant select on orgs, projects, api_tokens, promise_sources, promises, promise_revisions, promise_anchors, " +
-        "idempotency_keys, owner_routes, accounts, promise_account_scope, findings, finding_matches, " +
-        "check_idempotency_keys, approvals, approval_decisions, approval_sessions, memberships, groups, group_members, " +
-        "project_owner_routes, approval_webhook_secrets, approval_idempotency_keys, approval_webhook_jobs, " +
-        "approval_webhook_attempts, audit_events, audit_heads to " + role,
-      "grant insert on promises, promise_revisions, promise_anchors, idempotency_keys, audit_events, accounts, " +
-        "findings, finding_matches, check_idempotency_keys, approvals, approval_decisions, approval_idempotency_keys, " +
-        "approval_webhook_jobs, approval_webhook_attempts to " + role,
-      "grant usage on sequence audit_events_seq_seq to " + role,
-      "grant update (current_rev) on promises to " + role,
-      "grant update (response) on idempotency_keys, check_idempotency_keys, approval_idempotency_keys to " + role,
-      "grant update (display_name, attributes, synced_at) on accounts to " + role,
-      "grant update (status, outcome, decider_role, resolved_at, exception_expires_at, exception_expired_at) on approvals to " + role,
-      "grant insert, update, delete on project_owner_routes to " + role,
-      "grant insert, update on approval_webhook_secrets to " + role,
-      "grant select, insert on impact_preview_budget to " + role,
-      "grant update (used) on impact_preview_budget to " + role,
-      "grant update (state, due_at) on approval_webhook_jobs to " + role,
-    ].join("; "));
+    await installRuntimeGrants(owner, role);
     connection.username = role;
     connection.password = password;
     runtime = new Pool({ connectionString: connection.href });
@@ -114,6 +97,7 @@ describe.skipIf(!databaseUrl)("HostedClient against the hosted server and Postgr
   afterAll(async () => {
     vi.unstubAllEnvs();
     await server?.close();
+    vi.useRealTimers();
     await runtime?.end();
     await owner?.end();
     if (control) {
@@ -237,7 +221,6 @@ describe.skipIf(!databaseUrl)("HostedClient against the hosted server and Postgr
     const approval = await agent.requestDecision({
       promiseId: id, summary: "Review this webhook delivery.", prUrl: "https://github.com/acme/web/pull/13",
     });
-    await owner.query("grant execute on function approval_maintenance_orgs() to " + role);
     const deliveries: { target: string; body: Buffer; headers: Record<string, string> }[] = [];
     const notifier = new WebhookNotifier(async () => ["93.184.216.34"], async (destination, _address, body, headers) => {
       deliveries.push({ target: destination.href, body, headers });

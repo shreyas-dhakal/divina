@@ -8,6 +8,7 @@ import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
 import { WebhookNotifier } from "../src/notify.js";
 import { buildServer } from "../src/server.js";
+import { installRuntimeGrants } from "./runtime-grants.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const ignorePoolError = (): void => {};
@@ -30,6 +31,8 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
   let userSession: string;
 
   beforeAll(async () => {
+    // The fixture controls delivery through an injected notifier.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     vi.stubEnv("DIVINA_WEBHOOK_ENCRYPTION_KEY", randomBytes(32).toString("base64url"));
     const url = new URL(databaseUrl!);
     const password = randomBytes(24).toString("hex");
@@ -41,9 +44,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     owner = new Pool({ connectionString: url.href });
     owner.on("error", ignorePoolError);
     await migrate(owner);
-    await owner.query(`grant usage on schema public to ${role};
-      grant select, insert, update, delete on all tables in schema public to ${role};
-      grant usage, select on all sequences in schema public to ${role}`);
+    await installRuntimeGrants(owner, role);
     tenant = await bootstrap(owner, "acme", "web", [
       "admin", "promises:read", "promises:write", "sync:write", "impact:read", "findings:write",
     ]);
@@ -65,6 +66,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
   afterAll(async () => {
     vi.unstubAllEnvs();
     await app?.close();
+    vi.useRealTimers();
     await runtime?.end();
     await owner?.end();
     await control?.query(`drop database if exists ${database} with (force)`);
@@ -226,7 +228,6 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
       prUrl: "https://github.com/acme/web/pull/1",
     } });
     expect(approval.statusCode, approval.body).toBe(202);
-    await owner.query(`grant execute on function approval_maintenance_orgs() to ${role}`);
     const deliveries: string[] = [];
     await runApprovalMaintenance(runtime, {
       async send(message) {
@@ -289,8 +290,6 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
       values ($1,$2,'finding','old',decode(repeat('00',32), 'hex'),now() - interval '31 days')`, [expired.orgId, tokenId]);
     await owner.query(`insert into approval_idempotency_keys (org_id, actor, operation, key, request_hash, created_at)
       values ($1,'system:fixture','approval','old',decode(repeat('00',32), 'hex'),now() - interval '31 days')`, [expired.orgId]);
-    await owner.query(`grant execute on function approval_maintenance_orgs() to ${role};
-      grant execute on function prune_server_replay_state() to ${role}`);
     await runApprovalMaintenance(runtime, { async send() { throw new Error("Unexpected delivery"); } }, true);
     expect((await owner.query("select key from idempotency_keys where org_id = $1 order by key", [expired.orgId]))
       .rows.map(({ key }) => key)).toEqual([" sync-base:new", "new-key"]);

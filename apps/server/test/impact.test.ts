@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
+import { installRuntimeGrants } from "./runtime-grants.js";
 import { buildServer } from "../src/server.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -15,6 +16,7 @@ describe.skipIf(!databaseUrl)("findings and account impact with PostgreSQL", () 
   const suffix = randomBytes(6).toString("hex");
   const database = `divina_m3_${suffix}`;
   const role = `divina_m3_app_${suffix}`;
+  const probeRole = `${role}_rls`;
   const root = "/v1/orgs/acme";
   const project = `${root}/projects/web`;
   const otherRoot = "/v1/orgs/other";
@@ -78,19 +80,12 @@ describe.skipIf(!databaseUrl)("findings and account impact with PostgreSQL", () 
     const password = randomBytes(32).toString("hex");
     await control.query(`create database ${database}`);
     await control.query(`create role ${role} login password '${password}'`);
+    await control.query(`create role ${probeRole}`);
     adminUrl.pathname = `/${database}`;
     owner = new Pool({ connectionString: adminUrl.href });
     owner.on("error", ignorePoolError);
     await migrate(owner);
-    await owner.query(`grant usage on schema public to ${role};
-      grant select on orgs, projects, api_tokens, promises, promise_revisions, promise_anchors, promise_account_scope,
-        accounts, findings, finding_matches, check_idempotency_keys to ${role};
-      grant select (org_id, id, finding_id, status, requested_at) on approvals to ${role};
-      grant insert on accounts, findings, finding_matches, check_idempotency_keys to ${role};
-      grant select, insert on impact_preview_budget to ${role};
-      grant update (used) on impact_preview_budget to ${role};
-      grant update (display_name, attributes, synced_at) on accounts to ${role};
-      grant update (response) on check_idempotency_keys to ${role}`);
+    await installRuntimeGrants(owner, role);
     adminUrl.username = role;
     adminUrl.password = password;
     pool = new Pool({ connectionString: adminUrl.href });
@@ -146,6 +141,7 @@ describe.skipIf(!databaseUrl)("findings and account impact with PostgreSQL", () 
       try {
         await control.query(`drop database if exists ${database} with (force)`);
         await control.query(`drop role if exists ${role}`);
+        await control.query(`drop role if exists ${probeRole}`);
       } finally {
         await control.end();
       }
@@ -303,11 +299,14 @@ describe.skipIf(!databaseUrl)("findings and account impact with PostgreSQL", () 
   it.each(["accounts", "findings", "finding_matches", "check_idempotency_keys"])(
     "enforces read, update and insert RLS on %s", async (table) => {
       expect((await owner.query(`select 1 from ${table} where org_id = $1`, [otherId])).rowCount).toBeGreaterThan(0);
-      await owner.query(`grant update on ${table} to ${role}`);
-      const client = await pool.connect();
+      // Give the policy probe temporary grants without changing the API role.
+      const client = await owner.connect();
       try {
-        expect((await client.query(`select 1 from ${table}`)).rowCount).toBe(0);
         await client.query("begin");
+        await client.query(`grant usage on schema public to ${probeRole}`);
+        await client.query(`grant select, insert, update on ${table} to ${probeRole}`);
+        await client.query(`set local role ${probeRole}`);
+        expect((await client.query(`select 1 from ${table}`)).rowCount).toBe(0);
         await client.query("select set_config('app.org_id', $1, true)", [acmeId]);
         expect((await client.query(`select 1 from ${table} where org_id = $1`, [otherId])).rowCount).toBe(0);
         expect((await client.query(`update ${table} set org_id = org_id where org_id = $1`, [otherId])).rowCount).toBe(0);

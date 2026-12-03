@@ -9,6 +9,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "../src/server.js";
 import { migrate } from "../src/migrate.js";
+import { installRuntimeGrants } from "./runtime-grants.js";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -21,6 +22,7 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
   const suffix = randomBytes(6).toString("hex");
   const database = `divina_test_${suffix}`;
   const role = `divina_app_${suffix}`;
+  const probeRole = `${role}_rls`;
   const path = "/v1/orgs/acme/projects/web/promises";
   const otherPath = "/v1/orgs/other/projects/web/promises";
   const auth = (token: string) => ({ authorization: `Bearer ${token}` });
@@ -51,17 +53,13 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
     const password = randomBytes(32).toString("hex");
     await control.query(`create database ${database}`);
     await control.query(`create role ${role} login password '${password}'`);
+    await control.query(`create role ${probeRole}`);
     adminUrl.pathname = `/${database}`;
     owner = new Pool({ connectionString: adminUrl.href });
     owner.on("error", ignorePoolError);
     await migrate(owner);
     await migrate(owner);
-    await owner.query(`grant usage on schema public to ${role};
-      grant select on orgs, projects, api_tokens, promise_sources,
-        promises, promise_revisions, promise_anchors, idempotency_keys to ${role};
-      grant insert on promises, promise_revisions, promise_anchors, idempotency_keys to ${role};
-      grant update (current_rev) on promises to ${role};
-      grant update (response) on idempotency_keys to ${role}`);
+    await installRuntimeGrants(owner, role);
     const appUrl = new URL(adminUrl);
     appUrl.username = role;
     appUrl.password = password;
@@ -105,6 +103,7 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
       try {
         await control.query(`drop database if exists ${database} with (force)`);
         await control.query(`drop role if exists ${role}`);
+        await control.query(`drop role if exists ${probeRole}`);
       } finally {
         await control.end();
       }
@@ -295,12 +294,14 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
       order by table_name`);
     for (const { table_name: table, column_name: tenantColumn } of tables) {
       const qualified = `public."${table.replaceAll('"', '""')}"`;
-      // Exercise policies independently of the much narrower production grants.
-      await owner.query(`grant select, insert, update on ${qualified} to ${role}`);
-      const client = await pool.connect();
+      // Give the policy probe temporary grants without changing the API role.
+      const client = await owner.connect();
       try {
-        expect(await client.query(`select from ${qualified}`)).toMatchObject({ rowCount: 0 });
         await client.query("begin");
+        await client.query(`grant usage on schema public to ${probeRole}`);
+        await client.query(`grant select, insert, update on ${qualified} to ${probeRole}`);
+        await client.query(`set local role ${probeRole}`);
+        expect(await client.query(`select from ${qualified}`)).toMatchObject({ rowCount: 0 });
         await client.query("select set_config('app.org_id', $1, true)", [acmeId]);
         expect(await client.query(`select from ${qualified} where ${tenantColumn} = $1`, [otherId])).toMatchObject({ rowCount: 0 });
         expect(await client.query(`update ${qualified} set ${tenantColumn} = ${tenantColumn} where ${tenantColumn} = $1`, [otherId])).toMatchObject({ rowCount: 0 });
