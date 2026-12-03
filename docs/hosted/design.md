@@ -484,16 +484,17 @@ SOC 2 implications (a young company selling a trust product must expect this que
 | `admin` + `promises:write` | M1 operator publish and import review, including promise edits and candidate decisions | no | no | M1 operator only |
 | `admin` | M1 operator account CSV import with an organization-wide token | no | no | M1 operator only |
 | `promises:write` | M1 operator anchor replacement | no | no | M1 operator only |
-| Approval decisions and token administration | Human session | no | no | no |
+| `admin` | M1 Settings token management via the web app's server-held operator credential | no | no | M1 operator only |
+| Approval decisions | Human session | no | no | no |
 
 M1 operator exceptions above are temporary. Remove the token paths for human decisions,
-including operator publish, account import, and import review, once the web session
-flow supports them.
+including operator publish, account import, import review, and token management,
+once the server supports them through verified human sessions.
 
 The audit chain is tamper-evident against the app role. A database owner can rewrite
 events and the checkpoint together. Follow up by periodically exporting the
 organization ID, sequence, and chain hash to storage the owner cannot modify and
-authenticating checkpoints with a keyed MAC whose key is held outside the database.
+keying the audit chain with a MAC whose key is held outside the database.
 
 - **Agent tokens**: one per developer or per agent, created in the web app, read-mostly, project-restricted, short default lifetime. A leaked agent token reads promises and counts; it cannot change or approve anything.
 - **CI tokens**: project-restricted, stored as a repository secret, or minted per run by exchanging the GitHub OIDC token (no long-lived secret; **Proposed**, M3). `sync:write` is only honoured when the token's project matches and, with OIDC, the run is on the default branch.
