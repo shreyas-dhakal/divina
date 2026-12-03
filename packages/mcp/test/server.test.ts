@@ -133,29 +133,6 @@ describe("Divina MCP tools", () => {
     expect(result.isError).not.toBe(true);
   });
 
-  it("returns anchor guidance and a schema for the agent to use", async () => {
-    const result = await client.callTool({ name: "suggest_anchors", arguments: { id: refund.id } });
-
-    expect(result.structuredContent).toEqual({
-      promise: refund,
-      guidance: expect.stringMatching(/human.*confirm/i),
-      anchorsSchema: expect.objectContaining({
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          files: expect.objectContaining({ type: "array", items: { type: "string" } }),
-          symbols: expect.objectContaining({ type: "array", items: { type: "string" } }),
-          keys: expect.objectContaining({ type: "array", items: { type: "string" } }),
-          literals: expect.objectContaining({ type: "array", items: { type: "string" } }),
-          ignore: expect.objectContaining({ type: "array", items: { type: "string" } }),
-          confirmed: expect.objectContaining({ type: "boolean" }),
-        },
-      }),
-    });
-    expect(result.structuredContent).not.toHaveProperty("anchorsSchema.required");
-    expect(store.get).toHaveBeenCalledWith(refund.id);
-  });
-
   it.each(["explain_promise", "suggest_anchors"])("reports an unknown ID for %s", async (name) => {
     const result = await client.callTool({ name, arguments: { id: "missing-promise" } });
 

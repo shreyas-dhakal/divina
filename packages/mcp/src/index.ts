@@ -10,6 +10,7 @@ import type { Anchors } from "@divina/spec";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+import { scanAnchors } from "./suggest.js";
 
 const anchorShape = {
   files: z.array(z.string()).optional().describe("Repository-relative file globs."),
@@ -103,14 +104,22 @@ export function createServer(store: PromiseStore, options: ServerOptions = {}): 
   });
 
   server.registerTool("suggest_anchors", {
-    description: "Call when a new or changed promise needs anchors that tie it to the code. Use the returned promise and schema to propose anchors for a human to confirm.",
-    inputSchema: idInput,
+    description: "Call when a new or changed promise needs anchors that tie it to the code. Returns ranked local repository evidence and a schema for anchors a human can review.",
+    inputSchema: {
+      ...idInput,
+      root: z.string().min(1).optional().describe("Repository to scan. Defaults to DIVINA_ROOT or the server working directory."),
+    },
     annotations: readOnly,
-  }, async ({ id }) => result({
-    promise: await getPromise(id),
-    guidance: "Inspect the repository for the code or configuration that implements this promise. Use the scope, structured value, and any existing anchors to choose specific paths, symbols, keys, or literals. Prefer precise anchors: constrain short or common literals (numbers) with `near` and `in`, and add `ignore` globs for tests and fixtures. Reply with an Anchors object matching anchorsSchema and ask a human to confirm the proposal. Leave confirmed unset or false until then.",
-    anchorsSchema,
-  }));
+  }, async ({ id, root }) => {
+    const promise = await getPromise(id);
+    const scan = await scanAnchors(root ?? (process.env.DIVINA_ROOT || process.cwd()), promise);
+    return result({
+      promise,
+      guidance: "Inspect the repository for the code or configuration that implements this promise. Use the scope, structured value, and any existing anchors to choose specific paths, symbols, keys, or literals. Prefer precise anchors: constrain short or common literals (numbers) with `near` and `in`, and add `ignore` globs for tests and fixtures. Reply with an Anchors object matching anchorsSchema and ask a human to confirm the proposal. Leave confirmed unset or false until then.",
+      anchorsSchema,
+      ...scan,
+    });
+  });
 
   return server;
 }
