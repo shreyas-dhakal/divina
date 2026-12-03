@@ -144,8 +144,20 @@ describe("configuration", () => {
 
   it("requires the env token and an HTTPS URL when remote is selected", () => {
     const env = { DIVINA_STORE: "remote", DIVINA_ORG: "acme", DIVINA_PROJECT: "web-app" };
-    expect(() => resolveConfig({ ...env, DIVINA_URL: fixture.url }, dir)).toThrow(/https/i);
+    expect(() => resolveConfig({ ...env, DIVINA_URL: "http://divina.example" }, dir)).toThrow(/https/i);
+    expect(resolveConfig({ ...env, DIVINA_URL: fixture.url, DIVINA_TOKEN: "t" }, dir).store).toBe("remote");
     expect(() => resolveConfig({ ...env, DIVINA_URL: "https://divina.example" }, dir)).toThrow(/DIVINA_TOKEN/);
+  });
+
+  it("exposes whether the last read fell back to a snapshot", async () => {
+    const store = makeRemote({ snapshotPath: examples });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await store.list();
+    expect(store.fellBack).toBeUndefined();
+    fixture.state.hang = false;
+    await fixture.close();
+    await store.list();
+    expect(store.fellBack).toMatch(/offline snapshot/);
   });
 
   it("runs the README local example", async () => {

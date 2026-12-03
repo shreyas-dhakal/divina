@@ -12,6 +12,8 @@ export interface ReviewReport {
   touchedCount: number;
   blockingCount: number;
   shouldFail: boolean;
+  /** Present only for a hosted store. */
+  source?: { project: string; offlineSnapshot: boolean };
 }
 
 export function createReport(
@@ -55,8 +57,21 @@ function escapeMarkdown(value: string): string {
     .replace(/^(\d+)\.(?= )/, "$1\\.");
 }
 
+function sourceNotes(report: ReviewReport): string[] {
+  if (!report.source) return [];
+  const notes = [`Promise source · hosted project ${escapeMarkdown(report.source.project)}`];
+  if (report.source.offlineSnapshot) {
+    notes.push(
+      "> **Warning: the Divina server was unreachable.** This review used an offline snapshot " +
+        "(the last cached copy or the exported promises file), which may be out of date. " +
+        "Promises changed on the server since then were not checked.",
+    );
+  }
+  return notes;
+}
+
 export function renderComment(report: ReviewReport): string {
-  const heading = `${COMMENT_MARKER}\n## Divina promise review`;
+  const heading = [`${COMMENT_MARKER}\n## Divina promise review`, ...sourceNotes(report)].join("\n\n");
   if (report.touchedCount === 0) {
     return `${heading}\n\nNo promises were touched.`;
   }

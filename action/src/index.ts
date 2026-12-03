@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises";
-import { getBooleanInput, getInput, info, setFailed, setOutput, warning } from "@actions/core";
-import { createLocalStore, DEFAULT_PROMISES_PATH, detect, parseUnifiedDiff } from "@divina/core";
+import { getBooleanInput, getInput, info, setFailed, setOutput, setSecret, warning } from "@actions/core";
+import { detect, parseUnifiedDiff } from "@divina/core";
 import { createGitHubReview } from "./github.js";
 import { reviewPullRequest } from "./review.js";
+import { openStore } from "./store.js";
 
 interface PullRequestEvent {
   number: number;
@@ -38,12 +39,20 @@ async function main(): Promise<void> {
     token: getInput("github-token", { required: true }),
     allowReadOnlyComments: isFork || isDependabot,
   });
+  const token = getInput("token");
+  if (token) setSecret(token);
   const report = await reviewPullRequest({
-    promisesPath: getInput("promises-path") || DEFAULT_PROMISES_PATH,
     failOnEnforced: getBooleanInput("fail-on-enforced"),
     commentWhenClean: getBooleanInput("comment-when-clean"),
   }, {
-    createLocalStore,
+    openStore: () => openStore({
+      store: getInput("store"),
+      serverUrl: getInput("server-url"),
+      org: getInput("org"),
+      project: getInput("project"),
+      token,
+      promisesPath: getInput("promises-path"),
+    }, process.env, process.cwd()),
     detect,
     parseUnifiedDiff,
     getDiff: github.getDiff,
@@ -54,6 +63,9 @@ async function main(): Promise<void> {
     },
   });
 
+  if (report.source?.offlineSnapshot) {
+    warning(`The Divina server (project ${report.source.project}) was unreachable; this review used an offline snapshot of the promises and may be out of date.`);
+  }
   setOutput("touched-count", report.touchedCount);
   setOutput("blocking-count", report.blockingCount);
   info(`Divina found ${report.touchedCount} touched promise(s), including ${report.blockingCount} enforced blocking promise(s).`);

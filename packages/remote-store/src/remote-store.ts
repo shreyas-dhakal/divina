@@ -73,6 +73,7 @@ export class RemoteStore implements PromiseStore {
   private pendingList?: Promise<LoadedPromise[]>;
   private readonly items = new Map<string, CacheEntry<LoadedPromise>>();
   private readonly metadata = new Map<string, Metadata>();
+  private fallbackNotice?: string;
 
   constructor(options: RemoteStoreOptions) {
     const base = new URL(options.url);
@@ -104,12 +105,14 @@ export class RemoteStore implements PromiseStore {
     this.pendingList ??= this.loadListWithSnapshot().finally(() => {
       this.pendingList = undefined;
     });
+    this.fallbackNotice = undefined;
     return (await this.pendingList).map(({ record }) => structuredClone(record));
   }
 
   async get(id: string): Promise<PromiseRecord | undefined> {
     if (id === "" || id === "." || id === "..") return undefined;
     const url = new URL(`${this.collectionUrl.href}/${encodeURIComponent(id)}`);
+    this.fallbackNotice = undefined;
     const cached = this.items.get(id);
     let item: LoadedPromise | undefined;
     try {
@@ -127,6 +130,11 @@ export class RemoteStore implements PromiseStore {
     if (item?.meta) this.metadata.set(id, item.meta);
     else this.metadata.delete(id);
     return structuredClone(item?.record);
+  }
+
+  /** Set when the most recent read used an offline snapshot because the server was unreachable. */
+  get fellBack(): string | undefined {
+    return this.fallbackNotice;
   }
 
   /** Metadata from the most recent read that included this promise. */
@@ -238,7 +246,8 @@ export class RemoteStore implements PromiseStore {
         });
       }
     }
-    console.warn(`${error.message}; using an offline snapshot`);
+    this.fallbackNotice = `${error.message}; using an offline snapshot`;
+    console.warn(this.fallbackNotice);
     return items;
   }
 
