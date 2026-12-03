@@ -1,11 +1,12 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { HostedClient } from "@divina/remote-store";
 import { Pool } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runApprovalMaintenance } from "../src/approvals.js";
 import * as db from "../src/db.js";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
+import { WebhookNotifier } from "../src/notify.js";
 import { buildServer } from "../src/server.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -28,6 +29,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
   let userSession: string;
 
   beforeAll(async () => {
+    vi.stubEnv("DIVINA_WEBHOOK_ENCRYPTION_KEY", randomBytes(32).toString("base64url"));
     const url = new URL(databaseUrl!);
     const password = randomBytes(24).toString("hex");
     control = new Pool({ connectionString: url.href });
@@ -57,6 +59,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
   }, 20_000);
 
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await app?.close();
     await runtime?.end();
     await owner?.end();
@@ -209,8 +212,8 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     expect((await app.inject({ method: "POST", url: project + "/promises", headers, payload: validRecord(id) })).statusCode).toBe(201);
     const requestToken = await issueToken(owner, tenant.orgId, tenant.projectId, ["approvals:request"]);
     const routing = project + "/approval-routing";
-    await owner.query("insert into approval_webhook_secrets (org_id, project_id, secret) values ($1, $2, $3)",
-      [tenant.orgId, tenant.projectId, randomBytes(32)]);
+    expect((await app.inject({ method: "PUT", url: routing + "/webhook-secret", headers: auth(userSession),
+      payload: { secret: randomBytes(32).toString("base64url") } })).statusCode).toBe(200);
     expect((await app.inject({ method: "PUT", url: routing, headers: auth(userSession),
       payload: { owner: null, webhookUrl: "https://hooks.example.test/approval" } })).statusCode).toBe(200);
     const approval = await app.inject({ method: "POST", url: "/v1/orgs/acme/approvals", headers: auth(requestToken), payload: {
@@ -370,5 +373,88 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
       await db.setTenant(tx, randomUUID());
       expect((await tx.query("select from impact_preview_budget")).rowCount).toBe(0);
     }, true);
+  });
+
+  it("stores webhook signing secrets as authenticated ciphertext", async () => {
+    const secret = randomBytes(32);
+    const route = project + "/approval-routing/webhook-secret";
+    const request = () => app.inject({ method: "PUT", url: route, headers: auth(userSession),
+      payload: { secret: secret.toString("base64url") } });
+    expect((await request()).json()).toEqual({ configured: true });
+    const stored = async () => (await owner.query<{ secret: Buffer }>(
+      "select secret from approval_webhook_secrets where org_id = $1 and project_id = $2", [tenant.orgId, tenant.projectId],
+    )).rows[0]!.secret;
+    const ciphertext = await stored();
+    expect(ciphertext).toHaveLength(61);
+    expect(ciphertext.includes(secret)).toBe(false);
+    expect((await request()).json()).toEqual({ configured: true });
+    expect(await stored()).toEqual(ciphertext);
+  });
+
+  it("signs the timestamp, delivery ID, and exact webhook payload under v1", async () => {
+    const secret = randomBytes(32);
+    const id = randomUUID();
+    let headers: Record<string, string> = {};
+    let body = Buffer.alloc(0);
+    const notifier = new WebhookNotifier(async () => ["93.184.216.34"], async (_url, _ip, bytes, sent) => {
+      headers = sent;
+      body = Buffer.from(bytes);
+      return 204;
+    });
+    const payload = { event: "requested", summary: "Review" };
+    expect(await notifier.send({ id, target: "https://hooks.example.test/approval", secret, payload }))
+      .toEqual({ result: "sent", httpStatus: 204 });
+    expect(headers["x-divina-delivery"]).toBe(id);
+    expect(body.toString()).toBe(JSON.stringify(payload));
+    const versioned = /^t=(\d+),v1=([a-f0-9]{64})$/.exec(headers["x-divina-signature"] ?? "");
+    expect(versioned).not.toBeNull();
+    const [, timestamp, signature] = versioned!;
+    expect(Math.abs(Number(timestamp) - Date.now() / 1000)).toBeLessThan(5);
+    expect(signature).toBe(createHmac("sha256", secret).update(`${timestamp}.${id}.`).update(body).digest("hex"));
+  });
+
+  it("adds security headers and records sanitized 5xx logs", async () => {
+    const logs: string[] = [];
+    const logging = await buildServer(runtime, {
+      logger: { level: "info", stream: { write: (line: string) => logs.push(line) } },
+      trustProxy: ["127.0.0.1"],
+    });
+    const marker = "private application body";
+    logging.get("/test-error", async () => { throw new Error(marker + tenant.token); });
+    try {
+      const result = await logging.inject({ url: "/test-error", remoteAddress: "127.0.0.1",
+        headers: { ...auth(tenant.token), "x-forwarded-proto": "https" } });
+      expect(result.statusCode).toBe(500);
+      expect(result.headers).toMatchObject({ "x-content-type-options": "nosniff", "x-frame-options": "DENY",
+        "referrer-policy": "no-referrer", "strict-transport-security": "max-age=31536000", "x-divina-format": "0" });
+      expect(result.headers["x-divina-server-version"]).toBeUndefined();
+      expect(logs.map((line) => JSON.parse(line))).toContainEqual(expect.objectContaining({
+        level: 50, status: 500, requestId: expect.any(String),
+      }));
+      expect(logs.join("")).not.toContain(marker);
+      expect(logs.join("")).not.toContain(tenant.token);
+    } finally {
+      await logging.close();
+    }
+  });
+
+  it("updates token usage on reads at most once per five minutes", async () => {
+    const token = await issueToken(owner, tenant.orgId, tenant.projectId, ["promises:read"]);
+    const tokenId = token.split(".")[0]!.slice(4);
+    const lastUsed = async () => (await owner.query<{ last_used_at: Date | null }>(
+      "select last_used_at from api_tokens where id = $1", [tokenId],
+    )).rows[0]!.last_used_at;
+    const read = () => app.inject({ url: project + "/promises", headers: auth(token) });
+    expect(await lastUsed()).toBeNull();
+    expect((await read()).statusCode).toBe(200);
+    const first = await lastUsed();
+    expect(first).toBeInstanceOf(Date);
+    await owner.query("update api_tokens set last_used_at = now() - interval '1 minute' where id = $1", [tokenId]);
+    const recent = await lastUsed();
+    expect((await read()).statusCode).toBe(200);
+    expect(await lastUsed()).toEqual(recent);
+    await owner.query("update api_tokens set last_used_at = now() - interval '6 minutes' where id = $1", [tokenId]);
+    expect((await read()).statusCode).toBe(200);
+    expect((await lastUsed())!.getTime()).toBeGreaterThan(recent!.getTime());
   });
 });
