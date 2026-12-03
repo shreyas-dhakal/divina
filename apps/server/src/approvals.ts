@@ -2,7 +2,7 @@ import type { PromiseRecord } from "@divina/spec";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { exposeApprovalImpact, type ApprovalImpactCounts } from "./approval-impact.js";
-import { createApproval } from "./approval-request.js";
+import { createApproval, type ApprovalRequest } from "./approval-request.js";
 import { authenticateHuman, registerAudit, requireAdmin, setAuditActor, UUID, type Human } from "./audit.js";
 import { sha256, type Token, type TokenLimiter } from "./auth.js";
 import { setTenant, transaction } from "./db.js";
@@ -198,7 +198,7 @@ function parseRequest(input: unknown, token: Token) {
     project, kind, proposedChange, promiseId: slug(data.promiseId, "promiseId"), prUrl: prLink(data.prUrl),
     findingId: data.findingId === undefined ? null : uuid(data.findingId, "findingId"),
     summary: bounded(data.summary, "summary", 2000),
-  };
+  } satisfies ApprovalRequest & { project: string | null; promiseId: string };
 }
 
 function revisedRecord(existing: PromiseRecord, change: Record<string, unknown> | null, source: string = existing.source) {
@@ -418,18 +418,23 @@ export async function registerApprovals(app: FastifyInstance, pool: Pool, limite
     const result = await transaction(pool, async (client) => {
       const human = await authenticateHuman(client, request, request.params.org, limiter);
       if (human.role !== "admin" && human.role !== "approver") throw forbidden();
-      const query = object(request.query, ["status", "group", "cursor"]);
+      const query = object(request.query, ["status", "group", "cursor", "kind"]);
       if (query.status !== undefined && !states.includes(query.status as State)) invalid("status must be an approval state");
       const group = query.group === undefined ? null : uuid(query.group, "group");
       const cursor = query.cursor === undefined ? null : uuid(query.cursor, "cursor");
+      const kinds = ["promise_change", "exception", "repo_edit"];
+      const kind = query.kind;
+      if (kind !== undefined && kind !== "all" && !kinds.includes(kind as string)) invalid("kind must be an approval kind or all");
+      // Existing hosted clients can decode the original two kinds only.
+      const selectedKinds = kind === "all" ? kinds : kind === undefined ? kinds.slice(0, 2) : [kind];
       const { rows } = await client.query<Approval>(`${approvalSelect}
-        where a.org_id = $1 and a.kind in ('promise_change', 'exception', 'repo_edit')
+        where a.org_id = $1 and a.kind = any($7::text[])
           and ($2::text is null or (case when a.status = 'pending' and a.expires_at <= statement_timestamp()
             or a.status = 'approved' and a.exception_expires_at <= statement_timestamp() then 'expired' else a.status end) = $2)
           and ($3::uuid is null or a.routed_group_id = $3) and ($4::uuid is null or a.id > $4)
           and ($5 or exists (select from group_members m where m.org_id = $1 and m.group_id = a.routed_group_id and m.user_id = $6))
         order by a.id limit 101`,
-      [human.orgId, query.status ?? null, group, cursor, human.role === "admin", human.userId]);
+      [human.orgId, query.status ?? null, group, cursor, human.role === "admin", human.userId, selectedKinds]);
       return { items: rows.slice(0, 100).map(humanDetail), nextCursor: rows.length > 100 ? rows[99]!.id : null };
     }, true);
     return reply.header("cache-control", "no-store").send(result);

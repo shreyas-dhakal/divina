@@ -221,7 +221,8 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     const get = (token: string, url = `${approvalBase()}/${id}`) => server.inject({ url, headers: auth(token) });
     expect((await get(first.token)).json()).toMatchObject({ id, project: "web", promiseRevision: 1, kind: "repo_edit",
       prUrl: null, routedRole: "approver", requiredDecisions: 2, proposedChange: change });
-    expect((await get(first.token, `${approvalBase()}?status=pending`)).json().items).toMatchObject([{ id }]);
+    expect((await get(first.token, `${approvalBase()}?status=pending&kind=repo_edit`)).json().items).toMatchObject([{ id }]);
+    expect((await get(first.token, `${approvalBase()}?kind=all`)).json().items).toMatchObject([{ id }]);
     expect((await get(outsider.token)).statusCode).toBe(404);
     expect((await get(foreignAdmin.token, `${foreignPath.split("/projects/")[0]}/approvals/${id}`)).statusCode).toBe(404);
 

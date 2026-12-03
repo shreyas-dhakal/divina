@@ -309,7 +309,7 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
       approvalId: id, summary: "First line Second line", impactCounts: { inScope: "<5", withContractTerms: "<5", withCommitments: "<5" },
       decisionPath: `${base}/approvals/${id}`,
     });
-    expect(failing.deliveries.find(({ target }) => target === targets[1]!.target)!.payload.impactCounts).toBeNull();
+    expect(failing.deliveries.find(({ target }) => target === targets[1]!.target)!.payload).toMatchObject({ impactCounts: null });
     expect(JSON.stringify(acmeDelivery.payload)).not.toContain("New approval record");
     const job = async () => (await owner.query("select state, due_at > now() as waiting from approval_webhook_jobs where id = $1",
       [acmeDelivery.id])).rows[0];

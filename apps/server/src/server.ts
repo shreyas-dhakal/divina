@@ -15,6 +15,12 @@ import { anchorRevision, anchorRevisionHeader, baseHashHeader, prepareExport, re
 import { registerTokenRoutes } from "./tokens.js";
 import { listQuery, ORG_SLUG, PROJECT_SLUG, readRecord } from "./validation.js";
 
+declare module "fastify" {
+  interface FastifyContextConfig {
+    liveness?: boolean;
+  }
+}
+
 const projectRoute = "/v1/orgs/:org/projects/:project";
 const promiseRoute = `${projectRoute}/promises`;
 const securityHeaders = {

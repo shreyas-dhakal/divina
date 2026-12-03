@@ -11,9 +11,11 @@ e2e/run.sh                      # or: node e2e/run.mjs
 E2E_WORKDIR=/some/dir e2e/run.sh   # keep the scratch repo, server.log and results.json
 ```
 
-The harness creates a throwaway database and a non-owner runtime role (migrations plus `infra/scripts/runtime-grants.sql`), starts `apps/server/dist/main.js` as a separate process with its log captured, and mints tokens. It uses a project token with `promises:read, sync:write, findings:write, impact:read, approvals:request` (CI/agent), a project admin token, an org-wide admin token, and human `dvs_` sessions. It seeds `examples/PROMISES.md` through the admin API and builds a scratch git repo with the refund constant. All client traffic goes through a recording reverse proxy (so raw responses can be scanned). The GitHub API is a local stub that serves the PR diff and records comments and branch/PR calls. It is not part of `pnpm test` (it needs Postgres and about a minute). Last run: **86/86 checks pass** (they include 3 checks that pin *known gaps*, below).
+The harness creates a throwaway database and a non-owner runtime role (migrations plus `infra/scripts/runtime-grants.sql`), starts `apps/server/dist/main.js` as a separate process with its log captured, and mints tokens. It uses a project token with `promises:read, sync:write, findings:write, impact:read, approvals:request` (CI/agent), a project admin token, an org-wide admin token, and human `dvs_` sessions. It seeds `examples/PROMISES.md` through the admin API and builds a scratch git repo with the refund constant. All client traffic goes through a recording reverse proxy (so raw responses can be scanned). The GitHub API is a local stub that serves the PR diff and records comments and branch/PR calls. It is not part of `pnpm test` (it needs Postgres and about a minute). The baseline was **86/86 checks**, including three that assert known gaps.
 
-## Result table
+After the server changes, the unchanged harness passed **83/86 checks** on local PostgreSQL 18.4. The approval GET returned `200`, which the existing HostedClient cannot decode for `repo_edit`. The approval decision returned `409 approval_stale` because the harness had already revised that promise. Both checks still expected `404`. The committed Action bundle also differed from a fresh build by the approval snapshot decoder change. During address exhaustion, `/healthz` returned `200`. The Action continued to return `1` after a human granted an exception. All 147 server tests and the packaged migration test passed with real PostgreSQL.
+
+## Baseline result table
 
 | # | Scenario | Result | Evidence (from the run) |
 |---|---|---|---|
@@ -30,14 +32,27 @@ The harness creates a throwaway database and a non-owner runtime role (migration
 
 ## Findings
 
-No client-versus-server disagreement was reproducible as a defect, so **no package code was changed** and there are no fix commits. The only changes are `e2e/` and this document. Four items need a decision from a person (all reproduced by the harness):
+These findings describe the baseline run. The status lines track the server fixes and remaining client work.
 
 1. **Sync conflict approvals are a dead end (GAP, M2 stub).** `divina sync push` prints `approval <id>`, but `repo_edit` approvals are excluded from the approvals API (`getApproval` filters to `promise_change`/`exception`, the list too). The human route answers 404, the row has no expiry, and the repo's business edit can never be accepted through the API. The design lists this as "stubbed UI" for M2, but the CLI message reads as if the id were actionable.
+
+   **Status:** Fixed in this PR for the server API. PostgreSQL tests cover human review, two distinct votes, stale revisions, expiry, replay, audit and tenant boundaries. List with `kind=repo_edit` or `kind=all`. Remaining client work is to request repo edits and decode `repo_edit` and its nullable `prUrl`. Reimport pre-migration conflicts to capture the project and revision.
+
 2. **An exception or approval does not turn the Action green (GAP).** Design section 5 says approve/exception turns an enforced check green on re-run. The Action only displays approval state (per its README) and still fails. I did not implement it: approvals are PR-level in the Action's lookup, not per promise or revision, so choosing the semantics weakens enforcement if wrong.
+
+   **Status:** Fixed in this PR for server-side active exception lookup using `promises:read`. The Action must still consume it and rerun the enforced check. Handling ordinary change approvals in the Action also remains.
+
 3. **Pre-auth limiter in the packaged deployment.** The per-address budget (900/min) also covers `/healthz`, and without `DIVINA_TRUST_PROXY` every client behind Caddy shares the proxy's address. `infra/compose/docker-compose.yml` sets neither `DIVINA_TRUST_PROXY` nor `DIVINA_WEBHOOK_ENCRYPTION_KEY` for the server, so in the bundle a single address bucket serves all users and webhook secret configuration returns 503. Observed locally (healthz returned 429 during the burst); the compose behaviour is from reading the config, not from running Docker.
+
+   **Status:** Fixed in this PR for liveness probes. The Compose proxy and webhook configuration changes landed separately in #42. This run used local Postgres.
+
 4. **Approval impact snapshots are unsuppressed.** `approvals.impact_counts` stores raw counts (`{"inScope":3,…}`), shown to humans and sent in webhook payloads, regardless of the project's exposure mode or floor. Machine tokens never see them. Consistent with the design (counts attached to approvals) but outside the README's floor statement. The client decoder for `impactCounts` accepts numbers only, so it would break if this were later suppressed.
 
+   **Status:** Fixed in this PR for human responses and webhooks. Existing stored snapshots are filtered against current project settings, including for admins. The client decoder accepts suppressed counts. Regenerating and checking in the Action bundle belongs to the client follow-up.
+
 Minor: the README's first webhook paragraph still describes the superseded `sha256=` signature (the next-to-last paragraph supersedes it). The Action's approvals lookup needs `findings:read`, which the five-scope CI token does not have, so it warns and shows no approval state.
+
+**Status:** Fixed in this PR for the signer documentation. The Action's legacy `findings:read` lookup remains as described above.
 
 ## Could not verify
 

@@ -2,7 +2,7 @@ import type { PromiseRecord } from "@divina/spec";
 import type { PoolClient } from "pg";
 import type { Token } from "./auth.js";
 
-type ApprovalRequest = {
+export type ApprovalRequest = {
   kind: "promise_change" | "exception" | "repo_edit";
   findingId: string | null;
   summary: string;
