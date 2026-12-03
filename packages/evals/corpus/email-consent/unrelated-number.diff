@@ -1,0 +1,6 @@
+diff --git a/src/marketing/worker.ts b/src/marketing/worker.ts
+--- a/src/marketing/worker.ts
++++ b/src/marketing/worker.ts
+@@ -1 +1 @@
+-const poolSize = 180;
++const poolSize = 360;

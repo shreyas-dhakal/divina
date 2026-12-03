@@ -1,0 +1,8 @@
+diff --git a/src/availability/fixtures/sample.yml b/src/availability/fixtures/sample.yml
+--- a/src/availability/fixtures/sample.yml
++++ b/src/availability/fixtures/sample.yml
+@@ -1,2 +1,2 @@
+-uptime_target_percent: 99.9
+-status_update_minutes: 15
++uptime_target_percent: 99.5
++status_update_minutes: 25

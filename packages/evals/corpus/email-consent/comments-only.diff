@@ -1,0 +1,6 @@
+diff --git a/src/marketing/policy.ts b/src/marketing/policy.ts
+--- a/src/marketing/policy.ts
++++ b/src/marketing/policy.ts
+@@ -1 +1 @@
+-// marketing_consent_days: 180 used by the polciy loader.
++// marketing_consent_days: 180 used by the policy loader.

@@ -1,0 +1,12 @@
+diff --git a/src/identity/policy.yml b/src/identity/policy.yml
+deleted file mode 100644
+--- a/src/identity/policy.yml
++++ /dev/null
+@@ -1 +0,0 @@
+-sso_session_minutes: 480
+diff --git a/config/identity/defaults.yml b/config/identity/defaults.yml
+new file mode 100644
+--- /dev/null
++++ b/config/identity/defaults.yml
+@@ -0,0 +1 @@
++sso_session_minutes: 480

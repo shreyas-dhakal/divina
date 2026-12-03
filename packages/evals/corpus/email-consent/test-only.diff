@@ -1,0 +1,6 @@
+diff --git a/src/marketing/policy.test.ts b/src/marketing/policy.test.ts
+--- a/src/marketing/policy.test.ts
++++ b/src/marketing/policy.test.ts
+@@ -1 +1 @@
+-const stub = { marketing_consent_days: 180, unsubscribe_processing_hours: 24 };
++const stub = { marketing_consent_days: 360, unsubscribe_processing_hours: 48 };

@@ -1,0 +1,8 @@
+diff --git a/src/availability/policy.ts b/src/availability/policy.ts
+--- a/src/availability/policy.ts
++++ b/src/availability/policy.ts
+@@ -1,3 +1,3 @@
+ export function applyUptimeTargetPercent({ probe, meetsTarget }: { probe: { origin: string }; meetsTarget: boolean }) {
+-  return probe.origin === 'public' && meetsTarget;
++  return probe.origin === 'internal' && meetsTarget;
+ }

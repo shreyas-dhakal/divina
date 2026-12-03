@@ -1,0 +1,6 @@
+diff --git a/src/gateway/policy.yml b/src/gateway/policy.yml
+--- a/src/gateway/policy.yml
++++ b/src/gateway/policy.yml
+@@ -1 +1 @@
+-workspace_requests_per_minute: 600
++workspace_requests_per_minute: 300

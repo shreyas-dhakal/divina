@@ -1,0 +1,6 @@
+diff --git a/src/marketing/policy.yml b/src/marketing/policy.yml
+--- a/src/marketing/policy.yml
++++ b/src/marketing/policy.yml
+@@ -1 +1 @@
+-marketing_consent_days: 180
++marketing_consent_days: 360

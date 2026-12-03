@@ -1,0 +1,157 @@
+[
+  {
+    "diff": "change-value.diff",
+    "note": "Change the published limit in production configuration.",
+    "expected": {
+      "starter-seat-price": {
+        "path": "src/pricing/policy.yml",
+        "line": "starter_seat_price_cents: 1500"
+      }
+    }
+  },
+  {
+    "diff": "move-key.diff",
+    "note": "Move the policy constant into shared defaults with its key intact. The policy implementation moves and warrants review.",
+    "expected": {
+      "starter-seat-price": {
+        "path": "config/pricing/defaults.yml",
+        "line": "starter_seat_price_cents: 1200"
+      }
+    }
+  },
+  {
+    "diff": "delete-policy-code.diff",
+    "note": "Delete the policy handler, removing its enforcement.",
+    "expected": {
+      "starter-seat-price": {
+        "path": "src/pricing/policy.ts",
+        "line": "export function applyStarterSeatPriceCents({ customer, usesPublishedPrice }: { customer: { isActive: boolean; isNew: boolean }; usesPublishedPrice: boolean }) {"
+      }
+    }
+  },
+  {
+    "diff": "rename-config-key.diff",
+    "note": "Rename a production key consumed by the policy loader.",
+    "expected": {
+      "starter-seat-price": {
+        "path": "src/pricing/policy.yml",
+        "line": "starter_seat_price_cents_default: 1200"
+      }
+    }
+  },
+  {
+    "diff": "change-secondary.diff",
+    "note": "Change the separate contractual setting in its dedicated file.",
+    "expected": {
+      "starter-seat-cap": {
+        "path": "src/pricing/secondary-policy.yml",
+        "line": "starter_max_seats: 8"
+      }
+    }
+  },
+  {
+    "diff": "change-both.diff",
+    "note": "Update both production commitments in a single release.",
+    "expected": {
+      "starter-seat-price": {
+        "path": "src/pricing/policy.yml",
+        "line": "starter_seat_price_cents: 1500"
+      },
+      "starter-seat-cap": {
+        "path": "src/pricing/policy.yml",
+        "line": "starter_max_seats: 8"
+      }
+    }
+  },
+  {
+    "diff": "remove-literal-override.diff",
+    "note": "Remove a legacy environment override that supplied the promised value.",
+    "expected": {
+      "starter-seat-price": {
+        "path": "src/pricing/legacy.ts",
+        "line": "export const policyOverride = 1200;"
+      }
+    }
+  },
+  {
+    "diff": "change-enforcement-body.diff",
+    "note": "Change the eligibility predicate inside the policy handler while leaving its signature and constants unchanged.",
+    "expected": {
+      "starter-seat-price": {
+        "path": "src/pricing/policy.ts",
+        "line": "  return customer.isNew && usesPublishedPrice;"
+      }
+    },
+    "known-gap": {
+      "starter-seat-price": "unchanged-symbol-context"
+    }
+  },
+  {
+    "diff": "unrelated-number.diff",
+    "note": "Adjust a worker pool size in a nearby module that shares the old numeric value.",
+    "expected": {}
+  },
+  {
+    "diff": "outside-literal-glob.diff",
+    "note": "Change an unrelated dashboard display interval whose label and value coincide with the policy anchor.",
+    "expected": {}
+  },
+  {
+    "diff": "test-only.diff",
+    "note": "Change stub settings in a test. Both production keys appear in the test input.",
+    "expected": {}
+  },
+  {
+    "diff": "fixture-only.diff",
+    "note": "Update sample configuration consumed by tests.",
+    "expected": {}
+  },
+  {
+    "diff": "similar-identifier.diff",
+    "note": "Rename a UI-only label variable that contains the full production key as a substring.",
+    "expected": {}
+  },
+  {
+    "diff": "literal-near-collision.diff",
+    "note": "Resize a UI illustration. Its identifier contains the domain word and its old width matches the promised value.",
+    "expected": {},
+    "known-gap": {
+      "starter-seat-price": "literal-substring-collisions"
+    }
+  },
+  {
+    "diff": "comments-only.diff",
+    "note": "Correct prose in a code comment quoting the production key and value.",
+    "expected": {},
+    "known-gap": {
+      "starter-seat-price": "comments-as-code"
+    }
+  },
+  {
+    "diff": "format-only.diff",
+    "note": "Apply spacing changes to a YAML mapping while preserving both values.",
+    "expected": {},
+    "known-gap": {
+      "starter-seat-price": "format-only-changes",
+      "starter-seat-cap": "format-only-changes"
+    }
+  },
+  {
+    "diff": "secondary-file-metadata.diff",
+    "note": "Change the YAML editor modeline in the dedicated secondary policy file.",
+    "expected": {},
+    "known-gap": {
+      "starter-seat-cap": "whole-file-anchors"
+    }
+  },
+  {
+    "diff": "add-activation-fee.diff",
+    "note": "Add a fee directly to the published Starter seat charge.",
+    "expected": {
+      "starter-seat-price": {
+        "path": "src/pricing/policy.ts",
+        "line": "  const charge = starter_seat_price_cents * seats + activationFee;"
+      }
+    }
+  }
+]

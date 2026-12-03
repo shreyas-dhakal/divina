@@ -1,0 +1,12 @@
+diff --git a/src/pricing/policy.yml b/src/pricing/policy.yml
+deleted file mode 100644
+--- a/src/pricing/policy.yml
++++ /dev/null
+@@ -1 +0,0 @@
+-starter_seat_price_cents: 1200
+diff --git a/config/pricing/defaults.yml b/config/pricing/defaults.yml
+new file mode 100644
+--- /dev/null
++++ b/config/pricing/defaults.yml
+@@ -0,0 +1 @@
++starter_seat_price_cents: 1200

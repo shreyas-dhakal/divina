@@ -1,0 +1,8 @@
+diff --git a/src/flags/policy.ts b/src/flags/policy.ts
+--- a/src/flags/policy.ts
++++ b/src/flags/policy.ts
+@@ -1,3 +1,3 @@
+ export function applyPreviewRolloutPercent({ account, underRolloutCap }: { account: { hasOptedIn: boolean; hasAccess: boolean }; underRolloutCap: boolean }) {
+-  return account.hasOptedIn && underRolloutCap;
++  return account.hasAccess && underRolloutCap;
+ }

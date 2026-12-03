@@ -1,0 +1,8 @@
+diff --git a/src/flags/policy.ts b/src/flags/policy.ts
+deleted file mode 100644
+--- a/src/flags/policy.ts
++++ /dev/null
+@@ -1,3 +0,0 @@
+-export function applyPreviewRolloutPercent({ account, underRolloutCap }: { account: { hasOptedIn: boolean; hasAccess: boolean }; underRolloutCap: boolean }) {
+-  return account.hasOptedIn && underRolloutCap;
+-}

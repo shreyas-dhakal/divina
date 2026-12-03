@@ -1,0 +1,6 @@
+diff --git a/src/availability/labels.ts b/src/availability/labels.ts
+--- a/src/availability/labels.ts
++++ b/src/availability/labels.ts
+@@ -1 +1 @@
+-const uptime_target_percent_label = 'Limit';
++const uptime_target_percent_caption = 'Limit';

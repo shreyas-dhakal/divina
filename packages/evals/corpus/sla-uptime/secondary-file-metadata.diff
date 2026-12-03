@@ -1,0 +1,7 @@
+diff --git a/src/availability/secondary-policy.yml b/src/availability/secondary-policy.yml
+--- a/src/availability/secondary-policy.yml
++++ b/src/availability/secondary-policy.yml
+@@ -1,2 +1,2 @@
+ status_update_minutes: 15
+-# vim: set ts=2:
++# vim: set ts=4:

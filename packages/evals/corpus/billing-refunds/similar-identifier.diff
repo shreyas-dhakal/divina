@@ -1,0 +1,6 @@
+diff --git a/src/billing/labels.ts b/src/billing/labels.ts
+--- a/src/billing/labels.ts
++++ b/src/billing/labels.ts
+@@ -1 +1 @@
+-const refund_window_days_label = 'Limit';
++const refund_window_days_caption = 'Limit';

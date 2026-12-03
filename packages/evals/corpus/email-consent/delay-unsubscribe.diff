@@ -1,0 +1,6 @@
+diff --git a/src/marketing/policy.ts b/src/marketing/policy.ts
+--- a/src/marketing/policy.ts
++++ b/src/marketing/policy.ts
+@@ -1 +1 @@
+-  return request.receivedAt.plusHours(unsubscribe_processing_hours);
++  return batch.startedAt.plusHours(unsubscribe_processing_hours);
