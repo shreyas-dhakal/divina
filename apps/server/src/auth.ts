@@ -26,7 +26,12 @@ export interface Token {
 export class TokenLimiter {
   private readonly counters = new Map<string, { count: number; until: number }>();
 
-  constructor(private readonly limit: number) {}
+  constructor(
+    private readonly limit: number,
+    private readonly windowMs = 60_000,
+    private readonly message = "Token rate limit exceeded",
+    private readonly maxKeys = Number.POSITIVE_INFINITY,
+  ) {}
 
   sweep(): void {
     const now = Date.now();
@@ -38,10 +43,13 @@ export class TokenLimiter {
   check(id: string): void {
     const now = Date.now();
     const entry = this.counters.get(id);
+    if (!entry && this.counters.size >= this.maxKeys) {
+      throw new Problem(429, "rate_limited", this.message, { "retry-after": String(this.windowMs / 1000) });
+    }
     if (!entry || entry.until <= now) {
-      this.counters.set(id, { count: 1, until: now + 60_000 });
+      this.counters.set(id, { count: 1, until: now + this.windowMs });
     } else if (entry.count >= this.limit) {
-      throw new Problem(429, "rate_limited", "Token rate limit exceeded", {
+      throw new Problem(429, "rate_limited", this.message, {
         "retry-after": String(Math.ceil((entry.until - now) / 1000)),
       });
     } else {

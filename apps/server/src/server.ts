@@ -59,10 +59,16 @@ function problemBody(problem: Problem) {
 export async function buildServer(pool: Pool, options: {
   logger?: FastifyServerOptions["logger"];
   requestsPerMinute?: number;
+  preAuthPerAddress?: number;
+  preAuthPerOrg?: number;
+  trustProxy?: FastifyServerOptions["trustProxy"];
   imports?: ImportOptions;
 } = {}) {
   await assertRuntimeRole(pool);
+  const addressLimiter = new TokenLimiter(options.preAuthPerAddress ?? 900, 60_000, "Address rate limit exceeded", 50_000);
+  const orgLimiter = new TokenLimiter(options.preAuthPerOrg ?? 6_000, 60_000, "Organization rate limit exceeded", 10_000);
   const app = Fastify({
+    trustProxy: options.trustProxy ?? (process.env.DIVINA_TRUST_PROXY?.split(",").map((entry) => entry.trim()).filter(Boolean) || false),
     logger: options.logger ?? true,
     logController: new LogController({ disableRequestLogging: true }),
     requestIdHeader: false,
@@ -96,8 +102,11 @@ export async function buildServer(pool: Pool, options: {
     },
   });
   app.removeContentTypeParser("text/plain");
-  app.addHook("onRequest", async (_request, reply) => {
+  app.addHook("onRequest", async (request, reply) => {
     reply.header("x-divina-format", "0").header("x-divina-server-version", version);
+    addressLimiter.check(request.ip);
+    const org = (request.params as { org?: string } | undefined)?.org;
+    if (org && ORG_SLUG.test(org)) orgLimiter.check(org);
   });
   app.addHook("onResponse", async (request, reply) => {
     app.log.info({ requestId: request.id, status: reply.statusCode }, "request");
@@ -118,7 +127,11 @@ export async function buildServer(pool: Pool, options: {
     throw new Problem(404, "not_found", "Route not found");
   });
   const limiter = new TokenLimiter(options.requestsPerMinute ?? 600);
-  const timer = setInterval(() => limiter.sweep(), 60_000).unref();
+  const timer = setInterval(() => {
+    addressLimiter.sweep();
+    orgLimiter.sweep();
+    limiter.sweep();
+  }, 60_000).unref();
   app.addHook("onClose", async () => clearInterval(timer));
 
   const withOrg: WithOrg = (

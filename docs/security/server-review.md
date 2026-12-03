@@ -82,6 +82,8 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-04 (Medium): rate limiting does not cover unauthenticated traffic
 
+- Status: Fixed. Address and organization-selector limits run before authentication and return `Retry-After`. Regression commit `86f1021` adds coverage in `apps/server/test/security-hardening.test.ts`.
+
 - Where: `apps/server/src/server.ts:126-127` and `audit.ts:40`: the limiter is keyed by token id and runs only after `authenticate` succeeds; limits are per process.
 - Reproduction: 1500 requests with a well-formed but wrong token all returned `401` (none `429`) in 336 ms through one pooled connection; each costs a transaction, a `set_config` and an `api_tokens` lookup.
 - Impact: a network attacker can saturate the pg pool (Node default 10) and starve legitimate requests; the 5 s `connectionTimeoutMillis` turns that into errors. No per-IP, per-org-selector or global limit exists.
