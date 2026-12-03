@@ -1,13 +1,13 @@
 import { relative } from "node:path";
 import type { PromiseStore } from "@divina/core";
-import { createStore, RemoteStore, resolveConfig } from "@divina/remote-store";
+import { createStore, HostedClient, RemoteStore, resolveConfig } from "@divina/remote-store";
 
 /**
  * Builds the store from flags-free settings (env + divina.json) and a short,
  * secret-free label saying which store serves results. Local is the default;
  * a token alone never selects the hosted store.
  */
-export function openStore(env: NodeJS.ProcessEnv, cwd: string): { store: PromiseStore; source: () => string } {
+export function openStore(env: NodeJS.ProcessEnv, cwd: string): { store: PromiseStore; source: () => string; hosted?: HostedClient } {
   const config = resolveConfig(env, cwd);
   const store = createStore(config);
   const source = () => {
@@ -15,5 +15,5 @@ export function openStore(env: NodeJS.ProcessEnv, cwd: string): { store: Promise
     const label = `remote:${config.remote.org}/${config.remote.project}`;
     return store instanceof RemoteStore && store.fellBack ? `${label} (offline snapshot; server unreachable)` : label;
   };
-  return { store, source };
+  return { store, source, ...(config.store === "remote" ? { hosted: new HostedClient(config.remote) } : {}) };
 }
