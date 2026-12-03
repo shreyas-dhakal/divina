@@ -113,9 +113,11 @@ export async function buildServer(pool: Pool, options: {
   app.addHook("onRequest", async (request, reply) => {
     reply.headers(securityHeaders).header("x-divina-format", "0");
     if (request.protocol === "https") reply.header("strict-transport-security", "max-age=31536000");
-    addressLimiter.check(request.ip);
-    const org = (request.params as { org?: string } | undefined)?.org;
-    if (org && ORG_SLUG.test(org)) orgLimiter.check(org);
+    if (request.routeOptions.config.liveness !== true) {
+      addressLimiter.check(request.ip);
+      const org = (request.params as { org?: string } | undefined)?.org;
+      if (org && ORG_SLUG.test(org)) orgLimiter.check(org);
+    }
   });
   app.addHook("onResponse", async (request, reply) => {
     const fields = { requestId: request.id, status: reply.statusCode };
@@ -188,7 +190,7 @@ export async function buildServer(pool: Pool, options: {
     }, readOnly);
   };
 
-  app.get("/healthz", async () => {
+  app.get("/healthz", { config: { liveness: true } }, async () => {
     try {
       await pool.query("select 1");
     } catch {
