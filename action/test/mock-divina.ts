@@ -16,6 +16,9 @@ export interface MockState {
   approvalStatus: number;
   approval: unknown;
   exportMarkdown: string;
+  exceptionsStatus: number;
+  /** Raw JSON for GET exceptions, or a function of the requested ids. Default: no exception for any id. */
+  exceptions: unknown | ((ids: string[], prRef: string) => unknown);
 }
 
 /** A local stand-in for the Divina server. Plain HTTP on loopback, which the typed client allows. */
@@ -32,6 +35,8 @@ export async function startMockDivina() {
       decidedAt: null, exceptionExpiresAt: null, exceptionActive: false,
     },
     exportMarkdown: "# Promises\n",
+    exceptionsStatus: 200,
+    exceptions: (ids: string[]) => ({ items: ids.map((promiseId) => ({ promiseId, active: false })) }),
   };
   const server = createServer(async (req: IncomingMessage, res) => {
     const chunks: Buffer[] = [];
@@ -62,6 +67,13 @@ export async function startMockDivina() {
     if (req.method === "GET" && url.pathname === `/v1/orgs/acme/approvals/${APPROVAL_ID}`) {
       if (state.approvalStatus !== 200) return problem(state.approvalStatus);
       return send(200, state.approval);
+    }
+    if (req.method === "GET" && url.pathname === `${BASE}/exceptions`) {
+      if (state.exceptionsStatus !== 200) return problem(state.exceptionsStatus);
+      const ids = (url.searchParams.get("promises") ?? "").split(",");
+      return send(200, typeof state.exceptions === "function"
+        ? (state.exceptions as (ids: string[], prRef: string) => unknown)(ids, url.searchParams.get("prRef") ?? "")
+        : state.exceptions);
     }
     if (req.method === "GET" && url.pathname === `${BASE}/export`) {
       res.writeHead(200, {

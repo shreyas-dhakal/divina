@@ -23171,7 +23171,7 @@ var decodeSyncImport = shape({
 });
 var decodeAnchorUpdate = shape({ id: string, anchors: nullable(decodeAnchors), revision: positive });
 var decodeAccountImport = shape({ imported: count });
-var decisionKind = choice("promise_change", "exception");
+var decisionKind = (value) => value === "promise_change" || value === "exception" || value === "repo_edit" ? value : (string(value), "unknown");
 var outcome = choice("approve", "reject", "exception");
 var role = choice("admin", "approver");
 var statusFields = {
@@ -23191,7 +23191,7 @@ var detailFields = {
   project: string,
   promiseId: string,
   promiseRevision: positive,
-  prUrl: string,
+  prUrl: nullable(string),
   kind: decisionKind,
   summary: string,
   sourceCitation: nullable(string),
@@ -23200,7 +23200,7 @@ var detailFields = {
   expiresAt: datetime,
   requestedAt: datetime,
   proposedChange: nullable(decodeProposedChange),
-  impactCounts: nullable(shape({ inScope: count, withContractTerms: count, withCommitments: count }))
+  impactCounts: nullable(shape({ inScope: publicCount, withContractTerms: publicCount, withCommitments: publicCount }))
 };
 var decodeApproval = shape(detailFields);
 var decodeDecisionDetail = shape({
@@ -23213,6 +23213,15 @@ var decodeDecisionDetail = shape({
     decidedAt: datetime,
     exceptionExpiresAt: nullable(datetime)
   }))
+});
+var decodeExceptions = shape({
+  items: array((value) => {
+    const entry = object(value);
+    if (entry.active === true) {
+      return shape({ promiseId: string, active: checked((v) => v === true), approvalId: uuid, expiresAt: datetime, deciderRole: role })(value);
+    }
+    return shape({ promiseId: string, active: checked((v) => v === false) })(value);
+  })
 });
 var owner = nullable(string);
 var decodeRouting = shape({ owner, groupId: nullable(uuid), requiredDecisions: votes, webhookUrl: nullable(string) });
@@ -23514,6 +23523,24 @@ var HostedClient = class {
       proposedChange: change
     }, decodeDecisionStatus, options);
   }
+  /**
+   * Active approved exceptions for exactly this pull request (`owner/name#number`) and these promise slugs
+   * (1 to 100, distinct). Needs `promises:read`. Results follow request order; `active: false` means no valid
+   * exception (none, expired, a revised promise, another PR). The server decides; this only validates the reply.
+   */
+  async getExceptions(request) {
+    const { prRef, promiseIds: promiseIds2 } = request;
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d{0,11}$/.test(prRef))
+      invalidRequest("prRef must use owner/name#number");
+    if (promiseIds2.length < 1 || promiseIds2.length > 100 || new Set(promiseIds2).size !== promiseIds2.length) {
+      invalidRequest("promiseIds needs 1 to 100 distinct ids");
+    }
+    const result = await this.#json(query(this.#projectPath + "/exceptions", { prRef, promises: promiseIds2.map(slug).join(",") }), decodeExceptions);
+    if (result.items.length !== promiseIds2.length || result.items.some((item, i) => item.promiseId !== promiseIds2[i])) {
+      throw new HostedError(200, "invalid_response", "Divina returned an incompatible response");
+    }
+    return result;
+  }
   /** Status fields only, even when read with a human credential. */
   async getDecisionStatus(id) {
     return this.#json("/approvals/" + uuid2(id), decodeDecisionStatus);
@@ -23522,9 +23549,10 @@ var HostedClient = class {
     return this.#json("/approvals/" + uuid2(id), decodeDecisionDetail);
   }
   async listDecisions(filters = {}) {
-    const { cursor, status, group } = filters;
+    const { cursor, status, group, kind } = filters;
     return this.#json(query("/approvals", {
       status,
+      kind,
       group: group === void 0 ? void 0 : uuid2(group),
       cursor: cursor === void 0 ? void 0 : uuid2(cursor)
     }), page(decodeApproval));
@@ -23673,15 +23701,24 @@ function createReport(promises, matches, failOnEnforced) {
     const reasons = reasonsById.get(promise.id);
     return reasons ? [{ promise, reasons }] : [];
   });
-  const blockingCount = touched.filter(
-    ({ promise }) => promise.severity === "block" && promise.enforce === true
-  ).length;
+  const blockingCount = touched.filter(({ promise }) => isEnforcedBlocking(promise)).length;
   return {
     touched,
     touchedCount: touched.length,
     blockingCount,
+    exceptions: /* @__PURE__ */ new Map(),
     shouldFail: failOnEnforced && blockingCount > 0
   };
+}
+function isEnforcedBlocking(promise) {
+  return promise.severity === "block" && promise.enforce === true;
+}
+function unwaivedCount(report) {
+  return report.touched.filter(({ promise }) => isEnforcedBlocking(promise) && !report.exceptions.has(promise.id)).length;
+}
+function applyExceptions(report, found, failOnEnforced) {
+  report.exceptions = found;
+  report.shouldFail = failOnEnforced && unwaivedCount(report) > 0;
 }
 function escapeMarkdown(value) {
   return value.replace(/\s+/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[\\`*_{}[\]()#+!|~]/g, "\\$&").replace(/@/g, "&#64;").replace(/^-(?= )/, "\\-").replace(/^(\d+)\.(?= )/, "$1\\.");
@@ -23717,6 +23754,22 @@ function approvalSummary(approvals) {
   });
   return ["**Approval requests for this pull request**", ...lines];
 }
+function exceptionText(waiver) {
+  const expires = waiver.expiresAt.slice(0, 16).replace("T", " ") + " UTC";
+  return `Exception approved by ${waiver.deciderRole}, expires ${expires}, approval ${escapeMarkdown(waiver.approvalId)}`;
+}
+function enforcementNotes(report) {
+  const notes = [];
+  if (report.exceptionLookupError) {
+    notes.push(
+      `> **Enforcement stays in effect:** Divina could not check for approved exceptions (${escapeMarkdown(report.exceptionLookupError)}). Enforced promises without a confirmed exception still fail this check.`
+    );
+  }
+  if (report.exceptions.size > 0) {
+    notes.push(`Enforced promises waived by an approved exception \xB7 ${report.exceptions.size}`);
+  }
+  return notes;
+}
 function sourceNotes(report) {
   if (!report.source) return [];
   const notes = [`Promise source \xB7 hosted project ${escapeMarkdown(report.source.project)}`];
@@ -23743,11 +23796,13 @@ No promises were touched.`;
     const impact = report.hosted?.impact;
     const counts2 = impact?.mode === "counts" ? impact.byId.get(promise.id) : void 0;
     const impactLine = counts2 && renderImpactLine(counts2.accounts, counts2.conflicting);
+    const waiver = report.exceptions.get(promise.id);
     return [
       `### ${escapeMarkdown(promise.id)}`,
       escapeMarkdown(promise.promise),
       `- **Source** \xB7 ${escapeMarkdown(promise.source)}`,
       `- **Severity** \xB7 ${promise.severity}`,
+      ...waiver ? [`- **Exception** \xB7 ${exceptionText(waiver)}`] : [],
       `- **Owner** \xB7 ${escapeMarkdown(promise.owner || "Unassigned")}`,
       ...impactLine ? [`- **Account impact** \xB7 ${impactLine}`] : [],
       "- **Match reasons**",
@@ -23758,6 +23813,7 @@ No promises were touched.`;
     heading,
     `Touched promises \xB7 ${report.touchedCount}
 Enforced blocking promises \xB7 ${report.blockingCount}`,
+    ...enforcementNotes(report),
     ...impactSummary(report),
     ...report.blockingCount > 0 ? approvalSummary(report.hosted?.approvals) : [],
     ...entries
@@ -24067,6 +24123,17 @@ async function lookupApprovals(context, wanted) {
 function requiredReportFailure(report, required2) {
   return required2 && report.hosted?.reportError ? "Divina could not report this check to the server and report-required is true." : void 0;
 }
+async function lookupExceptions(context, promiseIds2, now = Date.now) {
+  const ids = [...new Set(promiseIds2)].slice(0, 100);
+  const found = /* @__PURE__ */ new Map();
+  if (ids.length === 0) return found;
+  const reply = await context.api.getExceptions({ prRef: `${context.repo}#${context.pullNumber}`, promiseIds: ids });
+  for (const item of reply.items) {
+    if (!item.active || !ids.includes(item.promiseId) || !(Date.parse(item.expiresAt) > now())) continue;
+    found.set(item.promiseId, { deciderRole: item.deciderRole, expiresAt: item.expiresAt, approvalId: item.approvalId });
+  }
+  return found;
+}
 
 // src/review.ts
 async function reviewPullRequest(options, ports) {
@@ -24079,6 +24146,16 @@ async function reviewPullRequest(options, ports) {
     report.source = { project: handle.remote.project, offlineSnapshot: handle.remote.fellBack() !== void 0 };
   }
   const context = handle.remote && options.hosted ? ports.hostedContext?.(handle.remote.connection) : void 0;
+  const enforcedIds = report.touched.filter(({ promise }) => isEnforcedBlocking(promise)).map(({ promise }) => promise.id);
+  if (context && enforcedIds.length > 0) {
+    try {
+      applyExceptions(report, await lookupExceptions(context, enforcedIds), options.failOnEnforced);
+    } catch (error) {
+      report.exceptionLookupError = describe(error);
+      (ports.warn ?? (() => {
+      }))(`Divina could not look up approved exceptions (${report.exceptionLookupError}); enforcement stays in effect. The token needs the promises:read scope.`);
+    }
+  }
   if (context && options.hosted) {
     report.hosted = await enrich(report, options.hosted, context, ports.warn ?? (() => {
     }));
@@ -24225,8 +24302,11 @@ async function main() {
   (0, import_core3.info)(`Divina found ${report.touchedCount} touched promise(s), including ${report.blockingCount} enforced blocking promise(s).`);
   const reportFailure = requiredReportFailure(report, (0, import_core3.getBooleanInput)("report-required"));
   if (reportFailure) (0, import_core3.setFailed)(reportFailure);
+  if (report.exceptions.size > 0) {
+    (0, import_core3.info)(`${report.exceptions.size} enforced promise(s) are waived by an approved exception for this pull request.`);
+  }
   if (report.shouldFail) {
-    (0, import_core3.setFailed)(`This pull request touches ${report.blockingCount} enforced blocking promise(s).`);
+    (0, import_core3.setFailed)(report.exceptions.size === 0 ? `This pull request touches ${report.blockingCount} enforced blocking promise(s).` : `This pull request touches ${unwaivedCount(report)} enforced blocking promise(s) without an approved exception.`);
   }
 }
 main().catch((error) => {

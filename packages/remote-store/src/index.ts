@@ -7,7 +7,7 @@ export {
 export { HostedError, type WriteOptions } from "./hosted-http.js";
 export type {
   AccountImport, AnchorUpdate, Approval, ApprovalRouting, ApprovalState, AuditEvent, AuditVerification,
-  DecisionDetail, DecisionStatus, Finding, FindingReason, FindingSeverity, FindingVia, HostedPage, HostedPromise,
+  ActiveException, DecisionDetail, DecisionStatus, ExceptionLookup, InactiveException, Finding, FindingReason, FindingSeverity, FindingVia, HostedPage, HostedPromise,
   HostedPromiseDetail, Impact, ImpactCounts, ProposedChange, RemovedApprovalRoute, SyncImportItem, SyncImportResult,
   WebhookConfigured,
 } from "./hosted-responses.js";

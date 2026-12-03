@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { Anchors, PromiseRecord } from "@divina/spec";
 import { orgUrl, projectPath, type HostedConnection } from "./http.js";
 import {
-  HostedHttp, anchorRevisionHeader, baseHashHeader, invalidRequest, mediaType, type WriteOptions,
+  HostedError, HostedHttp, anchorRevisionHeader, baseHashHeader, invalidRequest, mediaType, type WriteOptions,
 } from "./hosted-http.js";
 import {
   decodeAccountImport, decodeAnchorUpdate, decodeApproval, decodeAudit, decodeAuditVerification, decodeConfigured,
-  decodeCounts, decodeDecisionDetail, decodeDecisionStatus, decodeFinding, decodeHostedPromise, decodeImpact,
+  decodeCounts, decodeDecisionDetail, decodeDecisionStatus, decodeExceptions, decodeFinding, decodeHostedPromise, decodeImpact,
   decodeMarkdown, decodeRemovedRoute, decodeRouting, decodeRoutingList, decodeSyncImport, page,
   type AccountImport, type AnchorUpdate, type Approval, type ApprovalRouting, type ApprovalState, type AuditEvent,
-  type AuditVerification, type DecisionDetail, type DecisionStatus, type Finding, type FindingReason, type FindingSeverity,
+  type AuditVerification, type DecisionDetail, type DecisionStatus, type ExceptionLookup, type Finding, type FindingReason, type FindingSeverity,
   type FindingVia, type HostedPage, type HostedPromise, type HostedPromiseDetail, type Impact, type ImpactCounts,
   type ProposedChange, type RemovedApprovalRoute, type SyncImportResult, type WebhookConfigured,
 } from "./hosted-responses.js";
@@ -70,6 +70,8 @@ export interface DecisionFilters {
   cursor?: string;
   status?: ApprovalState;
   group?: string;
+  /** Omitted: promise_change and exception only (the server's default). `all` includes repo_edit. */
+  kind?: "promise_change" | "exception" | "repo_edit" | "all";
 }
 
 export interface ApprovalRoutingInput {
@@ -346,6 +348,25 @@ export class HostedClient {
     }, decodeDecisionStatus, options);
   }
 
+  /**
+   * Active approved exceptions for exactly this pull request (`owner/name#number`) and these promise slugs
+   * (1 to 100, distinct). Needs `promises:read`. Results follow request order; `active: false` means no valid
+   * exception (none, expired, a revised promise, another PR). The server decides; this only validates the reply.
+   */
+  async getExceptions(request: { prRef: string; promiseIds: readonly string[] }): Promise<ExceptionLookup> {
+    const { prRef, promiseIds } = request;
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d{0,11}$/.test(prRef)) invalidRequest("prRef must use owner/name#number");
+    if (promiseIds.length < 1 || promiseIds.length > 100 || new Set(promiseIds).size !== promiseIds.length) {
+      invalidRequest("promiseIds needs 1 to 100 distinct ids");
+    }
+    const result = await this.#json(query(this.#projectPath + "/exceptions", { prRef, promises: promiseIds.map(slug).join(",") }), decodeExceptions);
+    // Strict: the reply must answer exactly what was asked, in order, or it cannot be trusted to green a check.
+    if (result.items.length !== promiseIds.length || result.items.some((item, i) => item.promiseId !== promiseIds[i])) {
+      throw new HostedError(200, "invalid_response", "Divina returned an incompatible response");
+    }
+    return result as ExceptionLookup;
+  }
+
   /** Status fields only, even when read with a human credential. */
   async getDecisionStatus(id: string): Promise<DecisionStatus> {
     return this.#json("/approvals/" + uuid(id), decodeDecisionStatus);
@@ -356,9 +377,9 @@ export class HostedClient {
   }
 
   async listDecisions(filters: DecisionFilters = {}): Promise<HostedPage<Approval>> {
-    const { cursor, status, group } = filters;
+    const { cursor, status, group, kind } = filters;
     return this.#json(query("/approvals", {
-      status, group: group === undefined ? undefined : uuid(group), cursor: cursor === undefined ? undefined : uuid(cursor),
+      status, kind, group: group === undefined ? undefined : uuid(group), cursor: cursor === undefined ? undefined : uuid(cursor),
     }), page(decodeApproval));
   }
 

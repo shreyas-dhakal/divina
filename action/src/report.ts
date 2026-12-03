@@ -8,10 +8,22 @@ interface TouchedPromise {
   reasons: MatchReason[];
 }
 
+/** An approved, unexpired exception the server confirmed for exactly this PR and this promise revision. */
+export interface ExceptionView {
+  deciderRole: "admin" | "approver";
+  expiresAt: string;
+  approvalId: string;
+}
+
 export interface ReviewReport {
   touched: TouchedPromise[];
   touchedCount: number;
+  /** Touched promises with `severity: block` and `enforce: true`, with or without an exception. */
   blockingCount: number;
+  /** Enforced blocking promises waived by an active exception, by promise id. Empty without a server confirmation. */
+  exceptions: Map<string, ExceptionView>;
+  /** Set when the exception lookup was needed and failed. Enforcement stays in effect. Never contains the token. */
+  exceptionLookupError?: string;
   shouldFail: boolean;
   /** Present only for a hosted store. */
   source?: { project: string; offlineSnapshot: boolean };
@@ -36,16 +48,30 @@ export function createReport(
     const reasons = reasonsById.get(promise.id);
     return reasons ? [{ promise, reasons }] : [];
   });
-  const blockingCount = touched.filter(({ promise }) =>
-    promise.severity === "block" && promise.enforce === true,
-  ).length;
+  const blockingCount = touched.filter(({ promise }) => isEnforcedBlocking(promise)).length;
 
   return {
     touched,
     touchedCount: touched.length,
     blockingCount,
+    exceptions: new Map(),
     shouldFail: failOnEnforced && blockingCount > 0,
   };
+}
+
+export function isEnforcedBlocking(promise: PromiseRecord): boolean {
+  return promise.severity === "block" && promise.enforce === true;
+}
+
+/** Enforced blocking promises that still fail the check: those without a confirmed active exception. */
+export function unwaivedCount(report: ReviewReport): number {
+  return report.touched.filter(({ promise }) => isEnforcedBlocking(promise) && !report.exceptions.has(promise.id)).length;
+}
+
+/** Record confirmed exceptions and recompute the verdict. A promise with no exception here keeps failing. */
+export function applyExceptions(report: ReviewReport, found: Map<string, ExceptionView>, failOnEnforced: boolean): void {
+  report.exceptions = found;
+  report.shouldFail = failOnEnforced && unwaivedCount(report) > 0;
 }
 
 function escapeMarkdown(value: string): string {
@@ -98,6 +124,26 @@ function approvalSummary(approvals: ApprovalView[] | undefined): string[] {
   return ["**Approval requests for this pull request**", ...lines];
 }
 
+/** Which human role approved, until when (UTC), and which approval. All three come from the validated server reply. */
+export function exceptionText(waiver: ExceptionView): string {
+  const expires = waiver.expiresAt.slice(0, 16).replace("T", " ") + " UTC";
+  return `Exception approved by ${waiver.deciderRole}, expires ${expires}, approval ${escapeMarkdown(waiver.approvalId)}`;
+}
+
+function enforcementNotes(report: ReviewReport): string[] {
+  const notes: string[] = [];
+  if (report.exceptionLookupError) {
+    notes.push(
+      `> **Enforcement stays in effect:** Divina could not check for approved exceptions (${escapeMarkdown(report.exceptionLookupError)}). ` +
+        "Enforced promises without a confirmed exception still fail this check.",
+    );
+  }
+  if (report.exceptions.size > 0) {
+    notes.push(`Enforced promises waived by an approved exception · ${report.exceptions.size}`);
+  }
+  return notes;
+}
+
 function sourceNotes(report: ReviewReport): string[] {
   if (!report.source) return [];
   const notes = [`Promise source · hosted project ${escapeMarkdown(report.source.project)}`];
@@ -125,11 +171,13 @@ export function renderComment(report: ReviewReport): string {
     const impact = report.hosted?.impact;
     const counts = impact?.mode === "counts" ? impact.byId.get(promise.id) : undefined;
     const impactLine = counts && renderImpactLine(counts.accounts, counts.conflicting);
+    const waiver = report.exceptions.get(promise.id);
     return [
       `### ${escapeMarkdown(promise.id)}`,
       escapeMarkdown(promise.promise),
       `- **Source** · ${escapeMarkdown(promise.source)}`,
       `- **Severity** · ${promise.severity}`,
+      ...(waiver ? [`- **Exception** · ${exceptionText(waiver)}`] : []),
       `- **Owner** · ${escapeMarkdown(promise.owner || "Unassigned")}`,
       ...(impactLine ? [`- **Account impact** · ${impactLine}`] : []),
       "- **Match reasons**",
@@ -139,6 +187,7 @@ export function renderComment(report: ReviewReport): string {
   return [
     heading,
     `Touched promises · ${report.touchedCount}\nEnforced blocking promises · ${report.blockingCount}`,
+    ...enforcementNotes(report),
     ...impactSummary(report),
     ...(report.blockingCount > 0 ? approvalSummary(report.hosted?.approvals) : []),
     ...entries,

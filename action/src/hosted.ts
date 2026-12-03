@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { HostedClient, type FindingRequest, type FindingSeverity, type HostedClientOptions } from "@divina/remote-store";
-import type { ReviewReport } from "./report.js";
+import type { ExceptionView, ReviewReport } from "./report.js";
 
 /**
  * The hosted extras of a review. Everything here talks only to the configured Divina server through the
@@ -8,7 +8,7 @@ import type { ReviewReport } from "./report.js";
  */
 
 /** The slice of HostedClient the Action uses. Tests pass the real client against a local mock server. */
-export type HostedApi = Pick<HostedClient, "reportFinding" | "getImpact" | "listFindings" | "getDecisionStatus">;
+export type HostedApi = Pick<HostedClient, "reportFinding" | "getImpact" | "listFindings" | "getDecisionStatus" | "getExceptions">;
 
 export interface HostedContext {
   api: HostedApi;
@@ -216,3 +216,25 @@ export function requiredReportFailure(report: ReviewReport, required: boolean): 
     ? "Divina could not report this check to the server and report-required is true."
     : undefined;
 }
+
+/**
+ * Ask the server which of these enforced promise ids have an ACTIVE exception for exactly this pull request
+ * (`owner/name#number` from GitHub's own environment, never from an input or a comment). Only entries the server
+ * marks active, for an id that was asked, with a future expiry, count. Throws when the lookup fails: the caller
+ * must then keep enforcing. More than 100 ids are not asked about, so the surplus stays enforced.
+ */
+export async function lookupExceptions(
+  context: HostedContext, promiseIds: readonly string[], now: () => number = Date.now,
+): Promise<Map<string, ExceptionView>> {
+  const ids = [...new Set(promiseIds)].slice(0, 100);
+  const found = new Map<string, ExceptionView>();
+  if (ids.length === 0) return found;
+  const reply = await context.api.getExceptions({ prRef: `${context.repo}#${context.pullNumber}`, promiseIds: ids });
+  for (const item of reply.items) {
+    if (!item.active || !ids.includes(item.promiseId) || !(Date.parse(item.expiresAt) > now())) continue;
+    found.set(item.promiseId, { deciderRole: item.deciderRole, expiresAt: item.expiresAt, approvalId: item.approvalId });
+  }
+  return found;
+}
+
+export { describe as describeFailure };

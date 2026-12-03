@@ -208,11 +208,23 @@ export async function runSync(
   }
   for (const item of result.items) {
     const detail = item.status === "conflict"
-      ? ` (${Object.keys(item.fields).filter((field) => item.fields[field as keyof typeof item.fields] !== undefined).join(", ")}) — approval ${item.approvalId}`
+      ? ` (${Object.keys(item.fields).filter((field) => item.fields[field as keyof typeof item.fields] !== undefined).join(", ")}) — repo-edit approval ${item.approvalId} (pending)` +
+        (item.anchorsUpdated ? "; anchors applied" : "")
       : "";
     io.out(`${item.id}: ${item.status}${detail}\n`);
   }
   if (!result.items.length) io.out("No promises to push.\n");
+  if (result.items.some(({ status }) => status === "conflict")) {
+    io.out([
+      "",
+      "A conflict is a repository edit to business fields. The server kept its own value; nothing was overwritten.",
+      "The approval ID above is a real repo-edit approval: the promise's routed reviewers (admin or approver) approve or reject it,",
+      "and approval applies the proposed fields to the server. Rejection or expiry (7 days) leaves the server value.",
+      "Follow it with decision_status (MCP) or HostedClient.getDecisionStatus(id). The web app has no approvals inbox yet.",
+      "To resubmit after expiry or a stale base: `divina sync pull --diff`, reapply the edit, push again.",
+      "",
+    ].join("\n"));
+  }
   // Keep the business base associated with the file. A stale push did not import new business fields.
   if (state && await readOptional(statePath) === raw) {
     for (const item of result.items) {

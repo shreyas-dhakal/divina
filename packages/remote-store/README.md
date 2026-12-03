@@ -98,10 +98,11 @@ All routes below are relative to `/v1/orgs/{org}`. Project routes use the config
 | `getOrgImpact(promiseIds)` | `GET /impact` | Org-wide `impact:read` | Org counts |
 | `previewOrgImpact(request)` | `POST /impact` | Org-wide `impact:read` | Org counts with optional proposed values |
 | `importAccounts(csv, options?)` | `POST /accounts/import` | Org-wide `admin` | `{ imported }` |
+| `getExceptions({ prRef, promiseIds })` | `GET /projects/{project}/exceptions` | `promises:read` (the CI token has it) | `{ items }` in request order: `{ promiseId, active: true, approvalId, expiresAt, deciderRole }` or `{ promiseId, active: false }`. `prRef` is `owner/name#number`; 1 to 100 distinct ids. The reply is validated strictly and must answer exactly the ids asked, in order |
 | `requestDecision(request, options?)` | `POST /approvals` | `approvals:request` | Approval status |
 | `getDecisionStatus(id)` | `GET /approvals/{id}` | `approvals:request` or authorized human session | Approval status |
 | `getDecisionDetail(id)` | `GET /approvals/{id}` | Authorized human session | Approval detail and decision history |
-| `listDecisions(filters?)` | `GET /approvals` | Admin or approver session | Page of approvals |
+| `listDecisions(filters?)` | `GET /approvals` | Admin or approver session | Page of approvals. `kind: "all"` or `"repo_edit"` includes repository edits (omitted: promise changes and exceptions only) |
 | `decide(id, input, options?)` | `POST /approvals/{id}/decision` | Authorized human session | Approval status |
 | `withdrawDecision(id, options?)` | `POST /approvals/{id}/withdraw` | Original token with `approvals:request` | Approval status |
 | `listApprovalRouting()` | `GET /projects/{project}/approval-routing` | Admin session | `{ items }` with owner mappings |
@@ -121,3 +122,5 @@ Use HTTPS, or HTTP on loopback for development. Each attempt has a deadline that
 Mutations that support replay use one generated idempotency key for all attempts. Pass `{ idempotencyKey }` to replay the same operation across calls, for example after restarting a job. The key must be 1 to 128 visible ASCII characters. Safe reads and replayable writes make up to three attempts on transport errors or HTTP 408, 429, 500, 502, 503 and 504. Backoff starts at 100 ms and doubles. If `Retry-After` requires more than five seconds, the client returns the error so the caller can schedule a later attempt. `replacePromise` makes one attempt because the server creates a revision on each accepted request.
 
 `HostedError` has `status`, `code` and `message`. Status is zero for local validation, transport errors and timeouts. When supplied by the server, `retryAfterMs` gives the wait in milliseconds. An unknown sync base can include the server's current `baseHash`, and a stale anchor revision can include the current `anchorRevision`. An incompatible successful response throws with code `invalid_response`.
+
+Approval details carry `kind`: `promise_change`, `exception` or `repo_edit` (the approval `divina sync push` prints for a business edit; its `prUrl` is `null`). A kind this client does not know decodes as `unknown` instead of failing.
