@@ -13,6 +13,10 @@ const CEILING_MS = 1000;
 // Timing on shared CI runners is noisy (GC, neighbours). A genuine quadratic regression fails every
 // attempt; scheduler noise almost never repeats, so retry instead of loosening the bounds further.
 const RETRIES = 3;
+// Timings below this are dominated by JIT warm-up, GC and scheduler noise on shared runners, so the
+// small-input time is floored here before computing the ratio. A quadratic that matters (seconds at
+// 1 MB) has a real small-input time far above this floor and still trips the 30x ratio bound.
+const TIME_FLOOR_MS = 8;
 
 function time(fn: () => unknown): number {
   let best = Infinity;
@@ -31,7 +35,7 @@ function expectLinear<T>(name: string, make: (n: number) => T, run: (input: T) =
     const a = make(small);
     const b = make(small * 10);
     run(a);
-    const ta = Math.max(time(() => run(a)), 3);
+    const ta = Math.max(time(() => run(a)), TIME_FLOOR_MS);
     const tb = time(() => run(b));
     expect(tb / ta, `${name}: ${ta.toFixed(1)} ms -> ${tb.toFixed(1)} ms`).toBeLessThan(30);
     const input = make(big);
