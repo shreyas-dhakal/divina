@@ -13,15 +13,17 @@ import {
   type PromiseRecord,
   type PromiseStore,
 } from "@divina/core";
-import { createStore, resolveConfig, type StoreFlags } from "@divina/remote-store";
+import { createStore, resolveConfig, type DivinaConfig, type StoreFlags } from "@divina/remote-store";
 import { runAnchors } from "./anchors.js";
+import { reportCheck } from "./report.js";
+import { runSync } from "./sync.js";
 
 export interface IO {
   out: (s: string) => void;
   err: (s: string) => void;
   /** Reads all of stdin. */
   stdin: () => Promise<string>;
-  /** Returns the output of `git diff` with the given args. */
+  /** Returns the output of Git with the given args. */
   git: (args: string[]) => string;
   /** Environment for store settings. Defaults to process.env. */
   env?: NodeJS.ProcessEnv;
@@ -39,7 +41,7 @@ export const defaultIO: IO = {
     for await (const c of process.stdin) chunks.push(c as Buffer);
     return Buffer.concat(chunks).toString("utf8");
   },
-  git: (args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }),
+  git: (args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }),
   confirm: process.stdin.isTTY && process.stdout.isTTY ? async (question) => {
     const prompt = createInterface({ input: process.stdin, output: process.stdout });
     try {
@@ -66,8 +68,13 @@ Usage:
     --file <path>                   local promises file (default ${DEFAULT_PROMISES_PATH})
     --format text|json              output format (default text)
     --fail-on-enforced              exit 1 if a touched promise is severity block AND enforce
+    --report                        report finding metadata to the hosted project
+    --report-required               report and exit 2 if reporting fails
+  divina sync status [store options]  show server and local changes since the saved base
+  divina sync pull [--diff|--force]    merge server business fields with repository anchors
+  divina sync push [store options]    send local promises and their saved base for sync
 
-Store options (list, check). Local PROMISES.md is the default. A hosted project
+Store options (list, check, sync). Local PROMISES.md is the default. A hosted project
 is used only when asked for with --store remote, DIVINA_STORE=remote or
 "store": "remote" in divina.json. A token alone never switches the store.
     --store local|remote            which store to read
@@ -94,8 +101,7 @@ type StoreValues = {
   project?: string;
 };
 
-/** Builds the store the same way for list and check: createStore(resolveConfig(...)). */
-function openStore(values: StoreValues, io: IO): PromiseStore {
+function storeConfig(values: StoreValues, io: IO): DivinaConfig {
   if (values.store !== undefined && values.store !== "local" && values.store !== "remote") {
     throw new Error('--store must be "local" or "remote"');
   }
@@ -106,11 +112,49 @@ function openStore(values: StoreValues, io: IO): PromiseStore {
     org: values.org,
     project: values.project,
   };
-  const config = resolveConfig(io.env ?? process.env, io.cwd ?? process.cwd(), flags);
+  return resolveConfig(io.env ?? process.env, io.cwd ?? process.cwd(), flags);
+}
+
+function openStore(config: DivinaConfig, io: IO): PromiseStore {
   if (config.store === "remote") {
     io.err(`divina: reading promises from remote project ${config.remote.org}/${config.remote.project}\n`);
   }
   return createStore(config);
+}
+
+function redactOutput(io: IO, token?: string): IO {
+  if (!token) return io;
+  const redact = (text: string) => {
+    const replacement = "[redacted]".includes(token) ? "" : "[redacted]";
+    const safe = text.replaceAll(token, replacement);
+    return safe.includes(token) ? "" : safe;
+  };
+  return { ...io, out: (text) => io.out(redact(text)), err: (text) => io.err(redact(text)) };
+}
+
+function hostedOnly(command: string): Error {
+  return new Error(`${command} requires a remote Divina project. Set "store": "remote" in divina.json or use --store remote.`);
+}
+
+async function sync(args: string[], io: IO): Promise<number> {
+  const [command, ...rest] = args;
+  if (command !== "status" && command !== "pull" && command !== "push") {
+    throw new Error("Usage: divina sync status|pull|push [store options]");
+  }
+  const { values } = parseArgs({
+    args: rest,
+    options: { ...STORE_OPTIONS, diff: { type: "boolean" }, force: { type: "boolean" } },
+  });
+  if (command !== "pull" && (values.diff || values.force)) throw new Error("--diff and --force apply only to sync pull.");
+  const config = storeConfig(values, io);
+  if (config.store !== "remote") throw hostedOnly("divina sync");
+  io = redactOutput(io, config.remote.token);
+  try {
+    return await runSync(command, config, io, values);
+  } catch (error) {
+    io.err(`divina: ${(error as Error).message}\n`);
+    return 2;
+  }
 }
 
 const ICON = { block: "✗ BLOCK ", review: "⚠ REVIEW ", info: "· INFO   " } as const;
@@ -171,24 +215,43 @@ async function check(args: string[], io: IO): Promise<number> {
       base: { type: "string" },
       format: { type: "string", default: "text" },
       "fail-on-enforced": { type: "boolean", default: false },
+      report: { type: "boolean" },
+      "report-required": { type: "boolean" },
     },
   });
   if (values.format !== "text" && values.format !== "json") {
     io.err(`--format must be "text" or "json"\n`);
     return 2;
   }
-  let patch: string;
-  if (values.diff === "-") patch = await io.stdin();
-  else if (values.diff) patch = await readFile(values.diff, "utf8");
-  else patch = io.git(values.base ? ["diff", `${values.base}...HEAD`] : ["diff", "HEAD"]);
+  const config = storeConfig(values, io);
+  const reporting = values.report || values["report-required"];
+  if (reporting && config.store !== "remote") throw hostedOnly("divina check --report");
+  if (config.store === "remote") io = redactOutput(io, config.remote.token);
+  try {
+    let patch: string;
+    if (values.diff === "-") patch = await io.stdin();
+    else if (values.diff) patch = await readFile(values.diff, "utf8");
+    else patch = io.git(values.base ? ["diff", `${values.base}...HEAD`] : ["diff", "HEAD"]);
 
-  const promises = await openStore(values, io).list();
-  const matches = detect(promises, parseUnifiedDiff(patch));
-  const byId = new Map(promises.map((p) => [p.id, p]));
-  const findings: Finding[] = matches.map((match) => ({ match, promise: byId.get(match.promiseId)! }));
+    const promises = await openStore(config, io).list();
+    const matches = detect(promises, parseUnifiedDiff(patch));
+    const byId = new Map(promises.map((p) => [p.id, p]));
+    const findings: Finding[] = matches.map((match) => ({ match, promise: byId.get(match.promiseId)! }));
 
-  io.out(values.format === "json" ? renderJson(findings) : renderText(findings));
-  return values["fail-on-enforced"] && findings.some((f) => isEnforced(f.promise)) ? 1 : 0;
+    io.out(values.format === "json" ? renderJson(findings) : renderText(findings));
+    if (reporting && config.store === "remote") {
+      try {
+        await reportCheck(findings, config.remote, io);
+      } catch (error) {
+        io.err(`divina: could not report finding: ${(error as Error).message}\n`);
+        if (values["report-required"]) return 2;
+      }
+    }
+    return values["fail-on-enforced"] && findings.some((f) => isEnforced(f.promise)) ? 1 : 0;
+  } catch (error) {
+    io.err(`divina: ${(error as Error).message}\n`);
+    return 2;
+  }
 }
 
 export const PROMISES_TEMPLATE = `# Promises
@@ -253,7 +316,7 @@ async function validate(args: string[], io: IO): Promise<number> {
 
 async function list(args: string[], io: IO): Promise<number> {
   const { values } = parseArgs({ args, options: STORE_OPTIONS });
-  const promises = await openStore(values, io).list();
+  const promises = await openStore(storeConfig(values, io), io).list();
   if (promises.length === 0) io.out("No promises.\n");
   for (const p of promises) {
     io.out(`${ICON[p.severity]} ${p.id}${isEnforced(p) ? " [enforced]" : ""}: ${p.promise}  (${p.source})\n`);
@@ -274,6 +337,8 @@ export async function run(argv: string[], io: IO = defaultIO): Promise<number> {
         return await list(rest, io);
       case "check":
         return await check(rest, io);
+      case "sync":
+        return await sync(rest, io);
       case "anchors":
         return await runAnchors(rest, io);
       case undefined:
@@ -287,7 +352,7 @@ export async function run(argv: string[], io: IO = defaultIO): Promise<number> {
         return 2;
     }
   } catch (e) {
-    io.err(`divina: ${(e as Error).message}\n`);
+    redactOutput(io, (io.env ?? process.env).DIVINA_TOKEN).err(`divina: ${(e as Error).message}\n`);
     return 2;
   }
 }

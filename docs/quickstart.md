@@ -154,6 +154,27 @@ jobs:
 
 The action runs the detector on the PR diff and comments once per PR with touched promises, reasons, sources and owners. It reads `PROMISES.md` from the PR's *base* commit, so a PR cannot weaken a promise to pass its own check. A touched promise with `severity: block` and `enforce: true` fails the check; set `fail-on-enforced: "false"` for a flag-only workflow. All inputs: [`action/README.md`](../action/README.md).
 
+## Sync with a hosted project
+
+From the repository root, add a `divina.json` with `"store": "remote"` and the hosted project's `remote.url`, `remote.org`, and `remote.project`. Put a token with `promises:read` and `sync:write` in `DIVINA_TOKEN`. A token alone leaves Divina in local mode. See the [CLI store options](../packages/cli/README.md#choosing-the-store).
+
+Run `divina sync pull --diff` to preview the merge, then `divina sync pull` to save it. Pull takes the server's business fields and list of promises and keeps existing repository anchors. Commit local changes first, or use `--force` to allow the merge over an uncommitted file. Keep `.divina/sync.json` alongside the Markdown to share its base across checkouts, or add it to `.gitignore` to manage the base per checkout. It stores fingerprints and revision metadata. `divina init` does not create it.
+
+Here is output captured from a fixture project after a pull and an anchor edit:
+
+```text
+$ divina sync status
+Server base: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Local base:  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Server changes: none
+Local edits:
+  refund: anchors-only
+$ divina sync push
+refund: updated
+```
+
+Pushing business-field edits opens approvals and exits 1 when a conflict is reported. The output names the fields and approval ID. To send finding metadata after a local check, add `--report` and give the token `findings:write`. Use `--report-required` when a reporting error should fail the command. [CLI sync and reporting reference](../packages/cli/README.md#divina-sync-statuspullpush).
+
 ## What next
 
 - Call `suggest_anchors` for a new promise, review its evidence, and preview the local merge with `divina anchors apply <id>`. After approving the diff, set `confirmed: true` in `PROMISES.md`. See [writing good anchors](promises-format.md#writing-good-anchors).
