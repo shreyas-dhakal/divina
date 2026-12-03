@@ -103,4 +103,24 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     expect(csv.statusCode).toBe(200);
     for (const prefix of ["=", "+", "-", "@", "\t", "\r"]) expect(csv.body).toContain(`"'${prefix}legacy"`);
   });
+
+  it("returns the ordinary not-found response for a slug outside the token's projects", async () => {
+    const mobile = await owner.query<{ id: string }>(
+      "insert into projects (org_id, slug) values ($1, 'mobile') returning id", [tenant.orgId],
+    );
+    const otherToken = await issueToken(owner, tenant.orgId, mobile.rows[0]!.id, ["promises:write", "admin"]);
+    const existing = validRecord("only-on-mobile");
+    expect((await app.inject({ method: "POST", url: "/v1/orgs/acme/projects/mobile/promises",
+      headers: auth(otherToken), payload: existing })).statusCode).toBe(201);
+    const visible = validRecord("visible-on-web");
+    expect((await app.inject({ method: "POST", url: project + "/promises",
+      headers: auth(tenant.token), payload: visible })).statusCode).toBe(201);
+    const response = await app.inject({ method: "POST", url: project + "/promises",
+      headers: auth(tenant.token), payload: existing });
+    const missing = await app.inject({ url: project + "/promises/unknown-on-web", headers: auth(tenant.token) });
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual(missing.json());
+    expect((await app.inject({ method: "POST", url: project + "/promises",
+      headers: auth(tenant.token), payload: visible })).statusCode).toBe(409);
+  });
 });
