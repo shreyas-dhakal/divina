@@ -1,6 +1,6 @@
 # Outreach
 
-Honest and short. No hype, no invented numbers or customers, no claim that hosted features exist. Send from a real person to a person who plausibly owns the problem (head of engineering, CTO, or a product/compliance lead). One follow-up at most.
+Honest and short. No hype, no invented numbers or customers, describe the local pilot and refer to the [current status](../../README.md) when asked about hosted features. Send from a real person to a person who plausibly owns the problem (head of engineering, CTO, or a product/compliance lead). One follow-up at most.
 
 Fill `<...>` with specifics you actually know. If you cannot name a real reason you chose them, do not send.
 
@@ -10,9 +10,9 @@ Fill `<...>` with specifics you actually know. If you cannot name a real reason 
 >
 > Hi <name>,
 >
-> I'm building an open-source tool called Divina. It checks a code change against promises the company has made to customers (a refund window, a retention period, an SLA timer) and tells the developer or their coding agent which promise the change touches. It runs locally or in CI and doesn't send your code anywhere.
+> I'm building an open-source tool called Divina. It checks a code change against promises the company has made to customers (a refund window, a retention period, an SLA timer) and tells the developer or their coding agent which promise the change touches. The detector runs on your machine or CI runner.
 >
-> It's early. Today you write the promises by hand in a `PROMISES.md` file and it flags changes that match; there's no hosted product, no integrations with contracts or CRMs, and nothing on npm yet.
+> For the pilot, we write promises in a `PROMISES.md` file and build the checker from source. It flags changes that match those promises.
 >
 > I'm looking for 3 to 5 teams who use a coding agent and have customer commitments that map to code, for a free four-week pilot. I'd do the setup with you. In return I'd ask for 30 minutes a week and honest feedback, including "this isn't useful".
 >
@@ -28,7 +28,7 @@ Fill `<...>` with specifics you actually know. If you cannot name a real reason 
 >
 > When a team changes how <a thing you saw on their public site, e.g. refunds or data retention> works, how does anyone check it against what the company has promised in the terms, contracts or on calls? I'm trying to understand how companies handle this now that AI agents write a lot of the code.
 >
-> I'm building Divina, an open-source checker that reads a list of promises and flags code changes that touch one. It is early and engineer-facing today; the shared view for non-engineers is a design, not a product.
+> I'm building Divina, an open-source checker that reads a list of promises and flags code changes that touch one. The pilot is engineer-facing, with a catalogue we can show to the people who own those commitments.
 >
 > I'd value 30 minutes to hear how it works at <company>, especially a time it went wrong or nearly did. I'm not selling anything and wouldn't ask for any contract or customer data.
 >
@@ -46,20 +46,13 @@ It works in three places today: a CLI (`divina check`), an MCP server your codin
 
 When a change conflicts with a promise on purpose (a new pricing decision against an old contract), the agent is told not to "fix" it, but to stop and name the owner.
 
-### What it is not
+### Pilot scope
 
-- **Not a code reviewer.** It does not judge code quality, security or style.
-- **Not a contract reader.** It does not read contracts, tickets or call recordings. You (or we, in the pilot) write the promises. Importers are planned, not built.
-- **Not a judge of whether a promise is broken.** The detector says a change touches a promise and why; a person or the agent decides.
-- **Not AI inside.** The checker is deterministic and has no model or API key. Your coding agent does its own reasoning.
-- **Not a compliance product.** It has no SOC 2 report and does not make you compliant with anything.
-- **Not hosted.** There is no server, login, shared editing, affected-customer counts, approval routing or weekly report yet. A read-only web page can display one local file.
-- **Not a blocker by default.** It flags. A promise blocks a merge only if its owner sets `severity: block` and `enforce: true`.
-- **Not finished.** Version 0, pre-release; install is from source, nothing is on npm.
+The deterministic checker surfaces a match and its source. A person or coding agent decides whether the change breaks the promise. The pilot starts in flag-only mode and uses hand-drafted promises. Installation is from source. The repository also contains the hosted API, a web catalogue and token management with interim sign-in, and an optional document importer. Deployment, real-model import evaluation and weekly reporting remain open. [Current status](../../README.md)
 
 ### Where your data goes
 
-Nothing leaves your machine or CI runner except the PR comment the Action posts to GitHub. No telemetry. Details: [data handling](data-handling.md).
+The local pilot keeps the detector on your machine or CI runner. If you enable the Action, it reads the PR diff from GitHub and posts the review comment there. [Data handling](data-handling.md)
 
 ### What a pilot is
 

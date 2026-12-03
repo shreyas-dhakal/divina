@@ -1,80 +1,46 @@
-# Divina: build plan
+# Divina status and roadmap
 
-Divina checks every code change against what the company has promised its customers and regulators. See `divina concept.md` for the why. This file is the how.
+Divina connects published customer and regulatory commitments to the code a developer or agent changes. The [product concept](divina%20concept.md) records the original hypotheses. The [hosted design appendix](docs/hosted/design.md#status-vs-design) tracks the implementation against the original milestones.
 
-Goal: a company. Start open source (format, detector, MCP server, skill), then host a server where companies keep their docs, policies and customer promises, and tie code to them.
+## Done
 
-## Principles
+- **Local workflow:** spec, core, CLI, stdio MCP, agent skill and GitHub Action. The Markdown format is implemented and remains version 0. The detector matches anchors, explains touches and makes no model calls. A coding agent or reviewer judges whether a promise is broken. Enforcement is opt-in per promise through `severity: block` and `enforce: true`.
+- **Hosted read and sync:** Fastify API with Postgres row-level security, hashed scoped tokens, admin publication, listing, export and repository sync. The existing `PromiseStore` contract supports both local and remote reads. `HostedClient` handles hosted-only operations. Free local features stay free.
+- **Hosted workflows:** finding reporting, account CSV intake, counts-only impact, approval routing with human decision endpoints, signed webhook jobs and hash-chained audit export and verification. The document-import API proposes candidates and requires human confirmation before publishing them.
+- **Frontend:** the web app reads the server catalogue and offers token settings with interim API-token sign-in. A local-file preview is available. The site builds a landing page and docs from the repo.
+- **Tooling:** detector benchmark and fixture gates, importer eval harness, manual npm release workflow, and a Compose deployment bundle.
 
-- **No LLM inside Divina.** The coding agent does the judging. Divina supplies promises, a deterministic detector and instructions. No API keys, no model cost in the open-source tier.
-- **Detector decides relevance; the agent decides violation.** The detector says which promises a change touches, with a reason. The agent says whether one is broken.
-- **One interface, two backends.** Everything reads promises through a `PromiseStore`. Free tier: local `PROMISES.md`. Paid tier: hosted server, same MCP tools. Switching is a config line, not a migration.
-- **Flag, don't block, by default.** Blocking is opt-in per promise.
-- **Never move a free feature into a paid tier.** Paid = touches a business system or involves a second person.
+## Verified
 
-## Architecture
+- Clean checkout install and build. Workspace build, typecheck and tests with real PostgreSQL 18.4 locally. CI uses PostgreSQL 16 and Node 20 and 22. The [server tests](apps/server/README.md#test-using-postgres) exercise tenant and project isolation, store conformance, sync conflicts, impact privacy, import confirmation, approvals, audit and security hardening.
+- Disposable Git repo checked with the built CLI: init, validate, suggest/apply anchors, local check, enforced exit 1, then pull/status/push and finding reporting against the local hosted API. Both MCP tool lists were read over stdio. The built web app was exercised over HTTP against that API with a sealed session and in local preview.
+- Webhook and document extraction automated tests use controlled transports or recorded model responses. [Detector benchmark](packages/evals/REPORT.md) scores synthetic fixtures.
 
-```
-coding agent ──MCP──> divina MCP server ──> PromiseStore ──┬─ LocalStore (PROMISES.md)
-     ▲                       │                              └─ RemoteStore (hosted, later)
-     │ skill: when/how       └──> detector (diff + anchors -> touched promises)
-     └────────── CI action: runs detector, comments on the PR
-```
+## Built, verification pending
 
-## Promise format (`PROMISES.md`)
-
-Each promise has: `id`, `promise`, `value` (structured), `scope`, `source`, `severity` (`block` | `review` | `info`), `owner`, and **`anchors`**.
-
-Anchors tie a promise to code: file globs, symbols, config keys, literal values/patterns. The detector matches diffs against them.
-
-Anchor creation: the agent proposes anchors (MCP tool `suggest_anchors`) when a promise is added; a human confirms once. Confirmed anchors are marked as such in the file. Hand-written anchors stay supported.
-
-## Packages (TypeScript, pnpm workspaces)
-
-| Path | Contents |
+| Item | Remaining evidence |
 | --- | --- |
-| `packages/spec` | Schema, parser, validator for `PROMISES.md` |
-| `packages/core` | `PromiseStore` interface, `LocalStore`, detector |
-| `packages/mcp` | MCP server |
-| `packages/cli` | `divina init`, `divina check`, `divina validate` |
-| `skills/divina` | Agent skill: when to call the tools, fix vs escalate |
-| `action/` | GitHub Action: runs detector, posts a flagging comment |
+| Self-hosting | Build the images, boot Compose with a Docker daemon, and verify HTTPS proxy routing, migrations, grants and maintenance in the actual stack. [Bundle checks so far](infra/README.md#verified-on) |
+| Webhooks | Deliver to a live HTTPS receiver and verify signature, replay handling and retry behavior. |
+| Extraction | Evaluate with a real model on approved fixtures. Record per-source precision, recall, missed and unconverted clauses and run settings. The recorded-response harness tests the pipeline. [Importer evaluation](packages/importers/README.md#evaluation) |
+| Release | Run the GitHub release dry run and then a real npm publication once the owner configures the namespace and credentials. Packages are currently used from source. |
 
-## MCP tools
+## Open owner decisions
 
-- `list_promises`, `explain_promise`: read what exists, with sources.
-- `promises_for_files`: before writing, what applies to the files I'm about to edit.
-- `promises_for_diff`: after writing, which promises my change touches, and why.
-- `suggest_anchors`: given a promise, propose anchors from the codebase for a human to confirm.
+| Decision | What it determines |
+| --- | --- |
+| Server licence | Decide which rights and distribution terms apply to the private `UNLICENSED` server and importer before any commercial or self-hosted distribution. |
+| npm organisation and authentication | Confirm who owns the `@divina` org, who can publish, and how the release workflow gets `NPM_TOKEN`. |
+| First buyer | Use [pilot discovery](docs/gtm/discovery-interview.md) to learn whether engineering, product, compliance or customer success controls the first budget. |
+| First source | Ask partners which commitments matter most. The starting hypothesis is public policies and contracts, with CSV account intake when needed. |
+| Real-model eval | Choose the approved provider, model, fixtures and budget, and decide what document data may be sent. |
+| Docker verification | Choose a Docker-capable host or CI runner for the image and Compose checks. |
+| Web screenshots and SSO | Decide which catalogue and token flows to capture with synthetic data. Choose the identity provider and the path from interim token sign-in to human sessions for operator writes. |
 
-## Skill behaviour
+## Known debt and next work
 
-1. Before editing, call `promises_for_files`.
-2. After editing, call `promises_for_diff` on the change.
-3. For each touched promise, judge whether the change breaks it.
-4. Code is wrong: fix it. The promise itself conflicts with a new decision: stop, do not "fix", name the owner and escalate.
-5. Cite the source of every claim.
-
-## CI action
-
-Runs the detector on the PR and posts a comment: touched promises, why, source, owner. Flag-only by default. A promise with `severity: block` and `enforce: true` fails the check until acknowledged. No model involved.
-
-## Build order
-
-1. **spec**: format, schema, parser, validator, a few realistic example files.
-2. **core**: `PromiseStore`, `LocalStore`, detector. This is where anchor design is proven.
-3. **mcp**: server over core.
-4. **skill**: instructions for the agent.
-5. **cli**: init, check, validate.
-6. **action**: PR comment.
-7. **tests**: detector fixtures with known touched/untouched diffs, tracked for false alarms.
-
-Hosted server (later): `RemoteStore`, importers (contracts, CRM, support tools, Vanta, BuildBetter), account impact, approval routing, weekly report, audit trail.
-
-## Open items
-
-- Anchor syntax: exact fields and how literal values are matched in diffs.
-- Handling promises that live outside code (config, flags, billing settings).
-- Detector scale on large diffs and monorepos.
-- Remote auth model for the hosted tier.
-- Licence for the packages (currently the repo LICENSE) and whether the spec moves to a foundation later.
+- Sync baselines still store full project snapshots in the idempotency table. Markdown export writes them on a new base. Baselines expire after 90 days and the relevant replay keys after 30 days when maintenance is enabled. A dedicated baseline store and a large-project export strategy remain open. [Server hardening](apps/server/README.md#hardening)
+- **F-05:** API tokens still perform operator writes. Publishing and import review require `admin` plus `promises:write`. Account import requires org-wide `admin`. Anchor replacement can use `sync:write` or `promises:write`. Token settings use an admin API credential. The interim web login seals a bearer in a cookie and has no dedicated sign-in limiter or login-form CSRF token. Move operator writes to human sessions as the identity flow matures. [Web sign-in](apps/web/README.md#sign-in-is-interim)
+- **F-06:** The database owner can rewrite and re-chain audit history, including the checkpoint. External checkpoints or a keyed MAC kept outside Postgres are deferred. [Security review](docs/security/server-review.md#f-06-medium-owner-role-history-rewrite-is-undetectable)
+- F-01 through F-04 and F-07 through F-13 have code mitigations. Residual work includes F-12's actual container run, live webhook delivery, deployment load testing, and the review's unverified shared-promise mutation case across projects. F-11 still permits short redacted excerpt text on the raw endpoint. The shipped clients omit it. [Review statuses](docs/security/server-review.md) and [hardening](apps/server/README.md#hardening)
+- Complete human UI flows for findings, approvals, sources and reports. The Action can display linked approval and exception states while its enforcement remains based on the promise. Weekly reporting, GitHub OIDC, account and support connectors, per-source visibility and a restart-safe extraction worker remain open.

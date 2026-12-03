@@ -1,49 +1,38 @@
 # Architecture
 
-```
-coding agent ──MCP──> divina MCP server ──> PromiseStore ──┬─ LocalStore (PROMISES.md)
-     ▲                       │                              └─ RemoteStore (hosted, later)
-     │ skill: when/how       └──> detector (diff + anchors -> touched promises)
-     └────────── CI action: runs detector, comments on the PR
-```
-
-## PromiseStore: one interface, two backends
-
-Everything in Divina reads promises through a `PromiseStore` (defined in `packages/core`):
-
-```ts
-interface PromiseStore {
-  list(): Promise<PromiseRecord[]>;
-  get(id: string): Promise<PromiseRecord | undefined>;
-}
+```text
+Developer machine / CI                              Hosted deployment
+──────────────────────                              ─────────────────
+Coding agent ──stdio MCP──┐
+CLI ──────────────────────┼─┬─ PromiseStore ─┬─ LocalStore (PROMISES.md)
+GitHub Action ────────────┘ │                └─ RemoteStore ─────┐
+                            ├─ Detector (local diff + anchors)   │
+                            └─ HostedClient (metadata and sync) ─┤
+                                                                ▼
+Web app (catalogue and token settings) ──── HTTPS ──────► Fastify /v1 API
+                                                          ├─ PostgreSQL + RLS
+                                                          ├─ Approval webhooks
+                                                          └─ Document importer (optional model)
 ```
 
-- **`LocalStore`** (now): reads promises from a `PROMISES.md` in the repo. Free, open source.
-- **`RemoteStore`** (later): reads from a hosted server where a company keeps its promises. It exposes the same MCP tools.
+## Promise reads and hosted operations
 
-The MCP server, CLI and action only see the interface, so moving from local to hosted is a config change, not a migration. The `PROMISES.md` format ([v0](promises-format.md)) is parsed in `packages/spec`; code outside it depends only on the `PromiseRecord` type. `RemoteStore` is planned and not built.
+[`PromiseStore`](../packages/core/README.md) has two methods, `list()` and `get(id)`. [`LocalStore`](../packages/core/README.md) reads `PROMISES.md` by default. [`RemoteStore`](../packages/remote-store/README.md) reads published promises and project anchors from the server and handles pagination, ETags and offline snapshots. The [format parser](../packages/spec/README.md) lives in spec.
 
-## Detector decides relevance; the agent decides violation
+The CLI, MCP server and Action select a store explicitly through shared configuration. The CLI and MCP accept `DIVINA_STORE=remote` or a `divina.json` in their working directory. The CLI also accepts flags. Store configuration resolves flags or Action inputs, then environment, then the config file, then defaults. See the [configuration reference](../packages/remote-store/README.md). A token alone leaves the local store selected.
 
-The work is split on purpose.
+[`HostedClient`](../packages/remote-store/README.md#hostedclient) handles hosted operations outside the store contract. The CLI uses it for sync and optional `check --report`. MCP uses it for impact, approval requests and statuses, and finding reports. The Action can report findings, add impact and linked approval state to comments, or open/update an export PR. Snapshot fallback applies to promise reads. Sync and hosted writes require a reachable server.
 
-**The detector** is deterministic and uses no LLM. Given promises and a diff, it returns which promises the change touches and why:
+## Local detection and review
 
-```ts
-type Detect = (promises: PromiseRecord[], diff: Diff) => Match[];
-type PromisesForFiles = (promises: PromiseRecord[], paths: string[]) => Match[];
-```
+The detector matches changed files and lines against file, symbol, key and literal anchors. It returns the matched anchor, file path and changed line where applicable. A touch tells the coding agent or reviewer where to look for a possible violation. The [agent skill](../skills/divina/SKILL.md) calls `promises_for_files` before editing and `promises_for_diff` after editing. The agent checks the published terms and asks a human when the intended change conflicts with them.
 
-A promise is touched when the diff matches one of its anchors: a file glob, a symbol, a config key or a literal value. Each `Match` carries reasons (the anchor that matched, the path, and the changed line where applicable). It does not say whether the promise is broken.
+The stdio MCP server registers `list_promises`, `explain_promise`, `promises_for_files`, `promises_for_diff` and `suggest_anchors` with either store. Remote mode adds `get_impact`, `request_decision`, `decision_status` and `report_finding`. `suggest_anchors` scans the local tree and returns evidence. The CLI's `anchors suggest` reads a local promise and `anchors apply` previews a local Markdown edit before applying it. A human reviews the result and sets `confirmed: true`. See the [tool schemas](../packages/mcp/README.md) and [CLI commands](../packages/cli/README.md).
 
-**The coding agent** judges. For each touched promise it decides whether the change breaks it, and:
+## Repository and server
 
-- if the code is wrong, it fixes it;
-- if the promise itself conflicts with a new decision, it does not "fix" anything: it stops, names the owner and escalates;
-- it cites the source of every claim.
+The server owns business fields and published promise membership. The repository owns anchors in the sync flow. `divina sync pull` merges a Markdown export with repository anchors and records the base in `.divina/sync.json`. `divina sync push` sends the repository file and its base. Known anchors can update server-side and business-field conflicts become `repo_edit` approvals. Initial publication uses the admin API or candidate confirmation. See the [sync endpoints](../apps/server/README.md#repository-sync).
 
-The skill tells the agent when to call the tools: `promises_for_files` before editing, `promises_for_diff` after.
+The [Action](../action/README.md) checks a PR's diff using base-commit promises in the local workflow. A touched promise with `severity: block` and `enforce: true` fails the check by default. The workflow may set `fail-on-enforced: "false"`. Linked approval states are displayed as context. They currently leave that result unchanged. A separate scheduled or manual `mode: export-pr` opens or updates a single PR with merged promise changes.
 
-## Flagging
-
-The CI action runs the detector on the PR and comments with touched promises, reasons, source and owner. It flags by default. A promise with `severity: block` and `enforce: true` fails the check until acknowledged. No model is involved.
+The [server](../apps/server/README.md) scopes Postgres queries to the authenticated tenant and checks the token's project restrictions. The detector stays local. Finding reports contain selected detector metadata, and the shipped clients omit diffs and source excerpts. Impact returns counts or a link, subject to the project's privacy settings. The [web app](../apps/web/README.md) offers a read-only catalogue plus token management using interim API-token sign-in. The optional document importer is the only server path that uses a model. Candidates reach the detector after human confirmation. [Design and implementation status](hosted/design.md#status-vs-design)

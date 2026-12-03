@@ -8,7 +8,7 @@ The promise types and the `PROMISES.md` parser for [Divina](../../README.md). It
 
 | Export | What it is |
 | --- | --- |
-| `PromiseRecord`, `Anchors`, `Severity` | Types: a promise (`id`, `promise`, `source`, `severity`, optional `owner`, `value`, `scope`, `anchors`, `enforce`), its anchors (`files`, `symbols`, `keys`, `literals`, `ignore`, `confirmed`), and `"block" \| "review" \| "info"`. |
+| `PromiseRecord`, `Anchors`, `Severity` | Types: a promise (`id`, `promise`, `source`, `severity`, optional `owner`, `value`, `scope`, `anchors`, `enforce`), its anchors (`files`, `symbols`, `keys`, `literals`, `ignore`, `comments`, `headings`, `confirmed`), and `"block" \| "review" \| "info"`. |
 | `parsePromisesMarkdown(text)` | Parses `PROMISES.md` text into `{ promises, errors }`. Collects every error with its 1-based `line` instead of stopping at the first. |
 | `parseLiteralAnchor(raw)` | Parses one literal anchor, `<text> [near a\|b] [in <glob>]`, into `{ text, near, in? }`. Throws on a malformed anchor. |
 | `splitList(value)` | Splits a comma-separated list, keeping commas inside backticks. |

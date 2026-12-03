@@ -9,7 +9,7 @@ The Divina web app (Next.js, shadcn/ui base-nova). It is a client of the hosted 
 - `/settings`: connection summary. `/settings/tokens`: list tokens (prefix, scopes, project, expiry, last used), create a token (the secret is shown once), revoke.
 - `/login`: the interim sign-in described below.
 - Loading, empty, error (the server's problem-details message and code) and unauthorised states, light and dark themes, responsive layout.
-- Findings, Approvals, Sources and Report are disabled "coming soon" entries. Their APIs are not built, so the app shows no data for them.
+- Findings, Approvals, Sources and Report are disabled "coming soon" entries. The server has findings, approval and source APIs. The app's views for those workflows and weekly reporting are open.
 
 ## Run it
 
@@ -39,19 +39,19 @@ All configuration is by environment variables, read on the server only.
 
 A server-mode configuration with missing values shows what is missing instead of crashing.
 
-Example against a local server (see `apps/server/README.md` to start one and get an admin token with `bootstrap`):
+Example against a local server (see the [server setup](../server/README.md) to start one and get an admin token with `bootstrap`). Run the web app on a separate port:
 
 ```sh
 export DIVINA_SERVER_URL=http://127.0.0.1:3000 DIVINA_ORG=acme DIVINA_PROJECT=web
 export DIVINA_SESSION_SECRET=$(openssl rand -hex 32)
-pnpm --filter @divina/web dev
+pnpm --filter @divina/web dev --port 3001
 ```
 
-Open `/login` and paste the token.
+Open `http://localhost:3001/login` and paste the token.
 
 ## Sign-in is interim
 
-`docs/hosted/design.md` intends SSO or magic-link sessions for people (section 1.6). That needs an identity provider and a user/session model the server does not have yet. Until then:
+`docs/hosted/design.md` intends SSO or magic-link sessions for people (section 1.6). That needs an identity provider and session issuance. The server already accepts operator-provisioned human sessions for approvals and audit. Until then:
 
 - You paste an **admin API token** once at `/login`. The app checks it against the server (it must be able to read this project's promises; if it cannot list tokens, Settings > Tokens shows the server's refusal).
 - The token is kept **server-side**: sealed with AES-256-GCM (key derived from `DIVINA_SESSION_SECRET`) in an `httpOnly`, `sameSite=lax`, `secure` (production) cookie, valid for 8 hours. The API client runs only in server components and server actions. The token never appears in HTML or in client JavaScript, and the browser holds only ciphertext.
@@ -66,7 +66,7 @@ Not done: sign-in rate limiting and a login-form CSRF token (the sign-in action 
 pnpm --filter @divina/web test      # vitest: API client, sealed session, config, token form, file loading
 ```
 
-End-to-end, against real Postgres and the real server (needs the repo built and an operator `DATABASE_URL`, as in the server tests). It creates a temporary database, runs the `bootstrap` script for an org and admin token, publishes the example promises, starts the server and the built app, and fetches `/promises`, `/promises/{id}` and `/settings/tokens` with and without a session:
+End-to-end, against real Postgres and the real server (needs Node 22.18+, the repo built and an operator `DATABASE_URL`, as in the server tests). It creates a temporary database, runs the `bootstrap` script for an org and admin token, publishes the example promises, starts the server and the built app, and fetches `/promises`, `/promises/{id}` and `/settings/tokens` with and without a session:
 
 ```sh
 pnpm build

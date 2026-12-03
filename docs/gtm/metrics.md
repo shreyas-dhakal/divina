@@ -43,6 +43,6 @@ Columns: `surface` is `cli`, `mcp` or `action`; `verdict` is `useful`, `noise` o
 
 After each pilot, write answers to Q1 to Q4 in one sentence each, with the counts that support them, next to the week 0 answers. After three pilots, apply the kill criteria in the plan.
 
-## Tie to packages/evals (planned)
+## Detector evaluation
 
-`packages/evals` is **planned**, being built separately; it does not exist on `main` yet and this kit does not depend on it. When it exists, the idea is to turn the partner's "missed" and "noise" rows into fixture cases (an anonymised diff and promise, with the expected verdict) so that precision and recall are measured on real examples rather than ours alone. Until then, keep the flag log in a form that could be converted: promise id, source type, anchor that matched (from the "why" lines), verdict. Do not copy a partner's code into fixtures without their written permission.
+[The benchmark](../../packages/evals/README.md) checks a synthetic corpus of promises and labelled diffs. With the partner's written permission, turn noise and miss cases into anonymised fixtures with expected matches. Keep the promise ID, source type, matched anchor and verdict in the flag log to inform those fixtures.

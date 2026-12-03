@@ -1,134 +1,134 @@
 # Quick start
 
-Five minutes from nothing to a coding agent that flags a change that breaks a promise. Nothing is installed globally.
-
-## Which route works today
-
-The `@divina/*` packages are **not published to npm yet** (`npm view @divina/cli` returns 404). So:
-
-- **Works today: from source.** Clone, build, run `node …/dist/index.js`. Every output on this page comes from this route.
-- **Once published:** the `npx @divina/cli …` and `npx -y @divina/mcp` forms below. They are the intended commands; they will not work until the packages are on npm.
-
-Set up from source once (Node 20+ and pnpm 12; `corepack enable` provides pnpm):
+Run Divina from source with Git, Node.js 20 or newer, and the pnpm version pinned in [package.json](../package.json). The npm release workflow exists and packages are currently unpublished.
 
 ```sh
 git clone https://github.com/shreyas-dhakal/divina.git
 cd divina
-pnpm install
+pnpm install --frozen-lockfile
 pnpm build
+export DIVINA_SOURCE="$PWD"
 ```
 
-Then, in your own project, use these in place of the `npx` forms:
+## 1. Record a promise
 
-| Published form | From source |
-| --- | --- |
-| `npx @divina/cli <cmd>` | `node /path/to/divina/packages/cli/dist/index.js <cmd>` |
-| `npx -y @divina/mcp` | `node /path/to/divina/packages/mcp/dist/bin.js` |
-
-The rest of this page writes `divina <cmd>` for the CLI; read it as whichever form you use. For the shell, `alias divina='node /path/to/divina/packages/cli/dist/index.js'` does it.
-
-## 1. Create PROMISES.md
-
-In the root of your repository:
+In an existing Git repository, define the shell command and initialise the file. Use a disposable repository if you want to reproduce the example below.
 
 ```sh
-npx @divina/cli init
+divina() { node "$DIVINA_SOURCE/packages/cli/dist/index.js" "$@"; }
+divina init
 ```
 
 ```text
 Created PROMISES.md.
-
-Next:
-  1. Add promises to PROMISES.md (one "## id" section each) and run: divina validate
-  2. Register the MCP server so your agent can read them: see packages/mcp/README.md
-  3. Install the agent skill: see skills/divina/SKILL.md and docs/agents/README.md
-  4. Try it: divina check            (checks your uncommitted changes)
 ```
 
-`init` never overwrites an existing `PROMISES.md`. It writes a template whose example promise is inside an HTML comment, so you add your own below it.
-
-## 2. Write one promise
-
-Append this to `PROMISES.md` (it is the refund example from [`examples/PROMISES.md`](../examples/PROMISES.md), pointed at one directory). Change `files`, `symbols` and the literal to match your code.
+Append this promise. The commented template can stay in the file.
 
 ```markdown
 ## refund-window-annual
 - promise: Annual plans can be refunded pro rata within 30 days of purchase
 - value: refund_window_days = 30
 - scope: plan = annual
-- source: Terms of Service §4.2; Acme contract, clause 7.1
+- source: Terms of Service §4.2
 - severity: block
 - enforce: true
 - owner: legal
-- anchors:
-  - files: src/billing/refunds/**
-  - symbols: refundWindowDays
-  - literals: 30 near refund|window in src/billing/**
-  - ignore: **/*.test.ts, fixtures/**
 ```
 
-`source` is required: every finding cites it. `enforce: true` is opt-in and only valid with `severity: block`; leave it out and Divina only flags. Anchors tell the detector which code the promise lives in; see [the format](promises-format.md).
-
-## 3. Validate
-
 ```sh
-npx @divina/cli validate
+divina validate
 ```
 
 ```text
 PROMISES.md: 1 promise, valid.
 ```
 
-A mistake never silently disables a promise. A typo such as `severty: block` fails with the line number and a suggestion (`unknown field "severty" … Did you mean "severity"?`), and exit code 1.
+`source` names the commitment's origin. `enforce: true` only applies to `severity: block` and is optional. See the [format reference](promises-format.md).
 
-## 4. Change code and check
+## 2. Suggest and apply anchors
 
-Say `src/billing/refunds/policy.ts` is committed and contains `export const refundWindowDays = 30;`. Someone changes it to 14:
+Create the example refund policy in your disposable repository and ask Divina to locate the promise in the code.
 
 ```sh
-npx @divina/cli check
+mkdir -p src/billing/refunds
+printf '%s\n' 'export const refundWindowDays = 30;' > src/billing/refunds/policy.ts
+divina anchors suggest refund-window-annual
+```
+
+```text
+Suggested anchors for refund-window-annual
+files:
+  - src/billing/refunds/policy.ts  (src/billing/refunds/policy.ts:1 · Value key refundWindowDays and value 30 on the same line)
+symbols:
+  - refundWindowDays  (src/billing/refunds/policy.ts:1 · Value key refundWindowDays and value 30 on the same line)
+literals:
+  - 30 near days|refund in src/billing/refunds/**  (src/billing/refunds/policy.ts:1 · Value key refundWindowDays and value 30 on the same line)
+```
+
+```sh
+divina anchors apply refund-window-annual
+```
+
+The command shows a diff and prompts before writing. In a disposable scripted run `--yes` accepts it directly. Review the resulting anchors before setting `confirmed: true` under `anchors`.
+
+## 3. Check a change
+
+Commit the promise and original policy, then edit the policy. If Git prompts for an author, configure your identity for the disposable repository.
+
+```sh
+git add PROMISES.md src/billing/refunds/policy.ts
+git commit -m 'Add refund policy'
+printf '%s\n' 'export const refundWindowDays = 14;' > src/billing/refunds/policy.ts
+divina check
 ```
 
 ```text
 Touches 1 promise (1 enforced)
 
 ✗ BLOCK  refund-window-annual [enforced]: Annual plans can be refunded pro rata within 30 days of purchase
-           source: Terms of Service §4.2; Acme contract, clause 7.1   owner: legal
-           why: file "src/billing/refunds/**" in src/billing/refunds/policy.ts
+           source: Terms of Service §4.2   owner: legal
+           why: file "src/billing/refunds/policy.ts" in src/billing/refunds/policy.ts
            why: symbol "refundWindowDays" in src/billing/refunds/policy.ts: export const refundWindowDays = 14;
            why: symbol "refundWindowDays" in src/billing/refunds/policy.ts: export const refundWindowDays = 30;
-           why: literal "30 near refund|window in src/billing/**" in src/billing/refunds/policy.ts: export const refundWindowDays = 30;
+           why: literal "30 near days|refund in src/billing/refunds/**" in src/billing/refunds/policy.ts: export const refundWindowDays = 30;
 ```
 
-The detector says the change *touches* the promise and why. It does not say the promise is broken: your agent, or a reviewer, decides that. With no matching change, `check` prints `No promises touched by this change.`
+A touch asks the agent or reviewer to check the applicable terms. By default, the CLI checks `git diff HEAD`. Run `git add -N <file>` to include a new file, or `divina check --base main` to check committed branch changes against `main`. With `--fail-on-enforced`, the example exits 1. [CLI reference](../packages/cli/README.md)
 
-`check` reads `git diff HEAD`, so untracked new files are not included until you `git add -N <file>`. Use `--base main` to check a branch against `main`. To make the command fail on enforced promises, for scripts and CI, add `--fail-on-enforced` (exit 1 here). Full reference: [`packages/cli/README.md`](../packages/cli/README.md).
+## 4. Register MCP and install the agent skill
 
-## 5. Register the MCP server
-
-The agent asks Divina which promises apply before and after it edits. Claude Code:
+From your project root, with Claude Code installed:
 
 ```sh
-claude mcp add divina -- npx -y @divina/mcp
+claude mcp add divina -- node "$DIVINA_SOURCE/packages/mcp/dist/bin.js"
+mkdir -p .claude/skills && cp -r "$DIVINA_SOURCE/skills/divina" .claude/skills/divina
 ```
 
-From source: `claude mcp add divina -- node /path/to/divina/packages/mcp/dist/bin.js`. By default the server reads `PROMISES.md` from its working directory; set `DIVINA_PROMISES` to point elsewhere. To read a hosted project instead, set `DIVINA_STORE=remote` plus `DIVINA_URL`, `DIVINA_ORG`, `DIVINA_PROJECT` and `DIVINA_TOKEN` (a token alone never switches the store); see [`packages/mcp/README.md`](../packages/mcp/README.md). Codex and Cursor configs, and the tool list, are in [`docs/agents/README.md`](agents/README.md) and [`packages/mcp/README.md`](../packages/mcp/README.md).
+The stdio server reads `PROMISES.md` from its working directory by default. Use `DIVINA_PROMISES` for a different file and `DIVINA_ROOT` for a different anchor scan root. Tools observed over stdio in local and remote modes:
 
-Checked against the built server: it starts over stdio and lists `list_promises`, `explain_promise`, `promises_for_files`, `promises_for_diff` and `suggest_anchors`.
-
-## 6. Install the skill
-
-The skill tells the agent when to call the tools and what to do with the result: fix its own code, or stop and name the owner when the task itself conflicts with a promise. For Claude Code, from your project root:
-
-```sh
-mkdir -p .claude/skills && cp -r /path/to/divina/skills/divina .claude/skills/divina
+```text
+list_promises
+explain_promise
+promises_for_files
+promises_for_diff
+suggest_anchors
 ```
 
-Other agents (Codex, Cursor) are covered in [`docs/agents/README.md`](agents/README.md).
+With an explicitly configured remote store, the same tool listing also returned:
 
-## 7. Add the GitHub Action
+```text
+get_impact
+request_decision
+decision_status
+report_finding
+```
 
-Add `.github/workflows/divina.yml`:
+The hosted tools require their respective token scopes. See [Claude Code, Codex and Cursor setup](agents/README.md) and [tool schemas](../packages/mcp/README.md).
+
+## 5. Add the GitHub Action
+
+Save this as `.github/workflows/divina.yml` in your repository.
 
 ```yaml
 name: Divina promise review
@@ -152,30 +152,58 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-The action runs the detector on the PR diff and comments once per PR with touched promises, reasons, sources and owners. It reads `PROMISES.md` from the PR's *base* commit, so a PR cannot weaken a promise to pass its own check. A touched promise with `severity: block` and `enforce: true` fails the check; set `fail-on-enforced: "false"` for a flag-only workflow. All inputs: [`action/README.md`](../action/README.md).
+This checks the PR diff with `PROMISES.md` from the base commit and posts a PR comment when permitted. A touch fails the Action if the promise has both `severity: block` and `enforce: true`. Set `fail-on-enforced: "false"` for flag-only runs. An explicitly configured remote Action can report findings, display counts or an impact link and linked approvals, and run a separate `mode: export-pr` workflow. Approval state is informational in the check. See [workflow inputs, permissions and hosted modes](../action/README.md).
 
-## Sync with a hosted project
+## 6. Sync and report to a hosted project
 
-From the repository root, add a `divina.json` with `"store": "remote"` and the hosted project's `remote.url`, `remote.org`, and `remote.project`. Put a token with `promises:read` and `sync:write` in `DIVINA_TOKEN`. A token alone leaves Divina in local mode. See the [CLI store options](../packages/cli/README.md#choosing-the-store).
+Start the [server](../apps/server/README.md#run-locally), publish a promise and provision a project token with `promises:read`, `sync:write` and, for reporting, `findings:write`. Put the token in `DIVINA_TOKEN` in your shell or secret store. In a Git worktree, create `divina.json` for your server and project. For example, the default local API URL with the server README's bootstrap project:
 
-Run `divina sync pull --diff` to preview the merge, then `divina sync pull` to save it. Pull takes the server's business fields and list of promises and keeps existing repository anchors. Commit local changes first, or use `--force` to allow the merge over an uncommitted file. Keep `.divina/sync.json` alongside the Markdown to share its base across checkouts, or add it to `.gitignore` to manage the base per checkout. It stores fingerprints and revision metadata. `divina init` does not create it.
-
-Here is output captured from a fixture project after a pull and an anchor edit:
-
-```text
-$ divina sync status
-Server base: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-Local base:  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-Server changes: none
-Local edits:
-  refund: anchors-only
-$ divina sync push
-refund: updated
+```json
+{
+  "store": "remote",
+  "remote": {
+    "url": "http://127.0.0.1:3000",
+    "org": "acme",
+    "project": "web"
+  }
+}
 ```
 
-Pushing business-field edits opens approvals and exits 1 when a conflict is reported. The output names the fields and approval ID. To send finding metadata after a local check, add `--report` and give the token `findings:write`. Use `--report-required` when a reporting error should fail the command. [CLI sync and reporting reference](../packages/cli/README.md#divina-sync-statuspullpush).
+MCP can use the same config when started in this directory, or you can set `DIVINA_STORE=remote`, `DIVINA_URL`, `DIVINA_ORG` and `DIVINA_PROJECT` in its environment. A token alone leaves the local store selected. The web app uses `DIVINA_SERVER_URL` instead. [Store reference](../packages/remote-store/README.md) · [Web configuration](../apps/web/README.md#configuration)
 
-## What next
+```sh
+divina sync pull --diff
+divina sync pull
+```
 
-- Call `suggest_anchors` for a new promise, review its evidence, and preview the local merge with `divina anchors apply <id>`. After approving the diff, set `confirmed: true` in `PROMISES.md`. See [writing good anchors](promises-format.md#writing-good-anchors).
-- [Architecture](architecture.md), [CONTRIBUTING](../CONTRIBUTING.md).
+Pull takes published promise membership and business fields from the server and keeps repository anchors on matching IDs. Commit any local promise edits before pulling or use `--force` after reviewing the diff. The baseline in `.divina/sync.json` contains fingerprints that you can commit with the Markdown or manage per checkout.
+
+After a local anchor edit, compare the base and push.
+
+```sh
+divina sync status
+divina sync push
+```
+
+This is the consecutive pull, status and push output from a local API run with the five example promises.
+
+```text
+Pulled PROMISES.md.
+Base: 97de5b234eb98d3ba8de673028c1fc8607f1d810e412e3d3d2f35b4e1107528e
+Server base: 97de5b234eb98d3ba8de673028c1fc8607f1d810e412e3d3d2f35b4e1107528e
+Local base:  97de5b234eb98d3ba8de673028c1fc8607f1d810e412e3d3d2f35b4e1107528e
+Server changes: none
+Local edits:
+  refund-window-annual: anchors-only
+export-no-ads: unchanged
+log-retention: unchanged
+onboarding-call-acme: unchanged
+refund-window-annual: updated
+uptime-sla: unchanged
+```
+
+```sh
+divina check --report
+```
+
+A business-field conflict names the field and approval ID and exits 1. Reporting needs an `owner/name` Git origin or `GITHUB_REPOSITORY`. A successful report prints its finding ID to stderr. The check runs locally and sends promise IDs, match metadata and ref information. Add `--report-required` to fail the command if reporting fails. [Sync and reporting reference](../packages/cli/README.md)

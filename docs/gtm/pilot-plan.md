@@ -8,24 +8,19 @@ Companion docs: [discovery interview](discovery-interview.md), [data handling](d
 
 Learn, with 3 to 5 design partners over 4 weeks each, the answers to the four open questions the concept names. We are not selling and we are not proving accuracy at scale. Success is a clear answer per question, including "no".
 
-## 2. What exists today (and what a pilot may promise)
+## 2. What the pilot uses
 
-| Exists today (promise this) | Not built (never promise this) |
-| --- | --- |
-| `PROMISES.md` format, parser, validator | Hosted server, login, shared catalogue with editing |
-| Deterministic detector (files, symbols, config keys, literals) | Importers (contracts, terms, tickets, CRM into promises) |
-| CLI: `init`, `validate`, `list`, `check` | Affected-account counts in findings |
-| MCP server (five tools), agent skill for Claude Code, Codex, Cursor | Weekly "promises protected" report |
-| GitHub Action: PR comment; blocking only with `severity: block` + `enforce: true` | Approval routing, audit trail, SSO, self-hosting |
-| Web catalogue (`apps/web`): read-only view of one local `PROMISES.md` | npm packages: **not published**; pilots install from source |
+- Build from source. Use the implemented `PROMISES.md` format, deterministic CLI and local MCP checks, agent skill, PR comments and the catalogue's local preview.
+- Start with flag-only workflows. A partner can opt into enforcement by choosing both `severity: block` and `enforce: true` and enabling the check to fail on enforced touches.
+- The hosted API, counts-only impact, approval routing, audit and document importer exist. The catalogue can read the API and manage tokens with interim sign-in. Hosted deployment, real-model evaluation and container verification remain open. [Current status](../../README.md)
 
-Because importers are not built, **we write the first promises with the partner by hand** from public pages (terms of service, refund policy, SLA page, DPA) and clauses they choose to paste. That is part of what we measure.
+Write the first promises with the partner by hand using public pages (terms, refund policy, SLA, DPA) and clauses they choose to paste. Measure the manual setup and anchor-writing effort.
 
 ## 3. What we want to learn
 
 | # | Question (from the concept) | Falsifiable hypothesis | What would change the plan |
 | --- | --- | --- | --- |
-| Q1 | Who pays first: engineering leadership, or customer success / compliance? | At least half of partners name a budget owner outside engineering, or the first person to ask for a shared view is not an engineer. | If engineering leads name themselves as the payer in most partners: build the PR check and tokens first, delay the business views (design M5). If non-engineers: move the inbox and weekly report earlier. If nobody names a payer: stop and rethink the buyer before building hosted. |
+| Q1 | Who pays first: engineering leadership, or customer success / compliance? | At least half of partners name a budget owner outside engineering, or the first person to ask for a shared view is not an engineer. | If engineering leads name themselves as the payer in most partners: prioritise the PR check and token workflow over new business views. If non-engineers: move the inbox and weekly report earlier. If nobody names a payer: stop and rethink the buyer before investing further in hosted workflows. |
 | Q2 | Which promise source matters most: terms, contracts, sales calls, support tickets? | In each partner's first 10 promises, public terms and SLAs are the majority and the ones they say they most fear breaking. | If contracts or sales-call promises dominate and public terms are an afterthought: the importer order in design D8 (documents first) changes. If tickets dominate: advise-only value matters more than blocking. |
 | Q3 | Where is the line between block and advise? | Partners will turn on `enforce: true` for few promises (at most 1 in 4), and only for contract or compliance promises. | If most partners enforce nothing: blocking is not the selling point, so lead with flagging. If they want to enforce many: the false-alarm bar is higher than we assume. If a flag they judged false was enforced: revisit before anything else. |
 | Q4 | Will companies share contracts and customer data with a young company? | Fewer than half of partners will share a non-public contract or an account list during the pilot, even under NDA. | If most do: the hosted design can lean on uploads. If none do (likely): self-hosted and public-documents-first become the default, and the cloud importers move later. Record the stated reason; it decides the security work. |
@@ -67,7 +62,7 @@ Per pilot, set at kickoff and not changed afterwards.
 **Kill or rethink (whole programme), after 3 completed pilots:**
 - Fewer than 2 of 3 had a useful flag: the detector is not finding what matters. Look at anchors and source type before more outreach.
 - Most flags were noise even after anchor fixes: stop adding features, fix precision.
-- No partner can name who would pay or what they would pay for: stop hosted work; the open-source tool stays.
+- No partner can name who would pay or what they would pay for: pause hosted product investment and keep the open-source tool.
 - Fewer than half will run it on their real repo: the setup cost (source install, hand-written promises) is the blocker, not the idea.
 
 ## 7. What the partner gets
@@ -82,6 +77,6 @@ Per pilot, set at kickoff and not changed afterwards.
 ## 8. Risks to the pilot itself
 
 - **Hand-drafted promises flatter us.** Partners may only see what we chose to write. Mitigation: they pick at least half the promises themselves.
-- **Anchors we write ourselves are not the product experience.** Importers do not exist; say so, and record time spent on anchors.
+- **Anchors we write ourselves are not the product experience.** The pilot uses hand-drafted promises while real-model extraction remains unverified. Record time spent on anchors.
 - **Small sample.** Three to five companies cannot settle market size. They can falsify specific hypotheses.
 - **Polite partners.** Compare what they say in week 0 with what they do (who opened what, what they enforced).
