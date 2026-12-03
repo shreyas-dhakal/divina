@@ -130,11 +130,11 @@ let repoEditApprovalId;
   r = await cli(["sync", "status"]);
   check("S1", "status flags business edit with conflicts on push", /refund-window-annual: business fields \(promise\)/.test(r.stdout), r.stdout);
   r = await cli(["sync", "push"]);
-  repoEditApprovalId = /approval ([0-9a-f-]{36})/.exec(r.stdout)?.[1];
+  repoEditApprovalId = /repo-edit approval ([0-9a-f-]{36})/.exec(r.stdout)?.[1];
   const serverText = (await ciClient.getPromise("refund-window-annual")).promise;
   const ap = await owner.query("select kind, status, proposed_change from approvals");
   check("S1", "business-field edit is a recorded conflict, exit 1, server value wins",
-    r.status === 1 && /refund-window-annual: conflict \(promise\) — approval [0-9a-f-]{36}/.test(r.stdout) && serverText === originalText
+    r.status === 1 && /refund-window-annual: conflict \(promise\) — repo-edit approval [0-9a-f-]{36} \(pending\)/.test(r.stdout) && serverText === originalText
       && ap.rows.length === 1 && ap.rows[0].kind === "repo_edit" && ap.rows[0].status === "pending",
     `${r.stdout}\nserver text=${serverText}\napprovals=${JSON.stringify(ap.rows)}`);
 
@@ -343,11 +343,11 @@ const prDiff = (() => {
   return d;
 })();
 const bundle = join(ROOT, "action/dist/index.cjs");
-async function runAction({ isPrivate, mode = "review", promisesFile, token = ci, extra = {} }) {
-  const stub = await startGitHubStub({ diff: prDiff, promisesFile: promisesFile ?? readPromises() });
+async function runAction({ isPrivate, mode = "review", promisesFile, token = ci, extra = {}, diff = prDiff, number = 12 }) {
+  const stub = await startGitHubStub({ diff, promisesFile: promisesFile ?? readPromises() });
   const eventPath = join(work, `event-${Math.random().toString(16).slice(2)}.json`);
   writeFileSync(eventPath, JSON.stringify({
-    number: 12, repository: { private: isPrivate, full_name: "acme/web" },
+    number, repository: { private: isPrivate, full_name: "acme/web" },
     pull_request: { head: { sha: "b".repeat(40), repo: { full_name: "acme/web" } }, user: { login: "dev" } }, sender: { login: "dev" },
   }));
   const inputs = {
@@ -437,16 +437,34 @@ const accountListing = await fetch(`${server.url}/v1/orgs/acme/accounts`, { head
 check("S3", "there is no account-listing route for an admin machine token (404/405)", [404, 405].includes(accountListing.status), `status ${accountListing.status}`);
 
 // ---------------------------------------------------------------- scenario 1b: is a sync conflict actionable?
-section("Scenario 1b: the approvalId printed by a sync conflict");
+section("Scenario 1b: the approvalId printed by a sync conflict is a real repo-edit approval");
 {
   const humanClient = hc(human);
-  let detail; let detailError; let decideError; let decided;
-  try { detail = await humanClient.getDecisionDetail(repoEditApprovalId); } catch (e) { detailError = e; }
-  check("S1b", "KNOWN GAP (M2 stubbed repo_edit): the approval id printed by `sync push` is NOT openable by a human (404 approval_not_found)", !detail && detailError?.status === 404, detailError ? `${detailError.status ?? ""} ${detailError.code ?? ""} ${detailError.message}` : "");
-  try { decided = await humanClient.decide(repoEditApprovalId, { decision: "approve", note: "Accept the repo wording", source: "Terms of Service §4.2" }); } catch (e) { decideError = e; }
-  check("S1b", "KNOWN GAP: and it cannot be decided, so the repo business edit can never be accepted via the API (404)", !decided && decideError?.status === 404, decideError ? `${decideError.status ?? ""} ${decideError.code ?? ""} ${decideError.message}` : "");
-  const row = (await owner.query("select kind, status from approvals where id = $1", [repoEditApprovalId])).rows[0];
-  console.log(`    approvals row for the sync conflict: ${JSON.stringify(row)}`);
+  const detail = await humanClient.getDecisionDetail(repoEditApprovalId).catch((e) => e);
+  check("S1b", "a human opens the approval id printed by `sync push`: kind repo_edit, prUrl null, pending", detail?.kind === "repo_edit" && detail.prUrl === null && detail.state === "pending", JSON.stringify(detail, null, 0)?.slice(0, 300));
+  const machine = await ciClient.getDecisionStatus(repoEditApprovalId).catch((e) => e);
+  check("S1b", "the CI token's getDecisionStatus (what the MCP decision_status tool calls) decodes it: pending, no decision", machine?.state === "pending" && machine.decision === null && machine.id === repoEditApprovalId, JSON.stringify(machine));
+  const listed = await humanClient.listDecisions({ kind: "repo_edit" }).catch((e) => e);
+  check("S1b", "listDecisions({kind:'repo_edit'}) decodes and contains it; the default list omits repo_edit",
+    listed?.items?.some((i) => i.id === repoEditApprovalId && i.kind === "repo_edit") && !(await humanClient.listDecisions()).items.some((i) => i.id === repoEditApprovalId),
+    JSON.stringify(listed?.items?.map((i) => i.kind)));
+  let stale; try { await humanClient.decide(repoEditApprovalId, { decision: "approve", note: "Accept", source: "Terms of Service §4.2" }); } catch (e) { stale = e; }
+  check("S1b", "approving it after the promise was revised since is refused: 409 approval_stale (server value kept)", stale?.status === 409 && stale.code === "approval_stale", stale ? `${stale.status} ${stale.code}` : "no error");
+
+  // A fresh conflict on a current base can be approved, and approval applies the repo wording.
+  const current = (await ciClient.getPromise("log-retention")).promise;
+  await cli(["sync", "pull", "--force"]);
+  writePromises(readPromises().replace(current, current + " (wording from the repo)"));
+  const r = await cli(["sync", "push"]);
+  const freshId = /repo-edit approval ([0-9a-f-]{36})/.exec(r.stdout)?.[1];
+  const decided = freshId ? await humanClient.decide(freshId, { decision: "approve", note: "Accept the repo wording", source: "Data Processing Addendum §3.4" }).catch((e) => e) : undefined;
+  const after = (await ciClient.getPromise("log-retention")).promise;
+  const status = freshId ? await ciClient.getDecisionStatus(freshId).catch((e) => e) : undefined;
+  check("S1b", "a current repo-edit approved by a human applies the proposed wording; decision_status then says approved",
+    r.status === 1 && decided?.state === "approved" && status?.state === "approved" && after === current + " (wording from the repo)",
+    `${r.stdout}\ndecide=${JSON.stringify(decided)}\nserver text=${after}`);
+  await cli(["sync", "pull", "--force"]);
+  git(repo, "add", "-A"); git(repo, "commit", "-qm", "after repo-edit approval", "--allow-empty");
 }
 
 // ---------------------------------------------------------------- scenario 5d + 8
@@ -460,6 +478,7 @@ const readerClient = hc(reader);
   check("S5", "the Action's finding is idempotent: one stored finding for the same PR head across four re-runs", actionFindings === 1, `rows=${actionFindings}`);
 }
 const humanClient0 = hc(human);
+let exceptionApprovalA;
 {
   const mine = await readerClient.listFindings({ prRef: "acme/web#12" });
   const finding = mine.items.find((f) => f.via === "action" && f.matches.some((m) => m.promiseId === "refund-window-annual"));
@@ -470,9 +489,11 @@ const humanClient0 = hc(human);
   await hc(human).decide(pending.id, { decision: "exception", note: "One-off for this PR", expiresAt: new Date(Date.now() + 30 * 86400_000).toISOString() });
   const afterException = await runAction({ isPrivate: true, token: reader });
   check("S5", "after a human grants an exception the Action shows it (exception active)", /exception/i.test(afterException.comment) && /approved|exception/i.test(afterException.comment), afterException.comment);
-  const afterExceptionFail = afterException.r.status;
-  console.log(`    note: Action exit code with an active exception on the enforced promise: ${afterExceptionFail}`);
-  check("S5", "KNOWN GAP (design 5: 'exception turns the check green on re-run'): Action still fails (exit 1) after a human granted an exception; it only displays it", afterExceptionFail === 1, `exit ${afterExceptionFail}`);
+  check("S5", "design 5: after a human grants an exception for THIS PR, the Action exits 0 for that promise and says who/until when/which approval",
+    afterException.r.status === 0 && new RegExp(`Exception approved by admin, expires \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC, approval ${pending.id}`).test(afterException.comment), `exit ${afterException.r.status}\n${afterException.comment}`);
+  const readOnlyRun = await runAction({ isPrivate: true, token: readOnly, extra: { "report-findings": "false", "report-required": "false", impact: "false" } });
+  check("S5", "the exception lookup needs only promises:read (a promises:read-only token turns the check green)", readOnlyRun.r.status === 0 && /Exception approved by admin/.test(readOnlyRun.comment), `exit ${readOnlyRun.r.status}\n${readOnlyRun.out}`);
+  exceptionApprovalA = pending.id;
 }
 {
   const t = async (name, fn) => {
@@ -547,6 +568,83 @@ const humanClient0 = hc(human);
   check("S3", `machine-token approval responses carry no impact counts or notes (${machineApprovals.length} responses)`, machineApprovals.length > 3 && machineApprovals.every((e) => !/impactCounts|inScope|"note"|sourceCitation/.test(e.respBody)), machineApprovals.find((e) => /impactCounts|inScope|"note"/.test(e.respBody))?.respBody);
   const stored = await owner.query("select impact_counts from approvals where impact_counts is not null limit 1");
   console.log(`    observation: approvals.impact_counts stored for the human/webhook view = ${JSON.stringify(stored.rows[0]?.impact_counts)} (unsuppressed; not exposed to machine tokens)`);
+}
+
+// ---------------------------------------------------------------- scenario 9: approved exceptions in the Action
+section("Scenario 9: an approved exception greens the Action for that promise, that PR and that revision only");
+{
+  const A = "refund-window-annual";
+  const B = "sso-enforcement";
+  await adminClient.publishPromise({ id: B, promise: "Single sign-on stays available to enterprise accounts", source: "Enterprise MSA §4", severity: "block", enforce: true, owner: "platform", anchors: { files: ["src/auth/sso/**"], confirmed: true } });
+  const bothDiff = (() => {
+    const refunds = join(repo, "src/billing/refunds/index.ts");
+    const sso = join(repo, "src/auth/sso/index.ts");
+    writeFileSync(refunds, readFileSync(refunds, "utf8").replace("refundWindowDays = 30", "refundWindowDays = 14"));
+    writeFileSync(sso, readFileSync(sso, "utf8").replace("ssoEnabled = true", "ssoEnabled = false"));
+    const d = git(repo, "diff", "HEAD", "--", "src");
+    git(repo, "checkout", "--", "src");
+    return d;
+  })();
+  const quiet = { "report-findings": "false", "report-required": "false", impact: "false" };
+  const act = (over = {}) => runAction({ isPrivate: true, diff: bothDiff, extra: quiet, ...over });
+  const section_ = (comment, id) => comment.split(/\n(?=### )/).find((part) => part.startsWith(`### ${id}`)) ?? "";
+  const exception = async (promiseId, pr, expiresAt = new Date(Date.now() + 7 * 86400_000).toISOString()) => {
+    const request = await ciClient.requestDecision({ kind: "exception", promiseId, summary: `Temporary waiver for ${promiseId}`, prUrl: `https://github.com/acme/web/pull/${pr}` });
+    await hc(human).decide(request.id, { decision: "exception", note: "Approved for this PR only", expiresAt });
+    return request.id;
+  };
+  const ask = (pr, ids) => ciClient.getExceptions({ prRef: `acme/web#${pr}`, promiseIds: ids });
+
+  // (a) A has an exception for PR 12 from scenario 5d; B has none.
+  const onlyA = await ask(12, [A, B]);
+  check("S9a", "getExceptions against the real server: A active for PR 12 (approval id, role, expiry), B inactive",
+    onlyA.items[0]?.active === true && onlyA.items[0].approvalId === exceptionApprovalA && onlyA.items[0].deciderRole === "admin" && onlyA.items[1]?.active === false, JSON.stringify(onlyA));
+  let run9 = await act();
+  check("S9a", "A excepted, B enforced without one: the check still FAILS (exit 1) and only A's comment entry carries the exception",
+    run9.r.status === 1 && /Exception approved by admin/.test(section_(run9.comment, A)) && !/Exception approved by/.test(section_(run9.comment, B)) && run9.comment.match(/Exception approved by/g)?.length === 1,
+    `exit ${run9.r.status}\n${run9.comment}`);
+  await exception(B, 12);
+  run9 = await act();
+  check("S9a", "once B also has an approved exception for this PR, the check is green (exit 0) and both entries say so",
+    run9.r.status === 0 && /Exception approved by admin/.test(section_(run9.comment, A)) && /Exception approved by admin/.test(section_(run9.comment, B)), `exit ${run9.r.status}\n${run9.out}`);
+
+  // (b) a revised promise invalidates its exception
+  const current = await ciClient.getPromise(B);
+  await adminClient.replacePromise({ ...current, promise: "Single sign-on stays available to enterprise accounts, revised" });
+  const afterRevision = await ask(12, [A, B]);
+  run9 = await act();
+  check("S9b", "revising B invalidates B's exception (server answers inactive for B, still active for A); the Action fails again for B only",
+    afterRevision.items[0].active === true && afterRevision.items[1].active === false && run9.r.status === 1
+      && /Exception approved by/.test(section_(run9.comment, A)) && !/Exception approved by/.test(section_(run9.comment, B)), `exit ${run9.r.status}\n${JSON.stringify(afterRevision)}\n${run9.comment}`);
+
+  // (c) another PR does not match
+  const otherPr = await ask(13, [A, B]);
+  run9 = await act({ number: 13 });
+  check("S9c", "the same promises on PR 13 have no exception (server inactive for both) and the Action fails with no exception lines",
+    otherPr.items.every((item) => item.active === false) && run9.r.status === 1 && !/Exception approved by/.test(run9.comment), `exit ${run9.r.status}\n${run9.comment}`);
+  const lookup = proxy.exchanges.filter((e) => /\/exceptions\?/.test(e.url)).at(-1);
+  check("S9c", "the Action asked for exactly its own PR: prRef=acme/web#13 and only enforced promise ids", /prRef=acme%2Fweb%2313/.test(lookup?.url ?? "") && /promises=[a-z,-]+/.test(lookup?.url ?? ""), lookup?.url);
+
+  // (e) an exception that has expired is not active
+  const expiring = await exception(B, 14);
+  check("S9e", "control: the PR 14 exception is active before it is expired", (await ask(14, [B])).items[0]?.active === true, "");
+  await owner.query("update approvals set exception_expires_at = now() - interval '1 minute' where id = $1", [expiring]).catch((e) => console.log("    (could not expire in SQL: " + e.message + ")"));
+  const expired = await ask(14, [B]);
+  check("S9e", "an expired exception is not active", expired.items[0]?.active === false, JSON.stringify(expired));
+
+  // (d) lookup failure fails closed
+  const onlyAAction = () => runAction({ isPrivate: true, extra: quiet });
+  let baseline = await onlyAAction();
+  check("S9d", "control: with A excepted and the lookup healthy, the A-only PR is green", baseline.r.status === 0, `exit ${baseline.r.status}\n${baseline.out}`);
+  for (const status of [403, 500]) {
+    proxy.failures.push({ pattern: /\/exceptions\?/, status });
+    const failed_ = await onlyAAction();
+    proxy.failures.length = 0;
+    check("S9d", `lookup answered HTTP ${status}: fail closed (exit 1), the log and comment say why`,
+      failed_.r.status === 1 && /could not look up approved exceptions \(the server answered HTTP \d+\)/.test(failed_.out) && /Enforcement stays in effect/.test(failed_.comment) && !/Exception approved by/.test(failed_.comment), `exit ${failed_.r.status}\n${failed_.out}\n${failed_.comment}`);
+  }
+  baseline = await onlyAAction();
+  check("S9d", "after the fault is cleared the same PR is green again", baseline.r.status === 0, `exit ${baseline.r.status}`);
 }
 
 section("Scenario 6: security spot checks");

@@ -142,7 +142,7 @@ With a remote store and a token, when a pull request touches enforced blocking p
 
 When a touched promise is enforced and blocks, the comment lists the approval requests tied to this pull request, with their state (`pending`, `approved`, `rejected`, `withdrawn`, `expired`, and an active exception with its expiry date).
 
-**Limitation.** The server has no route to look up approvals by pull request, and a machine-readable approval status does not name its promise. The Action therefore lists this PR's findings (`GET …/findings?repo=…&pr_ref=…`, so `findings:read`), takes the approvals linked to findings that matched a blocking promise, and reads each status (`GET /approvals/{id}`, `approvals:request`). An approval shows only if it was requested with a finding of this PR (`findingId`), and the list is for the whole PR, not per promise. The listing above is informational only and does not change the check's result; approved exceptions do (next section). A failed approvals lookup only warns.
+**Limitation.** The server has no route to look up approvals by pull request, and a machine-readable approval status does not name its promise. The Action therefore lists this PR's findings (`GET …/findings?repo=…&pr_ref=…`, so `findings:read`), takes the approvals linked to findings that matched a blocking promise, and reads each status (`GET /approvals/{id}`, `approvals:request`). An approval shows only if it was requested with a finding of this PR (`findingId`), and the list is for the whole PR, not per promise. The listing above is informational only and does not change the check's result; approved exceptions do (see above). A failed approvals lookup only warns.
 
 ### Export pull request
 

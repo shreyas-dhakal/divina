@@ -133,11 +133,20 @@ export async function startServer({ runtimeUrl, port, logPath, webhookKey }) {
 /** Reverse proxy that records every raw exchange so responses can be scanned later. */
 export async function startRecordingProxy(targetPort) {
   const exchanges = [];
+  /** Fault injection: requests whose URL matches a pattern get this status without reaching the server. */
+  const failures = [];
   const server = createServer((req, res) => {
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
     req.on("end", () => {
       const body = Buffer.concat(chunks);
+      const failure = failures.find(({ pattern }) => pattern.test(req.url));
+      if (failure) {
+        exchanges.push({ method: req.method, url: req.url, bearer: (req.headers.authorization ?? "").replace(/^Bearer /, ""), reqBody: body.toString("utf8"), status: failure.status, respHeaders: {}, respBody: "" });
+        res.writeHead(failure.status, { "content-type": "application/problem+json" });
+        res.end(JSON.stringify({ status: failure.status, code: "injected_failure" }));
+        return;
+      }
       const upstream = httpRequest({ host: "127.0.0.1", port: targetPort, method: req.method, path: req.url, headers: req.headers }, (up) => {
         const out = [];
         up.on("data", (c) => out.push(c));
@@ -156,7 +165,7 @@ export async function startRecordingProxy(targetPort) {
     });
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  return { url: `http://127.0.0.1:${server.address().port}`, exchanges, stop: () => new Promise((r) => server.close(r)) };
+  return { url: `http://127.0.0.1:${server.address().port}`, exchanges, failures, stop: () => new Promise((r) => server.close(r)) };
 }
 
 /** A tiny GitHub API stub: serves a PR diff, records comments and the export-pr branch/PR calls. */
