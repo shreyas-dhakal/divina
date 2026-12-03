@@ -126,6 +126,8 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-10 (Low): unbounded growth
 
+- Status: Fixed. Maintenance prunes replay state, Markdown exports retain sync baselines, and each project has a configurable promise cap. Regression commit `2634553` adds coverage in `apps/server/test/security-hardening.test.ts`.
+
 - `GET …/export` runs read-write and inserts a snapshot row (`sync.ts` `rememberBase`) for every distinct project state, with the full promise list as JSON; `idempotency_keys`, `check_idempotency_keys` and `approval_idempotency_keys` have no expiry; no limit exists on promises per project, and export returns them all in one response.
 - Fix: TTL job, cap per project, paginate or stream the export.
 

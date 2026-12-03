@@ -50,3 +50,39 @@ begin
   perform append_audit_event(tenant, coalesce(actor, 'system:operator'), verb, subject, object_id, details);
   return null;
 end $$;
+
+alter table projects add column promise_limit int not null default 1000 check (promise_limit > 0);
+
+alter table idempotency_keys add column created_at timestamptz not null default statement_timestamp();
+alter table check_idempotency_keys add column created_at timestamptz not null default statement_timestamp();
+alter table approval_idempotency_keys add column created_at timestamptz not null default statement_timestamp();
+create index replay_key_retention on idempotency_keys (created_at) where key not like ' sync-base:%';
+create index sync_base_retention on idempotency_keys (created_at) where key like ' sync-base:%';
+create index finding_replay_retention on check_idempotency_keys (created_at);
+create index approval_replay_retention on approval_idempotency_keys (created_at);
+
+-- No caller-supplied tenant or cut-off. Like approval maintenance discovery, this
+-- executes as the migration owner, with the runtime granted only EXECUTE.
+create function prune_server_replay_state() returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  delete from idempotency_keys where ctid in (
+    select ctid from idempotency_keys where key not like ' sync-base:%'
+      and created_at < statement_timestamp() - interval '30 days'
+    order by created_at limit 1000 for update skip locked
+  );
+  delete from idempotency_keys where ctid in (
+    select ctid from idempotency_keys where key like ' sync-base:%'
+      and created_at < statement_timestamp() - interval '90 days'
+    order by created_at limit 1000 for update skip locked
+  );
+  delete from check_idempotency_keys where ctid in (
+    select ctid from check_idempotency_keys where created_at < statement_timestamp() - interval '30 days'
+    order by created_at limit 1000 for update skip locked
+  );
+  delete from approval_idempotency_keys where ctid in (
+    select ctid from approval_idempotency_keys where created_at < statement_timestamp() - interval '30 days'
+    order by created_at limit 1000 for update skip locked
+  );
+end $$;
+revoke all on function prune_server_replay_state() from public;

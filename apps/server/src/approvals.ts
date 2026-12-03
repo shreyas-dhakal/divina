@@ -363,7 +363,8 @@ async function expireApprovals(client: PoolClient, orgId: string, approvalId: st
     from due where a.org_id = $1 and a.id = due.id`, [orgId, approvalId]);
 }
 
-export async function runApprovalMaintenance(pool: Pool, notifier: Notifier) {
+export async function runApprovalMaintenance(pool: Pool, notifier: Notifier, prune = false) {
+  if (prune) await pool.query("select prune_server_replay_state()");
   const { rows: orgs } = await pool.query<{ org_id: string }>("select public.approval_maintenance_orgs() as org_id");
   for (const { org_id: orgId } of orgs) {
     await transaction(pool, async (client) => {
@@ -382,12 +383,12 @@ export async function registerApprovals(app: FastifyInstance, pool: Pool, limite
   let timer: NodeJS.Timeout | undefined;
   let maintenance: Promise<void> | undefined;
   app.addHook("onReady", async () => {
-    const { rows: [privilege] } = await pool.query<{ enabled: boolean }>(
-      "select has_function_privilege('public.approval_maintenance_orgs()', 'execute') as enabled",
-    );
-    if (privilege?.enabled) {
+    const { rows: [privilege] } = await pool.query<{ approvals: boolean; prune: boolean }>(`
+      select has_function_privilege('public.approval_maintenance_orgs()', 'execute') as approvals,
+        has_function_privilege('public.prune_server_replay_state()', 'execute') as prune`);
+    if (privilege?.approvals) {
       timer = setInterval(() => {
-        maintenance ??= runApprovalMaintenance(pool, notifier).catch(() => {
+        maintenance ??= runApprovalMaintenance(pool, notifier, privilege.prune).catch(() => {
           app.log.warn("Approval maintenance failed");
         }).finally(() => { maintenance = undefined; });
       }, 5_000).unref();

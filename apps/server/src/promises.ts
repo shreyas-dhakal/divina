@@ -127,6 +127,7 @@ export async function writePromise(
 
   const actor = `token:${token.id}`;
   await setAuditActor(client, actor);
+  if (create) await client.query("select pg_advisory_xact_lock(184303, hashtext($1))", [project]);
   const query = create
     ? `insert into promises (org_id, slug) values ($1, $2)
        on conflict (org_id, slug) do nothing returning id, current_rev`
@@ -146,6 +147,13 @@ export async function writePromise(
       if (visible) throw new Problem(409, "promise_exists", "A promise with this id already exists in the organization");
     }
     throw new Problem(404, "promise_not_found", "Active promise not found in this project");
+  }
+  if (create) {
+    const { rows: [capacity] } = await client.query<{ full: boolean }>(`
+      select count(distinct a.promise_id) >= p.promise_limit as full
+      from projects p left join promise_anchors a on a.org_id = p.org_id and a.project_id = p.id
+      where p.org_id = $1 and p.id = $2 group by p.promise_limit`, [token.org_id, project]);
+    if (capacity?.full) throw new Problem(409, "project_promise_limit", "Project promise limit reached");
   }
   await client.query(`
     insert into promise_revisions

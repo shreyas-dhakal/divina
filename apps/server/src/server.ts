@@ -206,14 +206,16 @@ export async function buildServer(pool: Pool, options: {
   });
 
   app.get<{ Params: RouteParams }>(`${projectRoute}/export`, async (request, reply) => {
+    const type = new Negotiator(request).mediaType(["application/json", "text/markdown"]);
     const result = await withProject(request, ["promises:read"], async (client, token, project) => {
-      const type = new Negotiator(request).mediaType(["application/json", "text/markdown"]);
       if (!type) throw new Problem(406, "not_acceptable", "Export supports application/json and text/markdown");
       const items = await listPromises(client, project);
-      const { baseHash, markdown } = await prepareExport(client, token, project, items);
+      const { baseHash, markdown, remember } = prepareExport(project, items);
       const body = type === "text/markdown" ? markdown() : JSON.stringify({ items });
-      return { body, type, baseHash, validator: etag(body) };
-    }, false);
+      const validator = etag(body);
+      if (type === "text/markdown" && !fresh(request, validator)) await remember(client, token);
+      return { body, type, baseHash, validator };
+    }, type !== "text/markdown");
     cacheHeaders(reply, result.validator);
     reply.header("vary", "accept").header(baseHashHeader, result.baseHash);
     if (fresh(request, result.validator)) return reply.code(304).send();
