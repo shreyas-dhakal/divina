@@ -8,7 +8,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = await realpath(fileURLToPath(new URL("..", import.meta.url)));
-const packages = ["spec", "core", "mcp", "cli"];
+const packages = ["spec", "core", "remote-store", "mcp", "cli"];
 const shebang = "#!/usr/bin/env node";
 const bins = {
   cli: ["divina", "dist/index.js"],

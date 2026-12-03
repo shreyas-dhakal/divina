@@ -112,7 +112,7 @@ The agent asks Divina which promises apply before and after it edits. Claude Cod
 claude mcp add divina -- npx -y @divina/mcp
 ```
 
-From source: `claude mcp add divina -- node /path/to/divina/packages/mcp/dist/bin.js`. By default the server reads `PROMISES.md` from its working directory; set `DIVINA_PROMISES` to point elsewhere. Codex and Cursor configs, and the tool list, are in [`docs/agents/README.md`](agents/README.md) and [`packages/mcp/README.md`](../packages/mcp/README.md).
+From source: `claude mcp add divina -- node /path/to/divina/packages/mcp/dist/bin.js`. By default the server reads `PROMISES.md` from its working directory; set `DIVINA_PROMISES` to point elsewhere. To read a hosted project instead, set `DIVINA_STORE=remote` plus `DIVINA_URL`, `DIVINA_ORG`, `DIVINA_PROJECT` and `DIVINA_TOKEN` (a token alone never switches the store); see [`packages/mcp/README.md`](../packages/mcp/README.md). Codex and Cursor configs, and the tool list, are in [`docs/agents/README.md`](agents/README.md) and [`packages/mcp/README.md`](../packages/mcp/README.md).
 
 Checked against the built server: it starts over stdio and lists `list_promises`, `explain_promise`, `promises_for_files`, `promises_for_diff` and `suggest_anchors`.
 

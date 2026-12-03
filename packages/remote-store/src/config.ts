@@ -64,8 +64,11 @@ export function resolveConfig(
 
   const fileRemote = configObject(file.remote ?? {}, "remote");
   const url = required(flags.remoteUrl ?? env.DIVINA_URL ?? fileRemote.url, "remote.url");
-  if (!URL.canParse(url) || new URL(url).protocol !== "https:") {
-    throw new Error("remote.url must be an HTTPS URL");
+  if (!URL.canParse(url)) throw new Error("remote.url must be an HTTPS URL");
+  const parsed = new URL(url);
+  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname);
+  if (parsed.protocol !== "https:" && !(loopback && parsed.protocol === "http:")) {
+    throw new Error("remote.url must be an HTTPS URL (plain http is accepted only for localhost)");
   }
   const org = required(flags.org ?? env.DIVINA_ORG ?? fileRemote.org, "remote.org");
   const project = required(flags.project ?? env.DIVINA_PROJECT ?? fileRemote.project, "remote.project");

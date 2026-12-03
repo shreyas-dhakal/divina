@@ -1,7 +1,9 @@
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fixtureToken, startFixture } from "../../remote-store/test/fixture-server.js";
 import { run, type IO } from "../src/commands.js";
 
 const MD = `# Promises
@@ -39,6 +41,7 @@ const DIFF_UNRELATED = `diff --git a/README.md b/README.md
 +hello world
 `;
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
 let dir: string;
 let prev: string;
 let out: string;
@@ -164,5 +167,82 @@ describe("check", () => {
     expect(await run(["check", "--diff", "-", "--file", "missing.md"], io())).toBe(2);
     expect(err).toContain("divina:");
     expect(await run(["bogus"], io())).toBe(2);
+  });
+});
+
+describe("store selection", () => {
+  let fixture: Awaited<ReturnType<typeof startFixture>>;
+  const remoteEnv = (): NodeJS.ProcessEnv => ({
+    DIVINA_STORE: "remote", DIVINA_URL: fixture.url, DIVINA_ORG: "acme", DIVINA_PROJECT: "web-app",
+    DIVINA_TOKEN: fixtureToken,
+  });
+  const withEnv = (env: NodeJS.ProcessEnv): IO => ({ ...io(), env, cwd: dir });
+
+  beforeEach(async () => {
+    await seed();
+    fixture = await startFixture(join(__dirname, "../../../examples/PROMISES.md"));
+    await writeFile("divina.json", JSON.stringify({ remote: { cacheDir: join(dir, "cache") } }));
+  });
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await fixture.close();
+  });
+
+  it("lists the remote project only when asked, and says so on stderr", async () => {
+    expect(await run(["list"], withEnv(remoteEnv()))).toBe(0);
+    expect(out).toContain("refund-window-annual");
+    expect(out).toContain("log-retention");
+    expect(err).toContain("remote project acme/web-app");
+    expect(err).not.toContain(fixtureToken);
+    expect(fixture.requests.length).toBeGreaterThan(0);
+  });
+
+  it("accepts the store flags and checks a diff against remote promises", async () => {
+    const env = { DIVINA_TOKEN: fixtureToken };
+    stdin = DIFF_REFUND;
+    const code = await run(
+      ["check", "--diff", "-", "--store", "remote", "--remote-url", fixture.url, "--org", "acme", "--project", "web-app", "--format", "json"],
+      withEnv(env),
+    );
+    expect(code).toBe(0);
+    expect(JSON.parse(out).touched.length).toBeGreaterThan(0);
+    expect(fixture.requests[0]?.authorization).toBe(`Bearer ${fixtureToken}`);
+  });
+
+  it("stays local when only a token is set", async () => {
+    expect(await run(["list"], withEnv({ DIVINA_TOKEN: fixtureToken }))).toBe(0);
+    expect(out).toContain("retention");
+    expect(err).toBe("");
+    expect(fixture.requests).toEqual([]);
+  });
+
+  it("rejects an unknown --store value", async () => {
+    expect(await run(["list", "--store", "cloud"], withEnv({}))).toBe(2);
+    expect(err).toContain('--store must be "local" or "remote"');
+  });
+
+  it("falls back to the local file when the server is unreachable", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await seed(await readFile(join(__dirname, "../../../examples/PROMISES.md"), "utf8"));
+    await fixture.close();
+    expect(await run(["list"], withEnv(remoteEnv()))).toBe(0);
+    expect(out).toContain("refund-window-annual");
+    expect(warn.mock.calls.join("\n")).toMatch(/offline snapshot/);
+  });
+
+  it("fails with exit 2, never clean, when unreachable and onUnavailable is fail", async () => {
+    await writeFile("divina.json", JSON.stringify({ remote: { cacheDir: join(dir, "cache"), onUnavailable: "fail" } }));
+    await fixture.close();
+    stdin = DIFF_UNRELATED;
+    expect(await run(["check", "--diff", "-"], withEnv(remoteEnv()))).toBe(2);
+    expect(err).toMatch(/network request failed/);
+    expect(out).toBe("");
+  });
+
+  it("validate only reads the local file and says so when remote is configured", async () => {
+    expect(await run(["validate"], withEnv(remoteEnv()))).toBe(0);
+    expect(out).toContain("PROMISES.md: 2 promises, valid.");
+    expect(err).toContain("validate only checks the local file");
+    expect(fixture.requests).toEqual([]);
   });
 });
