@@ -3,6 +3,7 @@ import { getBooleanInput, getInput, info, setFailed, setOutput, setSecret, warni
 import { detect, parseUnifiedDiff } from "@divina/core";
 import { HostedClient } from "@divina/remote-store";
 import { exportPullRequest } from "./export-run.js";
+import { unwaivedCount } from "./report.js";
 import { createHostedContext, requiredReportFailure } from "./hosted.js";
 import { createGitHubRepo, createGitHubReview } from "./github.js";
 import { reviewPullRequest } from "./review.js";
@@ -120,8 +121,13 @@ async function main(): Promise<void> {
   info(`Divina found ${report.touchedCount} touched promise(s), including ${report.blockingCount} enforced blocking promise(s).`);
   const reportFailure = requiredReportFailure(report, getBooleanInput("report-required"));
   if (reportFailure) setFailed(reportFailure);
+  if (report.exceptions.size > 0) {
+    info(`${report.exceptions.size} enforced promise(s) are waived by an approved exception for this pull request.`);
+  }
   if (report.shouldFail) {
-    setFailed(`This pull request touches ${report.blockingCount} enforced blocking promise(s).`);
+    setFailed(report.exceptions.size === 0
+      ? `This pull request touches ${report.blockingCount} enforced blocking promise(s).`
+      : `This pull request touches ${unwaivedCount(report)} enforced blocking promise(s) without an approved exception.`);
   }
 }
 

@@ -116,6 +116,51 @@ describe("HostedClient over HTTP", () => {
     if (name === "syncImport") expect(request?.baseHash).toBe(hash);
   });
 
+  describe("getExceptions", () => {
+    const active = { promiseId: "refund", active: true, approvalId: id, expiresAt: "2026-12-04T12:00:00.000Z", deciderRole: "approver" };
+    const request = { prRef: "acme/web#12", promiseIds: ["refund", "retention"] };
+
+    it("sends exact PR and ids and decodes active and inactive items in order", async () => {
+      const body = { items: [active, { promiseId: "retention", active: false }] };
+      responses.push({ body });
+      expect(await client.getExceptions(request)).toEqual(body);
+      expect(requests[0]).toMatchObject({ method: "GET", path: project + "/exceptions?prRef=acme%2Fweb%2312&promises=refund%2Cretention" });
+    });
+
+    it.each([
+      ["a missing approval id", { items: [{ ...active, approvalId: undefined }, { promiseId: "retention", active: false }] }],
+      ["a non-boolean active", { items: [{ ...active, active: "true" }, { promiseId: "retention", active: false }] }],
+      ["an unknown role", { items: [{ ...active, deciderRole: "root" }, { promiseId: "retention", active: false }] }],
+      ["a bad expiry", { items: [{ ...active, expiresAt: "tomorrow" }, { promiseId: "retention", active: false }] }],
+      ["a reordered answer", { items: [{ promiseId: "retention", active: false }, active] }],
+      ["an answer for another promise", { items: [{ ...active, promiseId: "other" }, { promiseId: "retention", active: false }] }],
+      ["a short answer", { items: [active] }],
+      ["no items", {}],
+    ])("rejects %s", async (_name, body) => {
+      responses.push({ body });
+      await expect(client.getExceptions(request)).rejects.toThrow("incompatible response");
+    });
+
+    it("rejects malformed requests before any call and surfaces server errors", async () => {
+      await expect(client.getExceptions({ prRef: "acme/web", promiseIds: ["refund"] })).rejects.toThrow();
+      await expect(client.getExceptions({ prRef: "acme/web#1", promiseIds: [] })).rejects.toThrow();
+      await expect(client.getExceptions({ prRef: "acme/web#1", promiseIds: ["a", "a"] })).rejects.toThrow();
+      expect(requests).toHaveLength(0);
+      responses.push({ status: 403, body: { code: "forbidden" } });
+      await expect(client.getExceptions(request)).rejects.toMatchObject({ status: 403 });
+    });
+  });
+
+  it("decodes repo_edit approvals (null prUrl) and keeps unknown future kinds as unknown", async () => {
+    const repoEdit = { ...detail, kind: "repo_edit", prUrl: null };
+    responses.push({ body: { ...repoEdit, decisions: [] } }, { body: { ...detail, kind: "something_new", decisions: [] } }, { body: status }, { body: page(repoEdit) });
+    expect(await client.getDecisionDetail(id)).toMatchObject({ kind: "repo_edit", prUrl: null });
+    expect(await client.getDecisionDetail(id)).toMatchObject({ kind: "unknown" });
+    expect((await client.getDecisionStatus(id)).state).toBe(status.state);
+    expect((await client.listDecisions({ kind: "all" })).items[0]?.kind).toBe("repo_edit");
+    expect(requests[3]?.path).toBe(base + "/approvals?kind=all");
+  });
+
   it("exports promises, NDJSON events, and CSV", async () => {
     responses.push(
       { text: markdown, headers: { "content-type": "text/markdown", "x-divina-base-hash": hash } },

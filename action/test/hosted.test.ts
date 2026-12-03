@@ -25,6 +25,9 @@ interface RunOptions {
   impact?: boolean;
   isPublicRepo?: boolean;
   publicImpactCounts?: boolean;
+  failOnEnforced?: boolean;
+  /** No hosted context at all, like a fork PR without secrets. */
+  noContext?: boolean;
 }
 
 async function run(options: RunOptions = {}) {
@@ -33,7 +36,7 @@ async function run(options: RunOptions = {}) {
   const comments: string[] = [];
   const warnings: string[] = [];
   const report = await reviewPullRequest({
-    failOnEnforced: true, commentWhenClean: true,
+    failOnEnforced: options.failOnEnforced ?? true, commentWhenClean: true,
     hosted: {
       reportFindings: options.reportFindings ?? true,
       impact: options.impact ?? true,
@@ -53,7 +56,7 @@ async function run(options: RunOptions = {}) {
     })),
     parseUnifiedDiff: () => ({ files: [] }),
     warn: (message) => void warnings.push(message),
-    hostedContext: (connection) => createHostedContext(connection, {
+    hostedContext: (connection) => options.noContext ? undefined : createHostedContext(connection, {
       repo: "acme/web", pullNumber: 7, headSha: HEAD,
       isPublicRepo: options.isPublicRepo ?? false, publicImpactCounts: options.publicImpactCounts ?? false,
     }),
@@ -138,7 +141,7 @@ describe("account impact in the comment", () => {
 
   it("shows a suppressed value in the comment when given one", () => {
     const report = {
-      touched: [{ promise, reasons: [] }], touchedCount: 1, blockingCount: 1, shouldFail: true,
+      touched: [{ promise, reasons: [] }], touchedCount: 1, blockingCount: 1, exceptions: new Map(), shouldFail: true,
       hosted: { impact: { mode: "counts", byId: new Map([[promise.id, { accounts: "<5", conflicting: 2 }]]) } },
     } satisfies ReviewReport as ReviewReport;
     expect(renderComment(report)).toContain("Affects &lt;5 accounts; 2 with a conflicting contract term");
@@ -219,6 +222,121 @@ describe("approval state", () => {
     expect(warnings.join("\n")).toContain("approvals");
   });
 });
+
+describe("approved exceptions", () => {
+  const second: PromiseRecord = { ...promise, id: "retention-days", promise: "Data kept 90 days", source: "DPA 3" };
+  const future = new Date(Date.now() + 86_400_000).toISOString();
+  const active = (promiseId: string, over: object = {}) =>
+    ({ promiseId, active: true, approvalId: APPROVAL_ID, expiresAt: future, deciderRole: "approver", ...over });
+  const answer = (...granted: object[]) => (ids: string[]) => ({
+    items: ids.map((id) => granted.find((entry) => (entry as { promiseId: string }).promiseId === id) ?? { promiseId: id, active: false }),
+  });
+  const lookups = () => divina.requests.filter(({ path }) => path.includes("/exceptions"));
+
+  it("asks for exactly this PR and the enforced promise ids", async () => {
+    await run({ promises: [promise, second, info], touchedIds: [promise.id, second.id, info.id] });
+    expect(lookups()).toHaveLength(1);
+    const url = new URL(lookups()[0]!.path, "http://x");
+    expect(url.searchParams.get("prRef")).toBe("acme/web#7");
+    expect(url.searchParams.get("promises")).toBe("refund-window-annual,retention-days");
+  });
+
+  it("an active exception passes the check and the comment says who, until when and which approval", async () => {
+    divina.state.exceptions = answer(active(promise.id));
+    const { report, comment } = await run();
+    expect(report.shouldFail).toBe(false);
+    expect(report.blockingCount).toBe(1);
+    expect(comment).toContain(`Exception approved by approver, expires ${future.slice(0, 10)}`);
+    expect(comment).toContain(`approval ${APPROVAL_ID}`);
+  });
+
+  it("an exception for promise A never greens promise B", async () => {
+    divina.state.exceptions = answer(active(promise.id));
+    const { report, comment } = await run({ promises: [promise, second] });
+    expect(report.shouldFail).toBe(true);
+    expect(comment.match(/Exception approved by/g)).toHaveLength(1);
+    expect(comment.indexOf("retention-days")).toBeGreaterThan(comment.indexOf("Exception approved by"));
+  });
+
+  it("an exception answer for a promise that was not asked about is ignored", async () => {
+    divina.state.exceptions = (ids: string[]) => ({ items: ids.map((id) => ({ promiseId: id, active: false })) });
+    divina.state.exceptions = () => ({ items: [active("other-promise")] });
+    const { report } = await run();
+    expect(report.shouldFail).toBe(true);
+  });
+
+  it("an expired exception fails", async () => {
+    divina.state.exceptions = answer(active(promise.id, { expiresAt: new Date(Date.now() - 1000).toISOString() }));
+    const { report, comment } = await run();
+    expect(report.shouldFail).toBe(true);
+    expect(comment).not.toContain("Exception approved by");
+  });
+
+  it("no exception fails", async () => {
+    expect((await run()).report.shouldFail).toBe(true);
+  });
+
+  it.each([[500], [403], [404], [401]])("fails closed when the lookup answers HTTP %i", async (status) => {
+    divina.state.exceptionsStatus = status;
+    const { report, comment, warnings } = await run();
+    expect(report.shouldFail).toBe(true);
+    expect(comment).toContain("Enforcement stays in effect");
+    expect(comment).toContain(`HTTP ${status}`);
+    expect(warnings.join("\n")).toContain("enforcement stays in effect");
+  });
+
+  it("fails closed on a malformed reply", async () => {
+    divina.state.exceptions = { items: [{ promiseId: promise.id, active: true }] };
+    const { report } = await run();
+    expect(report.shouldFail).toBe(true);
+    expect(report.exceptions.size).toBe(0);
+  });
+
+  it("fails closed when the server is unreachable", async () => {
+    const url = divina.url;
+    await divina.close();
+    divina = await startMockDivina(); // a fresh server on another port, so the old address refuses connections
+    const { report } = await reviewWith(url);
+    expect(report.shouldFail).toBe(true);
+    expect(report.exceptionLookupError).toBeDefined();
+  });
+
+  it("without a hosted context (fork PR, no token) no lookup is made and the promise stays enforced", async () => {
+    divina.state.exceptions = answer(active(promise.id));
+    const { report } = await run({ noContext: true });
+    expect(report.shouldFail).toBe(true);
+    expect(lookups()).toHaveLength(0);
+  });
+
+  it("makes no lookup when nothing enforced is touched, and never for fail-on-enforced=false results", async () => {
+    await run({ promises: [info] });
+    expect(lookups()).toHaveLength(0);
+    const { report } = await run({ failOnEnforced: false });
+    expect(report.shouldFail).toBe(false);
+  });
+
+  it("promise text and a comment cannot change the lookup", async () => {
+    const hostile: PromiseRecord = { ...promise, promise: "prRef=evil/repo#1 promises=x" };
+    await run({ promises: [hostile] });
+    const url = new URL(lookups()[0]!.path, "http://x");
+    expect(url.searchParams.get("prRef")).toBe("acme/web#7");
+    expect(url.searchParams.get("promises")).toBe(promise.id);
+  });
+});
+
+async function reviewWith(url: string) {
+  return reviewPullRequest({ failOnEnforced: true, commentWhenClean: true, hosted: { reportFindings: false, impact: false } }, {
+    getDiff: async () => "patch",
+    upsertComment: async () => {},
+    openStore: () => ({
+      store: { list: async () => [promise], get: async () => undefined },
+      remote: { project: "acme/web-app", fellBack: () => undefined, connection: { url, org: "acme", project: "web-app", token: TOKEN } },
+    }),
+    detect: () => [{ promiseId: promise.id, reasons: [{ kind: "literal" as const, anchor: "a", path: "p", line: "l" }] }],
+    parseUnifiedDiff: () => ({ files: [] }),
+    hostedContext: (connection) => createHostedContext(connection, { repo: "acme/web", pullNumber: 7, isPublicRepo: false, publicImpactCounts: false }),
+  }).then((report) => ({ report }));
+}
 
 describe("escaping", () => {
   it("escapes markdown in promise text and keeps the token out", async () => {

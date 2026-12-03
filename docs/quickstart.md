@@ -206,4 +206,4 @@ uptime-sla: unchanged
 divina check --report
 ```
 
-A business-field conflict names the field and approval ID and exits 1. Reporting needs an `owner/name` Git origin or `GITHUB_REPOSITORY`. A successful report prints its finding ID to stderr. The check runs locally and sends promise IDs, match metadata and ref information. Add `--report-required` to fail the command if reporting fails. [Sync and reporting reference](../packages/cli/README.md)
+A business-field conflict names the field and its repo-edit approval ID, explains how to follow it, and exits 1. Reporting needs an `owner/name` Git origin or `GITHUB_REPOSITORY`. A successful report prints its finding ID to stderr. The check runs locally and sends promise IDs, match metadata and ref information. Add `--report-required` to fail the command if reporting fails. [Sync and reporting reference](../packages/cli/README.md)

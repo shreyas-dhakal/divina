@@ -150,7 +150,9 @@ export type AnchorUpdate = ReturnType<typeof decodeAnchorUpdate>;
 export const decodeAccountImport = shape({ imported: count });
 export type AccountImport = ReturnType<typeof decodeAccountImport>;
 
-const decisionKind = choice("promise_change", "exception");
+// A kind this client does not know yet (a future server) must not crash decoding: keep it as "unknown".
+const decisionKind: Decoder<"promise_change" | "exception" | "repo_edit" | "unknown"> = (value) =>
+  value === "promise_change" || value === "exception" || value === "repo_edit" ? value : (string(value), "unknown");
 const outcome = choice("approve", "reject", "exception");
 const role = choice("admin", "approver");
 const statusFields = {
@@ -164,7 +166,7 @@ export type ApprovalState = ReturnType<typeof approvalState>;
 
 const votes = choice(1, 2);
 const detailFields = {
-  ...statusFields, project: string, promiseId: string, promiseRevision: positive, prUrl: string, kind: decisionKind,
+  ...statusFields, project: string, promiseId: string, promiseRevision: positive, prUrl: nullable(string), kind: decisionKind,
   summary: string, sourceCitation: nullable(string), groupId: nullable(uuid), requiredDecisions: votes,
   expiresAt: datetime, requestedAt: datetime, proposedChange: nullable(decodeProposedChange),
   impactCounts: nullable(shape({ inScope: publicCount, withContractTerms: publicCount, withCommitments: publicCount })),
@@ -178,6 +180,19 @@ export const decodeDecisionDetail = shape({
 });
 export type Approval = ReturnType<typeof decodeApproval>;
 export type DecisionDetail = ReturnType<typeof decodeDecisionDetail>;
+
+export const decodeExceptions = shape({
+  items: array((value) => {
+    const entry = object(value);
+    if (entry.active === true) {
+      return shape({ promiseId: string, active: checked((v): v is true => v === true), approvalId: uuid, expiresAt: datetime, deciderRole: role })(value);
+    }
+    return shape({ promiseId: string, active: checked((v): v is false => v === false) })(value);
+  }),
+});
+export type ActiveException = { promiseId: string; active: true; approvalId: string; expiresAt: string; deciderRole: "admin" | "approver" };
+export type InactiveException = { promiseId: string; active: false };
+export type ExceptionLookup = { items: (ActiveException | InactiveException)[] };
 
 const owner = nullable(string);
 const decodeRouting = shape({ owner, groupId: nullable(uuid), requiredDecisions: votes, webhookUrl: nullable(string) });

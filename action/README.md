@@ -127,11 +127,22 @@ Public repositories default to no numbers, because a small count can identify a 
 
 If the event does not say whether the repository is private, the Action treats it as public. A count the server has suppressed, in the form `<5`, is printed as it is. The typed client currently accepts only whole-number counts, and the M1 server does not send suppressed values; a response with any other value is rejected, a warning is logged, and the comment omits the impact. If the token lacks `impact:read`, the comment omits the impact with a warning.
 
+### Approved exceptions
+
+With a remote store and a token, when a pull request touches enforced blocking promises (`severity: block`, `enforce: true`), the Action asks the server for active exceptions for exactly this pull request (`<owner>/<repo>#<number>` from GitHub's own environment) and exactly those promise ids (`GET …/exceptions`). This needs only `promises:read`, which the token already has. No extra scope or input.
+
+- A promise with an active exception does **not** fail the check. Its comment entry says `Exception approved by <role>, expires <date>, approval <id>`.
+- Every enforced promise without an active exception still fails. An exception for promise A never covers promise B, a different pull request, or a promise revised since the exception was approved (the server matches the exact PR and the promise's current revision).
+- An expired exception fails. The Action also ignores an entry whose expiry has passed.
+- **Fail closed.** If the lookup fails (server unreachable, any 4xx or 5xx such as a token without access, or a reply that does not validate), enforcement is not bypassed: the check keeps failing, the log warns, and the comment says enforcement stays in effect and why.
+- Unchanged: `fail-on-enforced` defaults to `true`; with a local store, with no token (a fork PR without secrets), or when `fail-on-enforced` is `false` nothing is looked up and nothing changes. At most 100 enforced promises are looked up per run; any beyond that stay enforced.
+- Inputs and comment text never influence the lookup. The `blocking-count` output still counts every enforced blocking promise touched, waived or not.
+
 ### Approval state
 
 When a touched promise is enforced and blocks, the comment lists the approval requests tied to this pull request, with their state (`pending`, `approved`, `rejected`, `withdrawn`, `expired`, and an active exception with its expiry date).
 
-**Limitation.** The server has no route to look up approvals by pull request, and a machine-readable approval status does not name its promise. The Action therefore lists this PR's findings (`GET …/findings?repo=…&pr_ref=…`, so `findings:read`), takes the approvals linked to findings that matched a blocking promise, and reads each status (`GET /approvals/{id}`, `approvals:request`). An approval shows only if it was requested with a finding of this PR (`findingId`), and the list is for the whole PR, not per promise. Approvals do not change the check's pass or fail result: the Action only shows them. A failed lookup only warns.
+**Limitation.** The server has no route to look up approvals by pull request, and a machine-readable approval status does not name its promise. The Action therefore lists this PR's findings (`GET …/findings?repo=…&pr_ref=…`, so `findings:read`), takes the approvals linked to findings that matched a blocking promise, and reads each status (`GET /approvals/{id}`, `approvals:request`). An approval shows only if it was requested with a finding of this PR (`findingId`), and the list is for the whole PR, not per promise. The listing above is informational only and does not change the check's result; approved exceptions do (next section). A failed approvals lookup only warns.
 
 ### Export pull request
 

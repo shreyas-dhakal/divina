@@ -1,7 +1,7 @@
 import type { Detect, ParseUnifiedDiff } from "@divina/core";
 import type { StoreHandle } from "./store.js";
-import { enrich, type HostedContext, type HostedOptions } from "./hosted.js";
-import { createReport, renderComment, type ReviewReport } from "./report.js";
+import { describeFailure, enrich, lookupExceptions, type HostedContext, type HostedOptions } from "./hosted.js";
+import { applyExceptions, createReport, isEnforcedBlocking, renderComment, type ReviewReport } from "./report.js";
 
 interface ReviewOptions {
   failOnEnforced: boolean;
@@ -31,6 +31,17 @@ export async function reviewPullRequest(options: ReviewOptions, ports: ReviewPor
   }
 
   const context = handle.remote && options.hosted ? ports.hostedContext?.(handle.remote.connection) : undefined;
+  const enforcedIds = report.touched.filter(({ promise }) => isEnforcedBlocking(promise)).map(({ promise }) => promise.id);
+  if (context && enforcedIds.length > 0) {
+    // Fail closed: any lookup failure leaves every enforced promise failing, exactly as without a server.
+    try {
+      applyExceptions(report, await lookupExceptions(context, enforcedIds), options.failOnEnforced);
+    } catch (error) {
+      report.exceptionLookupError = describeFailure(error);
+      (ports.warn ?? (() => {}))(`Divina could not look up approved exceptions (${report.exceptionLookupError}); ` +
+        "enforcement stays in effect. The token needs the promises:read scope.");
+    }
+  }
   if (context && options.hosted) {
     report.hosted = await enrich(report, options.hosted, context, ports.warn ?? (() => {}));
   }

@@ -154,7 +154,9 @@ describe("hosted CLI over HTTP in a Git repo", () => {
     expect(pushed.code).toBe(1);
     expect(pushed.out).toContain("refund: conflict");
     expect(pushed.out).toContain("source");
-    expect(pushed.out).toContain(approvalId);
+    expect(pushed.out).toContain(`refund: conflict (source) — repo-edit approval ${approvalId} (pending); anchors applied`);
+    expect(pushed.out).toContain("repository edit to business fields. The server kept its own value");
+    expect(pushed.out).toContain("decision_status");
     expect(pushed.out).toContain("retired: unknown");
     expect(pushed.out).toContain("Changed on server: new-policy, refund, retired");
     expect(JSON.parse(await readFile(state(), "utf8")).baseHash).toBe(oldHash);
