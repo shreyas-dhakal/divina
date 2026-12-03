@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { parsePromisesMarkdown, type Anchors, type PromiseRecord } from "@divina/spec";
 import { setAuditActor } from "./audit.js";
+import { createApproval } from "./approval-request.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { PoolClient } from "pg";
 import { sha256, type Scope, type Token } from "./auth.js";
@@ -281,20 +282,19 @@ function repoEdits(repo: PromiseRecord, server: HostedPromise, base?: Record<Fie
 }
 
 async function recordConflict(
-  client: PoolClient, token: Token, promise: string, owner: string | undefined, fields: FieldChanges,
+  client: PoolClient, token: Token, project: string, promise: string, record: HostedPromise, fields: FieldChanges,
 ): Promise<string> {
-  const proposed = Object.fromEntries(Object.entries(fields).map(([field, change]) => [field, change.repo]));
-  const actor = `token:${token.id}`;
+  const proposedChange = Object.fromEntries(Object.entries(fields).map(([field, change]) => [field, change.repo]));
   const { rows: [existing] } = await client.query<{ id: string }>(`
-    select id from approvals where org_id = $1 and promise_id = $2 and kind = 'repo_edit' and status = 'pending'
-    and proposed_change = $3 and requested_by = $4 order by requested_at limit 1`, [token.org_id, promise, proposed, actor]);
+    select id from approvals where org_id = $1 and project_id = $2 and promise_id = $3 and promise_rev = $4
+      and kind = 'repo_edit' and status = 'pending' and expires_at > statement_timestamp()
+      and proposed_change = $5 and requested_by = $6 order by requested_at limit 1`,
+  [token.org_id, project, promise, record.meta.rev, proposedChange, `token:${token.id}`]);
   if (existing) return existing.id;
-  const { rows: [approval] } = await client.query<{ id: string }>(`
-    insert into approvals (org_id, kind, promise_id, summary, proposed_change, routed_group_id, requested_by)
-    values ($1, 'repo_edit', $2, $3, $4, (select group_id from owner_routes where org_id = $1 and owner = $5), $6)
-    returning id`,
-    [token.org_id, promise, `Repository proposes changes to ${Object.keys(fields).join(", ")}`, proposed, owner, actor]);
-  return approval!.id;
+  return createApproval(client, token, project, promise, record, {
+    kind: "repo_edit", findingId: null, prUrl: null, proposedChange,
+    summary: `Repository proposes changes to ${Object.keys(fields).join(", ")}`,
+  });
 }
 
 async function importPromises(client: PoolClient, token: Token, project: string, input: ReturnType<typeof readImport>) {
@@ -325,7 +325,7 @@ async function importPromises(client: PoolClient, token: Token, project: string,
       : anchor.rev;
     const fields = repoEdits(record, server, base.get(record.id)?.fields);
     if (Object.keys(fields).length) {
-      const approvalId = await recordConflict(client, token, anchor.id, server.owner, fields);
+      const approvalId = await recordConflict(client, token, project, anchor.id, server, fields);
       items.push({ id: record.id, status: "conflict", anchorRevision, anchorsUpdated, fields, approvalId });
     } else {
       items.push({ id: record.id, status: anchorsUpdated ? "updated" : "unchanged", anchorRevision });

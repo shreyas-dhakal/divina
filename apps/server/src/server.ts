@@ -6,6 +6,7 @@ import type { Pool, PoolClient } from "pg";
 import { registerApprovals } from "./approvals.js";
 import { authenticate, recordTokenUse, TokenLimiter, type Scope, type Token } from "./auth.js";
 import { assertRuntimeRole, databaseCode, transaction } from "./db.js";
+import { registerExceptions } from "./exceptions.js";
 import { registerFindings } from "./findings.js";
 import { invalid, Problem } from "./problem.js";
 import { etag, getPromise, listPromises, projectETag, writePromise } from "./promises.js";
@@ -13,6 +14,12 @@ import { registerImports, type ImportOptions } from "./imports.js";
 import { anchorRevision, anchorRevisionHeader, baseHashHeader, prepareExport, registerSyncRoutes } from "./sync.js";
 import { registerTokenRoutes } from "./tokens.js";
 import { listQuery, ORG_SLUG, PROJECT_SLUG, readRecord } from "./validation.js";
+
+declare module "fastify" {
+  interface FastifyContextConfig {
+    liveness?: boolean;
+  }
+}
 
 const projectRoute = "/v1/orgs/:org/projects/:project";
 const promiseRoute = `${projectRoute}/promises`;
@@ -113,9 +120,11 @@ export async function buildServer(pool: Pool, options: {
   app.addHook("onRequest", async (request, reply) => {
     reply.headers(securityHeaders).header("x-divina-format", "0");
     if (request.protocol === "https") reply.header("strict-transport-security", "max-age=31536000");
-    addressLimiter.check(request.ip);
-    const org = (request.params as { org?: string } | undefined)?.org;
-    if (org && ORG_SLUG.test(org)) orgLimiter.check(org);
+    if (request.routeOptions.config.liveness !== true) {
+      addressLimiter.check(request.ip);
+      const org = (request.params as { org?: string } | undefined)?.org;
+      if (org && ORG_SLUG.test(org)) orgLimiter.check(org);
+    }
   });
   app.addHook("onResponse", async (request, reply) => {
     const fields = { requestId: request.id, status: reply.statusCode };
@@ -188,7 +197,7 @@ export async function buildServer(pool: Pool, options: {
     }, readOnly);
   };
 
-  app.get("/healthz", async () => {
+  app.get("/healthz", { config: { liveness: true } }, async () => {
     try {
       await pool.query("select 1");
     } catch {
@@ -265,6 +274,7 @@ export async function buildServer(pool: Pool, options: {
   app.register((routes) => registerSyncRoutes(routes, projectRoute, withProject));
   app.register((routes) => registerFindings(routes, projectRoute, withOrg, withProject));
   app.register((routes) => registerApprovals(routes, pool, limiter, withOrg));
+  registerExceptions(app, projectRoute, withProject);
   registerImports(app, pool, withProject, options.imports);
   registerTokenRoutes(app, pool, limiter);
 

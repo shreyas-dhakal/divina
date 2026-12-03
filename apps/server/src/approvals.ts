@@ -1,6 +1,8 @@
 import type { PromiseRecord } from "@divina/spec";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
+import { exposeApprovalImpact, type ApprovalImpactCounts } from "./approval-impact.js";
+import { createApproval, type ApprovalRequest } from "./approval-request.js";
 import { authenticateHuman, registerAudit, requireAdmin, setAuditActor, UUID, type Human } from "./audit.js";
 import { sha256, type Token, type TokenLimiter } from "./auth.js";
 import { setTenant, transaction } from "./db.js";
@@ -22,13 +24,11 @@ type Outcome = "approve" | "reject" | "exception";
 type Params = { org: string; project?: string; id?: string };
 type Request = FastifyRequest<{ Params: Params }>;
 type Project = { id: string; repo_url: string | null };
-type OwnerRoute = {
-  owner: string; group_id: string | null; required_decisions: number; webhook_url: string | null;
-};
 type Approval = {
   id: string; org_id: string; project_id: string; project_slug: string; promise_id: string; promise_slug: string;
-  promise_rev: number; pr_url: string; summary: string; source_citation: string; impact_counts: unknown;
-  proposed_change: Record<string, unknown> | null; kind: "promise_change" | "exception";
+  promise_rev: number; pr_url: string | null; summary: string; source_citation: string; impact_counts: ApprovalImpactCounts | null;
+  impact_exposure: string; impact_count_floor: number;
+  proposed_change: Record<string, unknown> | null; kind: "promise_change" | "exception" | "repo_edit";
   routed_group_id: string | null; route_owner: string | null; required_decisions: number;
   status: State; pending: boolean; expired: boolean; requested_by: string; requester_user_id: string | null;
   requested_at: Date; expires_at: Date; resolved_at: Date | null; decider_role: Human["role"] | null;
@@ -137,7 +137,7 @@ async function findProject(client: PoolClient, orgId: string, projectSlug: strin
   return project;
 }
 
-const approvalSelect = `select a.*, p.slug as promise_slug, j.slug as project_slug,
+const approvalSelect = `select a.*, p.slug as promise_slug, j.slug as project_slug, j.impact_exposure, j.impact_count_floor,
     a.status = 'pending' and a.expires_at > statement_timestamp() as pending,
     (a.status = 'pending' and a.expires_at <= statement_timestamp()) or
     (a.status = 'approved' and a.outcome = 'exception' and a.exception_expires_at <= statement_timestamp()) as expired,
@@ -147,7 +147,7 @@ const approvalSelect = `select a.*, p.slug as promise_slug, j.slug as project_sl
 
 async function getApproval(client: PoolClient, orgId: string, id: string, projects: string[] | null = null, lock = false) {
   const { rows: [found] } = await client.query<Approval>(`
-    ${approvalSelect} where a.org_id = $1 and a.id = $2 and a.kind in ('promise_change', 'exception')
+    ${approvalSelect} where a.org_id = $1 and a.id = $2 and a.kind in ('promise_change', 'exception', 'repo_edit')
     and ($3::uuid[] is null or a.project_id = any($3)) ${lock ? "for update of a" : ""}`, [orgId, id, projects]);
   if (!found) throw notFound();
   return found;
@@ -170,7 +170,8 @@ function humanDetail(approval: Approval) {
   return {
     ...status(approval), project: approval.project_slug, promiseId: approval.promise_slug,
     promiseRevision: approval.promise_rev, prUrl: approval.pr_url, kind: approval.kind, summary: approval.summary,
-    sourceCitation: approval.source_citation, impactCounts: approval.impact_counts,
+    sourceCitation: approval.source_citation,
+    impactCounts: exposeApprovalImpact(approval.impact_counts, approval.impact_exposure, approval.impact_count_floor),
     proposedChange: approval.proposed_change, groupId: approval.routed_group_id,
     requiredDecisions: approval.required_decisions, expiresAt: approval.expires_at.toISOString(),
     requestedAt: approval.requested_at.toISOString(),
@@ -197,12 +198,12 @@ function parseRequest(input: unknown, token: Token) {
     project, kind, proposedChange, promiseId: slug(data.promiseId, "promiseId"), prUrl: prLink(data.prUrl),
     findingId: data.findingId === undefined ? null : uuid(data.findingId, "findingId"),
     summary: bounded(data.summary, "summary", 2000),
-  };
+  } satisfies ApprovalRequest & { project: string | null; promiseId: string };
 }
 
-function revisedRecord(existing: PromiseRecord, change: Record<string, unknown> | null, source: string) {
+function revisedRecord(existing: PromiseRecord, change: Record<string, unknown> | null, source: string = existing.source) {
   const { id, promise, severity, value, scope, owner, enforce } = existing;
-  const result: Record<string, unknown> = { id, promise, severity, value, scope, owner, enforce, ...change, source };
+  const result: Record<string, unknown> = { id, promise, severity, value, scope, owner, enforce, source, ...change };
   for (const field of ["value", "scope", "owner", "enforce"]) {
     if (result[field] == null) delete result[field];
   }
@@ -229,35 +230,7 @@ async function requestApproval(client: PoolClient, token: Token, data: ReturnTyp
   [token.org_id, project.id, data.findingId, promise!.id, record.meta.rev, data.prUrl, prReference(data.prUrl, project.repo_url)])).rowCount) {
     throw new Problem(404, "finding_not_found", "Finding for this promise and project was not found");
   }
-  const { rows: [route] } = await client.query<OwnerRoute>(`
-    select owner, group_id, required_decisions, webhook_url from project_owner_routes
-    where org_id = $1 and project_id = $2 and owner in ($3, '')
-    order by (owner <> '') desc limit 1`, [token.org_id, project.id, record.owner ?? ""]);
-  const { rows: [counts] } = await client.query(`
-    select count(*)::int as "inScope",
-      count(*) filter (where s.kind = 'contract_term')::int as "withContractTerms",
-      count(*) filter (where s.kind = 'commitment')::int as "withCommitments"
-    from accounts a left join promise_account_scope s
-      on s.org_id = a.org_id and s.account_id = a.id and s.promise_id = $2
-    where a.org_id = $1 and (s.kind is null and a.attributes @> $3::jsonb or s.kind in ('contract_term', 'commitment'))`,
-  [token.org_id, promise!.id, record.scope ?? {}]);
-  const { rows: [created] } = await client.query<{ id: string }>(`
-    insert into approvals (org_id, project_id, kind, promise_id, promise_rev, finding_id, summary, proposed_change,
-      routed_group_id, required_decisions, requested_by, requester_user_id, pr_url, expires_at, route_owner, source_citation, impact_counts)
-    select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'token:' || t.id, t.created_by,
-      $11, statement_timestamp() + interval '7 days', $12, $13, $14
-    from api_tokens t where t.org_id = $1 and t.id = $15 returning id`,
-  [token.org_id, project.id, data.kind, promise!.id, record.meta.rev, data.findingId, data.summary, data.proposedChange,
-    route?.group_id ?? null, route?.required_decisions ?? 1, data.prUrl, route?.owner ?? "", record.source, counts, token.id]);
-  const id = created!.id;
-  await client.query(`
-    insert into approval_webhook_jobs (org_id, approval_id, kind, route_owner, due_at)
-    select $1, $2, event.kind, route.owner, statement_timestamp() + event.delay
-    from (values ('requested', $4::text, interval '0 days'), ('reminder', $4::text, interval '1 day'),
-      ('escalated', '', interval '2 days')) as event(kind, owner, delay)
-    join project_owner_routes route on route.org_id = $1 and route.project_id = $3 and route.owner = event.owner
-    join approval_webhook_secrets s on s.org_id = route.org_id and s.project_id = route.project_id
-    where route.webhook_url is not null`, [token.org_id, id, project.id, route?.owner ?? ""]);
+  const id = await createApproval(client, token, project.id, promise!.id, record, data);
   return status(await getApproval(client, token.org_id, id));
 }
 
@@ -296,6 +269,7 @@ async function notifyDecision(client: PoolClient, approval: Approval) {
 async function recordDecision(client: PoolClient, human: Human, approval: Approval, data: ReturnType<typeof parseDecision>) {
   if (!approval.pending) throw closed();
   if (approval.kind === "exception" && data.decision === "approve") invalid("An exception needs the exception decision and an expiry");
+  if (approval.kind === "repo_edit" && data.decision === "exception") invalid("A repository edit must be approved or rejected");
   if (data.expiresAt) {
     const { rows: [date] } = await client.query<{ valid: boolean }>(`
       select $1::timestamptz > statement_timestamp() and $1::timestamptz <= statement_timestamp() + interval '365 days' as valid`,
@@ -311,7 +285,8 @@ async function recordDecision(client: PoolClient, human: Human, approval: Approv
     if (!unchanged.rowCount) throw new Problem(409, "approval_stale", "Promise changed after the request");
     if (data.decision === "approve") {
       const current = await getPromise(client, approval.project_id, approval.promise_slug);
-      revision = revisedRecord(current, approval.proposed_change, data.source!);
+      // Repo edits preserve the proposed source field. The human citation is stored with the vote.
+      revision = revisedRecord(current, approval.proposed_change, approval.kind === "repo_edit" ? current.source : data.source!);
     }
   }
   const { rows: votes } = await client.query<{ user_id: string; outcome: Outcome; exception_expires_at: Date | null }>(`
@@ -443,18 +418,23 @@ export async function registerApprovals(app: FastifyInstance, pool: Pool, limite
     const result = await transaction(pool, async (client) => {
       const human = await authenticateHuman(client, request, request.params.org, limiter);
       if (human.role !== "admin" && human.role !== "approver") throw forbidden();
-      const query = object(request.query, ["status", "group", "cursor"]);
+      const query = object(request.query, ["status", "group", "cursor", "kind"]);
       if (query.status !== undefined && !states.includes(query.status as State)) invalid("status must be an approval state");
       const group = query.group === undefined ? null : uuid(query.group, "group");
       const cursor = query.cursor === undefined ? null : uuid(query.cursor, "cursor");
+      const kinds = ["promise_change", "exception", "repo_edit"];
+      const kind = query.kind;
+      if (kind !== undefined && kind !== "all" && !kinds.includes(kind as string)) invalid("kind must be an approval kind or all");
+      // Existing hosted clients can decode the original two kinds only.
+      const selectedKinds = kind === "all" ? kinds : kind === undefined ? kinds.slice(0, 2) : [kind];
       const { rows } = await client.query<Approval>(`${approvalSelect}
-        where a.org_id = $1 and a.kind in ('promise_change', 'exception')
+        where a.org_id = $1 and a.kind = any($7::text[])
           and ($2::text is null or (case when a.status = 'pending' and a.expires_at <= statement_timestamp()
             or a.status = 'approved' and a.exception_expires_at <= statement_timestamp() then 'expired' else a.status end) = $2)
           and ($3::uuid is null or a.routed_group_id = $3) and ($4::uuid is null or a.id > $4)
           and ($5 or exists (select from group_members m where m.org_id = $1 and m.group_id = a.routed_group_id and m.user_id = $6))
         order by a.id limit 101`,
-      [human.orgId, query.status ?? null, group, cursor, human.role === "admin", human.userId]);
+      [human.orgId, query.status ?? null, group, cursor, human.role === "admin", human.userId, selectedKinds]);
       return { items: rows.slice(0, 100).map(humanDetail), nextCursor: rows.length > 100 ? rows[99]!.id : null };
     }, true);
     return reply.header("cache-control", "no-store").send(result);

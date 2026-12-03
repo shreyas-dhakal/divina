@@ -172,6 +172,12 @@ describe("HostedClient over HTTP", () => {
     expect(await client.getImpact(["refund"])).toEqual(suppressed);
   });
 
+  it("decodes approval snapshots with suppressed and exact counts", async () => {
+    const approval = { ...detail, impactCounts: { inScope: 8, withContractTerms: "<5", withCommitments: "<5" } };
+    responses.push({ body: page(approval) });
+    expect(await client.listDecisions()).toEqual(page(approval));
+  });
+
   it("rejects malformed bodies, format changes and redirects without replaying requests", async () => {
     responses.push(
       { body: { ...counts, promises: [{ ...counts.promises[0], accounts: { inScope: "2" } }] } },

@@ -3,6 +3,7 @@ import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
 import type { Pool, PoolClient } from "pg";
+import { exposeApprovalImpact, type ApprovalImpactCounts } from "./approval-impact.js";
 import { setTenant, transaction } from "./db.js";
 import { openWebhookSecret } from "./webhook-secrets.js";
 
@@ -127,19 +128,22 @@ type Job = {
   id: string; kind: "requested" | "reminder" | "escalated" | "decided"; approval_id: string;
   webhook_url: string | null; secret: Buffer | null; attempt: number; project_id: string;
   status: string; pending: boolean; summary: string; slug: string; promise_slug: string | null;
-  pr_url: string; impact_counts: unknown; outcome: string | null;
+  pr_url: string | null; impact_counts: ApprovalImpactCounts | null; outcome: string | null;
+  impact_exposure: string; impact_count_floor: number;
 };
 
 async function claimWebhook(client: PoolClient, orgId: string) {
   const { rows: [job] } = await client.query<Job>(`
     select j.id, j.kind, j.approval_id, a.project_id, r.webhook_url, s.secret, a.status, a.summary, a.pr_url, a.impact_counts,
       a.outcome, a.status = 'pending' and a.expires_at > statement_timestamp() as pending, o.slug,
-      p.slug as promise_slug, 1 + (select count(*)::int from approval_webhook_attempts h
+      p.slug as promise_slug, project.impact_exposure, project.impact_count_floor,
+      1 + (select count(*)::int from approval_webhook_attempts h
         where h.org_id = j.org_id and h.job_id = j.id) as attempt
     from approval_webhook_jobs j
     join approvals a on a.org_id = j.org_id and a.id = j.approval_id
     join orgs o on o.id = j.org_id
     join promises p on p.org_id = a.org_id and p.id = a.promise_id
+    join projects project on project.org_id = a.org_id and project.id = a.project_id
     left join project_owner_routes r on r.org_id = j.org_id and r.project_id = a.project_id and r.owner = j.route_owner
       and (j.kind = 'escalated' or r.group_id is not distinct from a.routed_group_id)
     left join approval_webhook_secrets s on s.org_id = j.org_id and s.project_id = a.project_id
@@ -171,7 +175,7 @@ export async function deliverNextWebhook(pool: Pool, orgId: string, notifier: No
     promiseId: job.promise_slug,
     summary: job.summary.replace(/\s+/g, " ").trim(),
     prUrl: job.pr_url,
-    impactCounts: job.impact_counts,
+    impactCounts: exposeApprovalImpact(job.impact_counts, job.impact_exposure, job.impact_count_floor),
     decisionPath: `/v1/orgs/${job.slug}/approvals/${job.approval_id}`,
     ...(job.kind === "decided" ? { state: job.status, outcome: job.outcome } : {}),
   };

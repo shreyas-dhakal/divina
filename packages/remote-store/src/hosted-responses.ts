@@ -167,7 +167,7 @@ const detailFields = {
   ...statusFields, project: string, promiseId: string, promiseRevision: positive, prUrl: string, kind: decisionKind,
   summary: string, sourceCitation: nullable(string), groupId: nullable(uuid), requiredDecisions: votes,
   expiresAt: datetime, requestedAt: datetime, proposedChange: nullable(decodeProposedChange),
-  impactCounts: nullable(shape({ inScope: count, withContractTerms: count, withCommitments: count })),
+  impactCounts: nullable(shape({ inScope: publicCount, withContractTerms: publicCount, withCommitments: publicCount })),
 };
 export const decodeApproval = shape(detailFields);
 export const decodeDecisionDetail = shape({

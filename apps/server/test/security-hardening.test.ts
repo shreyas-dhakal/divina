@@ -165,6 +165,19 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     }
   });
 
+  it("does not charge health probes to the pre-auth address budget", async () => {
+    const limited = await buildServer(runtime, { logger: false, preAuthPerAddress: 1 });
+    try {
+      expect((await limited.inject({ url: "/healthz" })).statusCode).toBe(200);
+      expect((await limited.inject({ url: project + "/promises" })).statusCode).toBe(401);
+      expect((await limited.inject({ url: project + "/promises" })).statusCode).toBe(429);
+      expect((await limited.inject({ method: "HEAD", url: "/healthz?probe=1" })).statusCode).toBe(200);
+      expect((await limited.inject({ url: "/healthz" })).statusCode).toBe(200);
+    } finally {
+      await limited.close();
+    }
+  });
+
   it("uses forwarded addresses from a configured proxy", async () => {
     const proxied = await buildServer(runtime, { logger: false, preAuthPerAddress: 1, trustProxy: ["127.0.0.1"] });
     const request = (address: string) => proxied.inject({

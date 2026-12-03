@@ -176,6 +176,52 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     expect((await send("GET", `${base}/approvals/${id}`, acmeAgent)).json()).toMatchObject({ state: "expired", exceptionActive: false });
   });
 
+  it("lets a promise reader look up exceptions by current promise, project and exact PR", async () => {
+    const reader = await issueToken(owner, acme.orgId, acme.projectId, ["promises:read"]);
+    const orgReader = await issueToken(owner, acme.orgId, null, ["promises:read"]);
+    const foreignReader = await issueToken(owner, other.orgId, other.projectId, ["promises:read"]);
+    const waived = { ...record, id: "waived", severity: "block", enforce: true };
+    for (const [target, token, promise] of [[project, acme.token, waived], [project, acme.token, { ...waived, id: "other-promise" }],
+      ["/v1/orgs/other/projects/web", other.token, waived]] as const) {
+      expect((await send("POST", `${target}/promises`, token, promise)).statusCode).toBe(201);
+    }
+    await owner.query(`insert into promise_anchors (org_id, promise_id, project_id, rev, anchors)
+      select org_id, id, $2, 1, 'null'::jsonb from promises where org_id = $1 and slug = 'waived'`, [acme.orgId, otherProject]);
+    const lookup = (ref = "acme/web#123", token = reader, target = project) =>
+      send("GET", `${target}/exceptions?prRef=${encodeURIComponent(ref)}&promises=waived,other-promise`, token);
+    const inactive = { items: [{ promiseId: "waived", active: false }, { promiseId: "other-promise", active: false }] };
+    const { id } = (await create({ promiseId: waived.id, kind: "exception" })).json();
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    const url = `${base}/approvals/${id}/decision`;
+    const vote = { decision: "exception", note: "Private exception note", expiresAt };
+    expect((await lookup()).json()).toEqual(inactive);
+    await owner.query(`update approvals set status = 'approved', outcome = 'exception', decider_role = 'admin',
+      exception_expires_at = $2 where id = $1`, [id, expiresAt]);
+    expect((await lookup()).json()).toEqual(inactive);
+    await owner.query(`update approvals set status = 'pending', outcome = null, decider_role = null,
+      exception_expires_at = null where id = $1`, [id]);
+    expect((await send("POST", url, acmeAgent, vote)).statusCode).toBe(403);
+    expect((await send("POST", url, admin, vote)).statusCode).toBe(200);
+    expect((await lookup()).json()).toEqual({ items: [
+      { promiseId: "waived", active: true, expiresAt, deciderRole: "admin", approvalId: id },
+      { promiseId: "other-promise", active: false },
+    ] });
+    expect((await lookup("acme/web#124")).json()).toEqual(inactive);
+    expect((await lookup("acme/other#123")).json()).toEqual(inactive);
+    expect((await lookup("acme/web#123", orgReader, `${base}/projects/mobile`)).json()).toEqual(inactive);
+    expect((await lookup("acme/web#123", reader, `${base}/projects/mobile`)).statusCode).toBe(403);
+    expect((await lookup("acme/web#123", foreignReader, "/v1/orgs/other/projects/web")).json()).toEqual(inactive);
+    expect((await lookup("acme/web#123", foreignReader)).statusCode).toBe(403);
+    expect((await lookup("acme/web#123", acmeAgent)).statusCode).toBe(403);
+    expect((await lookup("123")).statusCode).toBe(400);
+    await owner.query("update approvals set exception_expires_at = now() - interval '1 second' where id = $1", [id]);
+    expect((await lookup()).json()).toEqual(inactive);
+    await owner.query("update approvals set exception_expires_at = $2 where id = $1", [id, expiresAt]);
+    expect((await lookup()).json().items[0].active).toBe(true);
+    expect((await send("PUT", `${project}/promises/waived`, acme.token, { ...waived, source: "New terms" })).statusCode).toBe(200);
+    expect((await lookup()).json()).toEqual(inactive);
+  });
+
   it("requires scopes and isolates organizations and token-restricted projects", async () => {
     expect((await send("POST", `${base}/approvals`, acme.token, request)).statusCode).toBe(403);
     expect((await create({ project: "mobile" })).statusCode).toBe(403);
@@ -250,15 +296,20 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     const { id } = (await create({ summary: "First line\nSecond line" })).json();
     const otherRequest = await send("POST", "/v1/orgs/other/approvals", other.token, request);
     expect(otherRequest.statusCode).toBe(202);
+    await owner.query("update projects set impact_exposure = 'counts' where id = $1", [acme.projectId]);
+    expect((await send("GET", `${base}/approvals/${id}`, admin)).json().impactCounts)
+      .toEqual({ inScope: "<5", withContractTerms: "<5", withCommitments: "<5" });
+    expect((await send("GET", `/v1/orgs/other/approvals/${otherRequest.json().id}`, otherAdmin)).json().impactCounts).toBeNull();
     const failing = new MemoryNotifier({ result: "http_error", httpStatus: 503 });
     await runApprovalMaintenance(pool, failing);
     expect((await owner.query("select status from approvals where id = $1", [expiredId])).rows[0].status).toBe("expired");
     expect(failing.deliveries).toHaveLength(2);
     const acmeDelivery = failing.deliveries.find(({ target }) => target === targets[0]!.target)!;
     expect(acmeDelivery.payload).toMatchObject({
-      approvalId: id, summary: "First line Second line", impactCounts: { inScope: 0 },
+      approvalId: id, summary: "First line Second line", impactCounts: { inScope: "<5", withContractTerms: "<5", withCommitments: "<5" },
       decisionPath: `${base}/approvals/${id}`,
     });
+    expect(failing.deliveries.find(({ target }) => target === targets[1]!.target)!.payload).toMatchObject({ impactCounts: null });
     expect(JSON.stringify(acmeDelivery.payload)).not.toContain("New approval record");
     const job = async () => (await owner.query("select state, due_at > now() as waiting from approval_webhook_jobs where id = $1",
       [acmeDelivery.id])).rows[0];

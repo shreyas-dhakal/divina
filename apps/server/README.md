@@ -53,7 +53,7 @@ Project routes are under `/v1/orgs/{org}/projects/{project}` and use `Authorizat
 | `GET /export` | `promises:read` | Returns `{ items }` as JSON or a PROMISES.md file with `Accept: text/markdown`. |
 | `POST /promises` | `admin` and `promises:write` | Publishes a confirmed PromiseRecord, returns `201` and a Location header. Accepts `Idempotency-Key` for safe retries. |
 | `PUT /promises/{id}` | `admin` and `promises:write` | Replaces the record with a new revision and returns `200`. Body and path IDs must match. |
-| `GET /healthz` (server root) | Public | Checks database connectivity. |
+| `GET /healthz` (server root) | Public | Checks database connectivity. Health probes do not consume the pre-auth address budget. |
 
 Admin API publication uses `admin` plus `promises:write`. The detector and export read active promises with a project anchor revision. An admin may supply the project's anchors when publishing or editing through the admin publication API. The optional `anchors.confirmed` flag describes review of those anchors. An active record can also have no anchor fields.
 
@@ -271,9 +271,9 @@ select approval_exception_active($1, $2, $3, $4, $5) as "exceptionActive";
 
 ### Delivery and verification
 
-When a route has a webhook, the server queues `requested` and `decided` events. A pending request triggers one reminder after a day and one escalation to the fallback webhook after two days, where those destinations are configured. Payloads contain the approval ID, promise slug, one-line agent summary, PR link, impact counts and decision path. Treat the summary as untrusted text. The webhook uses HTTPS with a validated, pinned DNS address. Redirect responses terminate the delivery. The server retries transport errors, HTTP 429 and 5xx after five and ten seconds, and records each attempt. A removed route or reassigned group cancels delivery to that route. Receivers can deduplicate at-least-once deliveries using `X-Divina-Delivery`.
+When a route has a webhook, the server queues `requested` and `decided` events. A pending request triggers one reminder after a day and one escalation to the fallback webhook after two days, where those destinations are configured. Payloads contain the approval ID, promise slug, one-line summary, PR link when available, exposure-filtered impact counts and decision path. Treat the summary as untrusted text. The webhook uses HTTPS with a validated, pinned DNS address. Redirect responses terminate the delivery. The server retries transport errors, HTTP 429 and 5xx after five and ten seconds, and records each attempt. A removed route or reassigned group cancels delivery to that route.
 
-Verify the timestamped `X-Divina-Signature` and deduplicate `X-Divina-Delivery` as described in [Hardening](#hardening). Automated tests cover signing and delivery with controlled transports. Live HTTPS delivery remains unverified.
+`X-Divina-Signature` uses `t=<unix-seconds>,v1=<hex>`. The hex value is HMAC-SHA256 over `t.deliveryId.body`, using the exact body bytes and the ID from `X-Divina-Delivery`. See [Hardening](#hardening) for receiver verification and deduplication. Automated tests cover signing and delivery with controlled transports.
 
 Audit events are appended transactionally for approval lifecycle changes, votes, routing, delivery attempts, and token and promise writes. Each export row includes `hash` and `prevHash` as hex strings plus the exact `canonical` JSON string used to hash the row. Compute SHA-256 over the previous hash's decoded bytes (empty for the first event), followed by UTF-8 bytes of `canonical`. Sequence numbers are global and may have gaps. The server also compares the final row to the independently stored org checkpoint to detect a missing tail. The database blocks update, delete and truncate for the runtime role. The owner can rewrite the rows and their checkpoint, so external tamper evidence remains open.
 
@@ -400,5 +400,28 @@ Impact `accounts.inScope` and `conflicting.count` are either non-negative intege
 Set `DIVINA_WEBHOOK_ENCRYPTION_KEY` to a stable, randomly generated 32-byte base64url key from your deployment secret manager. All API and maintenance instances must share the key. The database stores AES-256-GCM ciphertext bound to the organization and project. After migration, configure fresh signing secrets for existing webhooks through the routing endpoint. Rotate the corresponding receiver secrets too. Keep the wrapping key outside database backups and preserve it across restarts. When rotating it, re-enter each signing secret and replace historical backups that still contain cleartext keys. Without a key, configuring a secret returns `503` and webhook delivery pauses.
 
 The timestamped signature binds each delivery ID and its payload. Receivers should parse `X-Divina-Signature: t=<unix-seconds>,v1=<hex>` and reject timestamps more than five minutes from their clock. Compute HMAC-SHA256 with the webhook signing secret over the timestamp, a period, `X-Divina-Delivery`, a period, and the exact raw body bytes. Compare signatures in constant time and deduplicate authenticated delivery IDs within the tolerance window. Deploy the receiver update before enabling the new signer.
+
+## Repository edit approvals
+
+`POST /v1/orgs/{org}/projects/{project}/sync/import` attaches an `approvalId` to a business-field conflict. Routed reviewers can list it at `GET /v1/orgs/{org}/approvals?status=pending&kind=repo_edit` or open `GET /v1/orgs/{org}/approvals/{approvalId}`. The human detail has `kind: "repo_edit"`, `prUrl: null`, and the proposed fields. Use `kind=all` for a combined inbox. Omitting `kind` retains the `promise_change` and `exception` response supported by existing clients. The server snapshots the current promise owner's project route and any two-person threshold. Requests expire after seven days. To replace an expired or stale request, reimport against a current export with a fresh `Idempotency-Key`. Conflicts created before migration `0070` lack a saved project and revision. Reimport those edits to create a reviewable approval.
+
+Use a human session for `POST /v1/orgs/{org}/approvals/{approvalId}/decision`. An approval requires `{"decision":"approve","note":"Reviewed the repository edit","source":"Policy decision citation"}`. The server records the human citation with the vote and applies the proposed business fields verbatim as one `web` revision once the configured threshold is met. A proposed source replaces the current source. A later business revision makes approval return `409 approval_stale`. A rejection uses `{"decision":"reject","note":"Keep the current promise"}` and records the outcome without creating a revision. Send the same `Idempotency-Key` to replay a decision.
+
+Approval count snapshots follow the project's current impact exposure and floor when presented to human reviewers, including administrators, and when delivered in webhooks. `impactCounts` is `null` in link-only mode. In counts mode each of `inScope`, `withContractTerms`, and `withCommitments` can be an exact count or a string such as `"<5"`. Machine approval status responses omit the snapshot.
+
+## Active exception lookup
+
+`GET /v1/orgs/{org}/projects/{project}/exceptions?prRef=acme%2Fweb%23123&promises=refund,retention` requires the existing project-scoped `promises:read` permission, which CI already has. Supply a case-sensitive `owner/name#number` PR reference and 1 to 100 distinct promise slugs. The server matches the project's configured HTTPS repository, or uses `github.com` when the project has no repository URL configured.
+
+```json
+{
+  "items": [
+    { "promiseId": "refund", "active": true, "approvalId": "a271f6af-ff6a-4e98-a753-e08db3c23a7f", "deciderRole": "approver", "expiresAt": "2026-12-04T12:00:00.000Z" },
+    { "promiseId": "retention", "active": false }
+  ]
+}
+```
+
+Results follow request order. An active result requires the authorized human votes, an unexpired exception for that exact PR and project, and the promise's current revision. If multiple exceptions match, the response reports the one with the latest expiry. Unknown slugs and promises unavailable in the project return `active: false`. Invalid input returns `400`. Tokens lacking the scope or access to the project or organization receive `403`. Responses are `Cache-Control: no-store`.
 
 The API sends `nosniff`, frame denial, a no-referrer policy, a restrictive content security policy, and HSTS over HTTPS. The response format header identifies the wire format. 5xx logs include request ID and status only. Grant `update (last_used_at)` on `api_tokens` to the runtime role to record successful token use at most once per five minutes and show it as `lastUsedAt` in token listings.
