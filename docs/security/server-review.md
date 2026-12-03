@@ -65,6 +65,8 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-02 (Medium): audit attribution is attacker-controlled through `confirmedBy`; CSV export is formula-injectable
 
+- Status: fixed with authenticated token attribution and formula-safe CSV cells. Regression commit `9e5716d` adds `apps/server/test/security-hardening.test.ts` coverage for both and verifies the chain across earlier rows.
+
 - Where: `apps/server/src/sync.ts:130-138` (`confirmedBy` accepts any single line up to 256 chars), `:236` (stored as `confirmed_by`), `migrations/0030_approval_audit.sql:260` (trigger uses `confirmed_by` as the audit actor), `:180-181` (any string matching `^(token|user|system):.+` becomes actor kind and id), `apps/server/src/audit.ts:73-76` (CSV cells only quote, they do not neutralise a leading `=`, `+`, `-`, `@`).
 - Reproduction: with a `sync:write` token, `PUT …/promises/forge/anchors` with `{"anchors":{"literals":["30"],"confirmed":true},"confirmedBy":"user:=HYPERLINK(\"http://evil.example\",\"x\")"}` produced the stored audit row `actor_kind=user, actor_id==HYPERLINK("http://evil.example","x"), action=anchors.revised`. A second call with `confirmedBy: "user:<any uuid>"` wrote an `anchors.revised` event attributed to that UUID as a human user. Opening the CSV export in a spreadsheet evaluates the formula.
 - Also observed: unconfirmed anchor revisions, `promise.created` and token-initiated changes are attributed to `system:operator` (the token id is not recorded) because the trigger has no token context. The attributable audit trail for CI-token writes is therefore partial.

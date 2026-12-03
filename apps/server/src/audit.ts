@@ -73,7 +73,8 @@ async function* auditLines(pool: Pool, orgId: string, through: string, format: "
         yield csvFields.map((field) => {
           const value = event[field];
           const cell = typeof value === "object" && value !== null ? JSON.stringify(value) : String(value ?? "");
-          return '"' + cell.replaceAll('"', '""') + '"';
+          const safe = /^[=+@\t\r-]/.test(cell) ? "'" + cell : cell;
+          return '"' + safe.replaceAll('"', '""') + '"';
         }).join(",") + "\r\n";
       }
     }

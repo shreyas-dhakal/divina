@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { parsePromisesMarkdown, type Anchors, type PromiseRecord } from "@divina/spec";
+import { setAuditActor } from "./audit.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { PoolClient } from "pg";
 import { sha256, type Scope, type Token } from "./auth.js";
@@ -235,6 +236,7 @@ async function addAnchorRevision(
   const confirmed = anchors?.confirmed ?? false;
   const confirmedBy = confirmed ? provenance.confirmedBy ?? actor : null;
   const repoSha = provenance.repoSha ?? null;
+  await setAuditActor(client, actor);
   await client.query(`
     insert into promise_anchors (org_id, promise_id, project_id, rev, anchors, confirmed, confirmed_by, repo_sha, created_at)
     values ($1, $2, $3, $4, $5, $6, $7, $8, statement_timestamp())`,

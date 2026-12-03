@@ -1,5 +1,6 @@
 import type { Anchors, PromiseRecord } from "@divina/spec";
 import type { PoolClient } from "pg";
+import { setAuditActor } from "./audit.js";
 import { sha256, type Token } from "./auth.js";
 import { renderSection } from "./markdown.js";
 import { Problem } from "./problem.js";
@@ -124,6 +125,8 @@ export async function writePromise(
     }
   }
 
+  const actor = `token:${token.id}`;
+  await setAuditActor(client, actor);
   const query = create
     ? `insert into promises (org_id, slug) values ($1, $2)
        on conflict (org_id, slug) do nothing returning id, current_rev`
@@ -138,7 +141,6 @@ export async function writePromise(
     if (create) throw new Problem(409, "promise_exists", "A promise with this id already exists in the organization");
     throw new Problem(404, "promise_not_found", "Active promise not found in this project");
   }
-  const actor = `token:${token.id}`;
   await client.query(`
     insert into promise_revisions
       (org_id, promise_id, rev, promise, value, scope, source, severity, enforce, enforce_specified,
