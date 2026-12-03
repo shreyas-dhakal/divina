@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { parsePromisesMarkdown, type PromiseRecord } from "@divina/spec";
 import { Pool } from "pg";
 // Dropping the throwaway database in teardown terminates connected clients; without an
@@ -10,6 +10,7 @@ import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { setTenant, transaction } from "../src/db.js";
 import { migrate } from "../src/migrate.js";
 import { installRuntimeGrants } from "./runtime-grants.js";
+import { prepareExport } from "../src/sync.js";
 import { buildServer } from "../src/server.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -75,8 +76,6 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
       const response = await server.inject({ method: "POST", url: `${target}/promises`, headers: auth(token), payload: record });
       expect(response.statusCode, response.body).toBe(201);
     }
-    await owner.query(`with g as (insert into groups (org_id, name) values ($1, 'Legal') returning id)
-      insert into owner_routes (org_id, owner, group_id) select $1, 'legal', id from g`, [tenant.orgId]);
   });
 
   afterAll(async () => {
@@ -103,6 +102,42 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
 
   function push(payload: object, token = sync, target = path, headers = {}) {
     return server.inject({ method: "POST", url: `${target}/sync/import`, headers: { ...auth(token), ...headers }, payload });
+  }
+
+  async function session(orgId: string, role: "admin" | "approver", groupId?: string) {
+    const userId = randomUUID();
+    const token = `dvs_${orgId}.${randomBytes(32).toString("base64url")}`;
+    await owner.query("insert into users (id, email) values ($1, $2)", [userId, `${userId}@example.test`]);
+    await owner.query("insert into memberships values ($1, $2, $3)", [orgId, userId, role]);
+    if (groupId) await owner.query("insert into group_members values ($1, $2, $3)", [orgId, groupId, userId]);
+    await owner.query(`insert into approval_sessions (org_id, user_id, secret_hash, expires_at)
+      values ($1, $2, $3, now() + interval '1 hour')`, [orgId, userId, createHash("sha256").update(token).digest()]);
+    return { userId, token };
+  }
+
+  const approvalBase = () => path.split("/projects/")[0] + "/approvals";
+  const decide = (id: string, token: string, payload: object, key?: string) => server.inject({
+    method: "POST", url: `${approvalBase()}/${id}/decision`, payload,
+    headers: { ...auth(token), ...(key ? { "idempotency-key": key } : {}) },
+  });
+
+  async function requestEdit(change: Partial<PromiseRecord>) {
+    const exported = await exportMarkdown();
+    const current = (await server.inject({ url: `${path}/promises/refund`, headers: auth(reader) })).json();
+    const markdown = prepareExport(tenant.projectId, [{ ...current, ...change }]).markdown();
+    const result = await push({ ...exported, markdown });
+    expect(result.statusCode, result.body).toBe(200);
+    expect(result.json().items[0].status).toBe("conflict");
+    return result.json().items[0].approvalId as string;
+  }
+
+  async function routeToLegal(requiredDecisions = 1) {
+    const { rows: [{ id }] } = await owner.query("insert into groups (org_id, name) values ($1, 'Legal') returning id", [tenant.orgId]);
+    const admin = await session(tenant.orgId, "admin");
+    const res = await server.inject({ method: "PUT", url: `${path}/approval-routing`, headers: auth(admin.token),
+      payload: { owner: "legal", groupId: id, requiredDecisions } });
+    expect(res.statusCode, res.body).toBe(200);
+    return id as string;
   }
 
   function setAnchors(anchors: PromiseRecord["anchors"], revision: number, token = sync, target = path, id = fixture.id) {
@@ -153,6 +188,7 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
   });
 
   it("records business edits once on concurrent idempotent requests and preserves the server value", async () => {
+    await routeToLegal();
     const exported = await exportMarkdown();
     const payload = { ...exported, markdown: exported.markdown.replace("severity: block", "severity: review") };
     const headers = { "idempotency-key": "repo-edit" };
@@ -170,6 +206,73 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
       { kind: "repo_edit", proposed_change: { severity: "review" }, name: "Legal" },
     ]);
     expect((await exportMarkdown()).markdown).toContain("severity: block");
+  });
+
+  it("routes repo edits to two distinct humans and applies exactly the proposed fields once", async () => {
+    const groupId = await routeToLegal(2);
+    const first = await session(tenant.orgId, "approver", groupId);
+    const second = await session(tenant.orgId, "approver", groupId);
+    const outsider = await session(tenant.orgId, "approver");
+    const foreignAdmin = await session(foreign.orgId, "admin");
+    const change = { promise: "Refunds within 14 days", value: { days: 14 }, scope: { plan: "annual" },
+      source: "Updated terms", severity: "review", enforce: false, owner: "product" } as const;
+    const id = await requestEdit(change);
+    expect(await requestEdit(change)).toBe(id);
+    const get = (token: string, url = `${approvalBase()}/${id}`) => server.inject({ url, headers: auth(token) });
+    expect((await get(first.token)).json()).toMatchObject({ id, project: "web", promiseRevision: 1, kind: "repo_edit",
+      prUrl: null, routedRole: "approver", requiredDecisions: 2, proposedChange: change });
+    expect((await get(first.token, `${approvalBase()}?status=pending`)).json().items).toMatchObject([{ id }]);
+    expect((await get(outsider.token)).statusCode).toBe(404);
+    expect((await get(foreignAdmin.token, `${foreignPath.split("/projects/")[0]}/approvals/${id}`)).statusCode).toBe(404);
+
+    const vote = { decision: "approve", note: "Reviewed the repo edit", source: "Human approval citation" };
+    expect((await decide(id, sync, vote)).statusCode).toBe(403);
+    expect((await decide(id, outsider.token, vote)).statusCode).toBe(403);
+    expect((await decide(id, first.token, { decision: "approve", note: vote.note })).statusCode).toBe(400);
+    expect((await decide(id, first.token, vote)).json()).toMatchObject({ state: "pending" });
+    expect((await decide(id, first.token, vote)).json()).toMatchObject({ code: "already_decided" });
+    expect((await exportMarkdown()).markdown).toContain("severity: block");
+    const approved = await decide(id, second.token, vote, "apply-edit");
+    expect(approved.json()).toMatchObject({ state: "approved" });
+    expect((await decide(id, second.token, vote, "apply-edit")).json()).toEqual(approved.json());
+    expect(parsePromisesMarkdown((await exportMarkdown()).markdown).promises).toEqual([{ ...fixture, ...change }]);
+    const audit = await owner.query(`select action, actor_id, data from audit_events where org_id = $1
+      and (data->>'approvalId' = $2 or subject_id = $2 and action = 'approval.decided') order by seq`, [tenant.orgId, id]);
+    expect(audit.rows).toMatchObject([
+      { action: "promise.revised", actor_id: second.userId, data: { approvalId: id, rev: 2 } },
+      { action: "approval.decided", actor_id: second.userId, data: { outcome: "approve" } },
+    ]);
+  });
+
+  it("rejects stale edits without overwriting a newer server revision and audits rejection", async () => {
+    const admin = await session(tenant.orgId, "admin");
+    const old = await requestEdit({ value: { days: 14 } });
+    const update = await server.inject({ method: "PUT", url: `${path}/promises/refund`, headers: auth(tenant.token),
+      payload: { ...fixture, value: { days: 45 } } });
+    expect(update.statusCode, update.body).toBe(200);
+    const stale = await decide(old, admin.token, { decision: "approve", note: "OK", source: "Policy" });
+    expect(stale.statusCode, stale.body).toBe(409);
+    expect(stale.json().code).toBe("approval_stale");
+    const fresh = await requestEdit({ value: { days: 14 } });
+    expect(fresh).not.toBe(old);
+    const rejected = await decide(fresh, admin.token, { decision: "reject", note: "Keep the current value" });
+    expect(rejected.json()).toMatchObject({ state: "rejected" });
+    expect(parsePromisesMarkdown((await exportMarkdown()).markdown).promises[0]?.value).toEqual({ days: 45 });
+    expect((await owner.query(`select actor_id, data from audit_events where org_id = $1 and subject_id = $2
+      and action = 'approval.decided'`, [tenant.orgId, fresh])).rows).toMatchObject([
+      { actor_id: admin.userId, data: { outcome: "reject" } },
+    ]);
+  });
+
+  it("expires repo edits and opens a fresh approval on a later sync", async () => {
+    const admin = await session(tenant.orgId, "admin");
+    const change = { promise: "Different text" };
+    const id = await requestEdit(change);
+    await owner.query("update approvals set expires_at = now() - interval '1 second' where id = $1", [id]);
+    expect((await server.inject({ url: `${approvalBase()}/${id}`, headers: auth(admin.token) })).json())
+      .toMatchObject({ id, state: "expired" });
+    expect((await decide(id, admin.token, { decision: "approve", note: "OK", source: "Policy" })).statusCode).toBe(409);
+    expect(await requestEdit(change)).not.toBe(id);
   });
 
   it("reports changes since the old base and distinguishes server-only changes from repo edits", async () => {

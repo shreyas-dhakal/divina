@@ -6,6 +6,7 @@ import type { Pool, PoolClient } from "pg";
 import { registerApprovals } from "./approvals.js";
 import { authenticate, recordTokenUse, TokenLimiter, type Scope, type Token } from "./auth.js";
 import { assertRuntimeRole, databaseCode, transaction } from "./db.js";
+import { registerExceptions } from "./exceptions.js";
 import { registerFindings } from "./findings.js";
 import { invalid, Problem } from "./problem.js";
 import { etag, getPromise, listPromises, projectETag, writePromise } from "./promises.js";
@@ -267,6 +268,7 @@ export async function buildServer(pool: Pool, options: {
   app.register((routes) => registerSyncRoutes(routes, projectRoute, withProject));
   app.register((routes) => registerFindings(routes, projectRoute, withOrg, withProject));
   app.register((routes) => registerApprovals(routes, pool, limiter, withOrg));
+  registerExceptions(app, projectRoute, withProject);
   registerImports(app, pool, withProject, options.imports);
   registerTokenRoutes(app, pool, limiter);
 
