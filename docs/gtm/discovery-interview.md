@@ -58,7 +58,7 @@ Pair with [pilot-plan.md](pilot-plan.md) (the four questions) and [metrics.md](m
 16. What would a vendor need to show you before you'd share a contract? (Prompt only if silent: a security report, self-hosting, a signed agreement.)
 17. What have you said no to before, and why?
 
-*Listen for:* the real reason for refusals (policy, customer clauses, trust in a young company); whether public documents are fine; whether self-hosting changes the answer. Do not claim certifications; say what exists today: the pilot runs the checker locally and, if enabled, the Action posts to GitHub ([data handling](data-handling.md)).
+*Listen for* the reason for refusals (policy, customer clauses, trust in a young company), whether public documents are fine, and whether self-hosting changes the answer. The pilot runs the checker locally. The optional Action posts to GitHub. [Data handling and certification status](data-handling.md)
 
 ### Close (1 min)
 

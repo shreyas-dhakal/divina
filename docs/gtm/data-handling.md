@@ -10,7 +10,7 @@ This sheet covers the local pilot and the optional hosted API in the source tree
 | MCP in local mode (`divina-mcp`, five tools) | The developer's machine, started by their coding agent over stdio | None |
 | Agent skill | Text instructions in the repo or agent config | None |
 | GitHub Action | Your GitHub Actions runner | Calls the GitHub API with the workflow's `GITHUB_TOKEN` to read the PR diff and post one comment. No call to us. |
-| Web catalogue (`apps/web`) | A laptop, started by hand; reads one local `PROMISES.md` | No Divina API traffic in local preview mode. |
+| Web catalogue (`apps/web`) | A laptop reading one local `PROMISES.md` | No Divina API traffic in local preview mode. |
 
 The open-source checker makes no model calls. The pilot builds from source with Node.js 20+ and the pinned pnpm version.
 

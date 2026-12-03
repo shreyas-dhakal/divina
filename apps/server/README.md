@@ -369,7 +369,7 @@ Rules:
 
 - **No escalation.** A token can only mint tokens whose scopes are a subset of its own (`403 scope_escalation`).
 - **Project-restricted admins** can only create tokens restricted to their own projects, and only list or revoke tokens restricted to those projects.
-- **Audit.** Migration `0050` records `created_by_token` and `revoked_by_token` on `api_tokens`; creation and revocation are also logged (`event`, actor token id, token id; never the name or secret). Create and revoke operations append hash-chained `audit_events`.
+- **Audit.** Migration `0050` records `created_by_token` and `revoked_by_token` on `api_tokens`. Creation and revocation also log the event and actor and target token IDs. Create and revoke operations append hash-chained `audit_events`.
 - **`lastUsedAt`** can be `null` before first use. Successful requests update it at most once per five minutes when the runtime has the current grants.
 - Migration `0051` adds `token_idempotency` with the same RLS policy as the other tenant tables.
 

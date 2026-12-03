@@ -12,7 +12,7 @@ Divina connects published customer and regulatory commitments to the code a deve
 
 ## Verified
 
-- Clean checkout install and build. Workspace build, typecheck and tests with real PostgreSQL 18.4 locally; CI uses PostgreSQL 16 and Node 20 and 22. The [server tests](apps/server/README.md#test-using-postgres) exercise tenant and project isolation, store conformance, sync conflicts, impact privacy, import confirmation, approvals, audit and security hardening.
+- Clean checkout install and build. Workspace build, typecheck and tests with real PostgreSQL 18.4 locally. CI uses PostgreSQL 16 and Node 20 and 22. The [server tests](apps/server/README.md#test-using-postgres) exercise tenant and project isolation, store conformance, sync conflicts, impact privacy, import confirmation, approvals, audit and security hardening.
 - Disposable Git repo checked with the built CLI: init, validate, suggest/apply anchors, local check, enforced exit 1, then pull/status/push and finding reporting against the local hosted API. Both MCP tool lists were read over stdio. The built web app was exercised over HTTP against that API with a sealed session and in local preview.
 - Webhook and document extraction automated tests use controlled transports or recorded model responses. [Detector benchmark](packages/evals/REPORT.md) scores synthetic fixtures.
 
