@@ -10,6 +10,7 @@ import { invalid, Problem } from "./problem.js";
 import { getPromise } from "./promises.js";
 import type { WithOrg } from "./server.js";
 import { PROJECT_SLUG, readRecord } from "./validation.js";
+import { openWebhookSecret, sealWebhookSecret, webhookEncryptionKey } from "./webhook-secrets.js";
 
 const base = "/v1/orgs/:org/approvals";
 const routing = "/v1/orgs/:org/projects/:project/approval-routing";
@@ -363,7 +364,9 @@ async function expireApprovals(client: PoolClient, orgId: string, approvalId: st
     from due where a.org_id = $1 and a.id = due.id`, [orgId, approvalId]);
 }
 
-export async function runApprovalMaintenance(pool: Pool, notifier: Notifier, prune = false) {
+export async function runApprovalMaintenance(
+  pool: Pool, notifier: Notifier, prune = false, encryptionKey = webhookEncryptionKey(),
+) {
   if (prune) await pool.query("select prune_server_replay_state()");
   const { rows: orgs } = await pool.query<{ org_id: string }>("select public.approval_maintenance_orgs() as org_id");
   for (const { org_id: orgId } of orgs) {
@@ -371,8 +374,9 @@ export async function runApprovalMaintenance(pool: Pool, notifier: Notifier, pru
       await setTenant(client, orgId);
       await expireApprovals(client, orgId);
     });
+    if (!encryptionKey) continue;
     for (let count = 0; count < 10; count++) {
-      const more = await deliverNextWebhook(pool, orgId, notifier);
+      const more = await deliverNextWebhook(pool, orgId, notifier, encryptionKey);
       if (!more) break;
     }
   }
@@ -380,6 +384,7 @@ export async function runApprovalMaintenance(pool: Pool, notifier: Notifier, pru
 
 export async function registerApprovals(app: FastifyInstance, pool: Pool, limiter: TokenLimiter, withOrg: WithOrg) {
   const notifier = new WebhookNotifier();
+  const encryptionKey = webhookEncryptionKey();
   let timer: NodeJS.Timeout | undefined;
   let maintenance: Promise<void> | undefined;
   app.addHook("onReady", async () => {
@@ -388,7 +393,7 @@ export async function registerApprovals(app: FastifyInstance, pool: Pool, limite
         has_function_privilege('public.prune_server_replay_state()', 'execute') as prune`);
     if (privilege?.approvals) {
       timer = setInterval(() => {
-        maintenance ??= runApprovalMaintenance(pool, notifier, privilege.prune).catch(() => {
+        maintenance ??= runApprovalMaintenance(pool, notifier, privilege.prune, encryptionKey).catch(() => {
           app.log.warn("Approval maintenance failed");
         }).finally(() => { maintenance = undefined; });
       }, 5_000).unref();
@@ -565,6 +570,7 @@ export async function registerApprovals(app: FastifyInstance, pool: Pool, limite
   app.put<{ Params: Params }>(`${routing}/webhook-secret`, async (request, reply) => {
     const result = await transaction(pool, async (client) => {
       const { human, project } = await withAdminProject(client, request);
+      if (!encryptionKey) throw new Problem(503, "webhook_encryption_unavailable", "Webhook encryption key is not configured");
       const { secret } = object(request.body, ["secret"]);
       if (typeof secret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(secret)) invalid("secret must be 32 bytes in base64url");
       const bytes = Buffer.from(secret, "base64url");
@@ -572,10 +578,15 @@ export async function registerApprovals(app: FastifyInstance, pool: Pool, limite
       const actor = `user:${human.userId}`;
       await setAuditActor(client, actor);
       return idempotent(client, request, human.orgId, actor, `webhook-secret:${project.id}`, { secret }, async () => {
+        await client.query("select pg_advisory_xact_lock(184305, hashtext($1))", [project.id]);
+        const { rows: [stored] } = await client.query<{ secret: Buffer }>(
+          "select secret from approval_webhook_secrets where org_id = $1 and project_id = $2", [human.orgId, project.id]);
+        const previous = stored && openWebhookSecret(encryptionKey, human.orgId, project.id, stored.secret);
+        if (previous?.equals(bytes)) return { configured: true };
+        const encrypted = sealWebhookSecret(encryptionKey, human.orgId, project.id, bytes);
         await client.query(`
           insert into approval_webhook_secrets (org_id, project_id, secret) values ($1, $2, $3)
-          on conflict (org_id, project_id) do update set secret = excluded.secret
-          where approval_webhook_secrets.secret <> excluded.secret`, [human.orgId, project.id, bytes]);
+          on conflict (org_id, project_id) do update set secret = excluded.secret`, [human.orgId, project.id, encrypted]);
         return { configured: true };
       });
     });

@@ -147,6 +147,8 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-13 (Info)
 
+- Status: Fixed. Versioned timestamped signatures, encrypted webhook keys, API security headers, sanitized 5xx logging, and throttled token-use updates are covered. Regression commit `a262e50` adds coverage in `apps/server/test/security-hardening.test.ts`.
+
 - `approval_webhook_secrets.secret` stores the 32-byte signing key in plaintext (`0030_approval_audit.sql:57`); design 7.3 says the database holds only a `secret_ref`. Signatures have no timestamp, so a captured delivery can be replayed (the `x-divina-delivery` id allows receiver-side deduplication).
 - `x-divina-server-version` is sent on every response (`server.ts:97`); no `x-content-type-options`/HSTS headers (Caddy adds none); the global error handler returns generic bodies but never logs 5xx errors, so production failures are invisible.
 - `last_used_at` is never updated; token revocation is possible only in the database (no endpoint).

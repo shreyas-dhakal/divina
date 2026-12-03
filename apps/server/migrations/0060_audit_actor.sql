@@ -127,3 +127,10 @@ begin
 end $$;
 create trigger audit_import_candidate after update on import_candidates
   for each row execute function audit_import_candidate_change();
+
+-- The wrapping key is held by the application, outside PostgreSQL. Old cleartext
+-- keys must be replaced through the configuration endpoint after migration.
+delete from approval_webhook_secrets;
+alter table approval_webhook_secrets drop constraint approval_webhook_secrets_secret_check;
+alter table approval_webhook_secrets add constraint approval_webhook_secrets_encrypted_check
+  check (octet_length(secret) = 61 and get_byte(secret, 0) = 1);
