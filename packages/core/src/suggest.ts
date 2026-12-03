@@ -1,5 +1,5 @@
-import { parseLiteralAnchor } from "@divina/spec";
-import picomatch from "picomatch";
+import { globProblem, parseLiteralAnchor } from "@divina/spec";
+import { compileGlob } from "./glob.js";
 import { containsWord, detect } from "./detect.js";
 import type { DiffFile, PromiseRecord } from "./index.js";
 
@@ -82,7 +82,7 @@ const ignoreGlobs = [
   ...["test", "tests", "__tests__", "specs", "fixture", "fixtures", "__fixtures__"]
     .map((dir) => `**/${dir}/**`),
   "**/*.test.*", "**/*.spec.*", "**/test_*", "**/*_test.*",
-].map((glob) => ({ glob, matches: picomatch(glob, { dot: true }) }));
+].map((glob) => ({ glob, matches: compileGlob(glob, { dot: true }) }));
 
 function isConfigKey(path: string, line: string, name: string): boolean {
   if (/\.(?:jsonc?|ya?ml|toml|ini|properties|conf)$/i.test(path) || /(?:^|\/)\.env(?:\.|$)/.test(path)) {
@@ -109,7 +109,7 @@ export function suggestAnchors(
   const candidates = Object.fromEntries(anchorLists.map((list) => [list, new Map<string, Candidate>()])) as
     Record<AnchorList, Map<string, Candidate>>;
   const result: AnchorSuggestion = { files: [], symbols: [], keys: [], literals: [], ignore: [], evidence: [], warnings: [] };
-  const ignored = (promise.anchors?.ignore ?? []).filter(Boolean).map((glob) => picomatch(glob, { dot: true }));
+  const ignored = (promise.anchors?.ignore ?? []).filter(Boolean).map((glob) => compileGlob(glob, { dot: true }));
   const context = new Set(words([promise.promise, ...Object.entries(promise.scope ?? {}).flat()].join(" "))
     .filter((word) => /^[a-z]{4,}$/.test(word) && !stopWords.has(word)));
   const values = Object.entries(promise.value ?? {}).sort(([a], [b]) => compareText(a, b))
@@ -125,6 +125,8 @@ export function suggestAnchors(
   const fileLines = new Map<string, { text: { n: number; text: string }[]; evidence: Set<number> }>();
 
   function add(list: AnchorList, score: number, evidence: AnchorEvidence): void {
+    // A path too long or too star-heavy to be a valid glob anchor cannot be suggested.
+    if (list === "files" && globProblem(evidence.anchor)) return;
     if (list === "files") fileLines.get(evidence.path)?.evidence.add(evidence.line);
     const previous = candidates[list].get(evidence.anchor);
     const paths = previous?.paths ?? new Set<string>();
@@ -147,7 +149,8 @@ export function suggestAnchors(
     fileLines.set(path, { text: lines.flatMap((text, i) => (text.trim() ? [{ n: i + 1, text }] : [])), evidence: new Set() });
     const file = globPath(path);
     const slash = path.lastIndexOf("/");
-    const scope = literalToken(slash < 0 ? file : globPath(path.slice(0, slash)) + "/**");
+    let scope = literalToken(slash < 0 ? file : globPath(path.slice(0, slash)) + "/**");
+    if (scope && globProblem(scope)) scope = undefined; // too long for a literal's `in` glob
     for (const [i, text] of lines.entries()) {
       if (!text.trim()) continue;
       const line = i + 1;
@@ -173,7 +176,7 @@ export function suggestAnchors(
         const anchor = value.token + (near.length ? ` near ${near.join("|")}` : "") + ` in ${scope}`;
         if (!candidates.literals.has(anchor)) {
           const parsed = parseLiteralAnchor(anchor);
-          if (!parsed.in || !picomatch(parsed.in, { dot: true })(path)) continue;
+          if (!parsed.in || !compileGlob(parsed.in, { dot: true })(path)) continue;
         }
         add("literals", score, { anchor, path, line, why });
         const byPath = related.get(value.text) ?? new Map<string, Set<string>>();
@@ -199,15 +202,17 @@ export function suggestAnchors(
 
   for (const list of anchorLists) {
     const existing = [...new Set(promise.anchors?.[list] ?? [])];
+    const existingSet = new Set(existing);
     const ranked = [...candidates[list].values()]
-      .filter(({ evidence }) => list !== "files" || !broadFiles.has(evidence.anchor) || existing.includes(evidence.anchor))
+      .filter(({ evidence }) => list !== "files" || !broadFiles.has(evidence.anchor) || existingSet.has(evidence.anchor))
       .sort((a, b) =>
       b.score - a.score || b.paths.size - a.paths.size || compareText(a.evidence.anchor, b.evidence.anchor));
     const kept = new Set(existing);
     const additions = ranked.filter(({ evidence }) => !kept.has(evidence.anchor)).slice(0, max);
     result[list] = [...existing, ...additions.map(({ evidence }) => evidence.anchor)];
-    result.evidence.push(...ranked.filter(({ evidence }) => kept.has(evidence.anchor)).map(({ evidence }) => evidence));
-    result.evidence.push(...additions.map(({ evidence }) => evidence));
+    // Loops, not push(...spread): a spread of a very large array overflows the call stack.
+    for (const { evidence } of ranked) if (kept.has(evidence.anchor)) result.evidence.push(evidence);
+    for (const { evidence } of additions) result.evidence.push(evidence);
   }
 
   for (const [anchor, example] of broadFiles) {

@@ -21440,9 +21440,9 @@ var require_picomatch = __commonJS({
     var utils = require_utils3();
     var constants = require_constants6();
     var isObject3 = (val) => val && typeof val === "object" && !Array.isArray(val);
-    var picomatch3 = (glob, options, returnState = false) => {
+    var picomatch2 = (glob, options, returnState = false) => {
       if (Array.isArray(glob)) {
-        const fns = glob.map((input) => picomatch3(input, options, returnState));
+        const fns = glob.map((input) => picomatch2(input, options, returnState));
         const arrayMatcher = (str) => {
           for (const isMatch of fns) {
             const state2 = isMatch(str);
@@ -21458,16 +21458,16 @@ var require_picomatch = __commonJS({
       }
       const opts = options || {};
       const posix = opts.windows;
-      const regex = isState ? picomatch3.compileRe(glob, options) : picomatch3.makeRe(glob, options, false, true);
+      const regex = isState ? picomatch2.compileRe(glob, options) : picomatch2.makeRe(glob, options, false, true);
       const state = regex.state;
       delete regex.state;
       let isIgnored = () => false;
       if (opts.ignore) {
         const ignoreOpts = { ...options, ignore: null, onMatch: null, onResult: null };
-        isIgnored = picomatch3(opts.ignore, ignoreOpts, returnState);
+        isIgnored = picomatch2(opts.ignore, ignoreOpts, returnState);
       }
       const matcher = (input, returnObject = false) => {
-        const { isMatch, match, output } = picomatch3.test(input, regex, options, { glob, posix });
+        const { isMatch, match, output } = picomatch2.test(input, regex, options, { glob, posix });
         const result = { glob, state, regex, posix, input, output, match, isMatch };
         if (typeof opts.onResult === "function") {
           opts.onResult(result);
@@ -21493,7 +21493,7 @@ var require_picomatch = __commonJS({
       }
       return matcher;
     };
-    picomatch3.test = (input, regex, options, { glob, posix } = {}) => {
+    picomatch2.test = (input, regex, options, { glob, posix } = {}) => {
       if (typeof input !== "string") {
         throw new TypeError("Expected input to be a string");
       }
@@ -21510,24 +21510,24 @@ var require_picomatch = __commonJS({
       }
       if (match === false || opts.capture === true) {
         if (opts.matchBase === true || opts.basename === true) {
-          match = picomatch3.matchBase(input, regex, options, posix);
+          match = picomatch2.matchBase(input, regex, options, posix);
         } else {
           match = regex.exec(output);
         }
       }
       return { isMatch: Boolean(match), match, output };
     };
-    picomatch3.matchBase = (input, glob, options, posix = options && options.windows) => {
-      const regex = glob instanceof RegExp ? glob : picomatch3.makeRe(glob, options);
+    picomatch2.matchBase = (input, glob, options, posix = options && options.windows) => {
+      const regex = glob instanceof RegExp ? glob : picomatch2.makeRe(glob, options);
       return regex.test(utils.basename(input, { windows: posix }));
     };
-    picomatch3.isMatch = (str, patterns, options) => picomatch3(patterns, options)(str);
-    picomatch3.parse = (pattern, options) => {
-      if (Array.isArray(pattern)) return pattern.map((p) => picomatch3.parse(p, options));
+    picomatch2.isMatch = (str, patterns, options) => picomatch2(patterns, options)(str);
+    picomatch2.parse = (pattern, options) => {
+      if (Array.isArray(pattern)) return pattern.map((p) => picomatch2.parse(p, options));
       return parse(pattern, { ...options, fastpaths: false });
     };
-    picomatch3.scan = (input, options) => scan(input, options);
-    picomatch3.compileRe = (state, options, returnOutput = false, returnState = false) => {
+    picomatch2.scan = (input, options) => scan(input, options);
+    picomatch2.compileRe = (state, options, returnOutput = false, returnState = false) => {
       if (returnOutput === true) {
         return state.output;
       }
@@ -21538,13 +21538,13 @@ var require_picomatch = __commonJS({
       if (state && state.negated === true) {
         source = `^(?!${source}).*$`;
       }
-      const regex = picomatch3.toRegex(source, options);
+      const regex = picomatch2.toRegex(source, options);
       if (returnState === true) {
         regex.state = state;
       }
       return regex;
     };
-    picomatch3.makeRe = (input, options = {}, returnOutput = false, returnState = false) => {
+    picomatch2.makeRe = (input, options = {}, returnOutput = false, returnState = false) => {
       if (!input || typeof input !== "string") {
         throw new TypeError("Expected a non-empty string");
       }
@@ -21555,9 +21555,9 @@ var require_picomatch = __commonJS({
       if (!parsed.output) {
         parsed = parse(input, options);
       }
-      return picomatch3.compileRe(parsed, options, returnOutput, returnState);
+      return picomatch2.compileRe(parsed, options, returnOutput, returnState);
     };
-    picomatch3.toRegex = (source, options) => {
+    picomatch2.toRegex = (source, options) => {
       try {
         const opts = options || {};
         return new RegExp(source, opts.flags || (opts.nocase ? "i" : ""));
@@ -21566,8 +21566,8 @@ var require_picomatch = __commonJS({
         return /$^/;
       }
     };
-    picomatch3.constants = constants;
-    module2.exports = picomatch3;
+    picomatch2.constants = constants;
+    module2.exports = picomatch2;
   }
 });
 
@@ -21577,20 +21577,83 @@ var require_picomatch2 = __commonJS({
     "use strict";
     var pico = require_picomatch();
     var utils = require_utils3();
-    function picomatch3(glob, options, returnState = false) {
+    function picomatch2(glob, options, returnState = false) {
       if (options && (options.windows === null || options.windows === void 0)) {
         options = { ...options, windows: utils.isWindows() };
       }
       return pico(glob, options, returnState);
     }
-    Object.assign(picomatch3, pico);
-    module2.exports = picomatch3;
+    Object.assign(picomatch2, pico);
+    module2.exports = picomatch2;
   }
 });
 
 // src/index.ts
 var import_promises4 = require("node:fs/promises");
 var import_core3 = __toESM(require_core(), 1);
+
+// ../packages/spec/dist/glob.js
+var MAX_GLOB_LENGTH = 512;
+var MAX_STARS_PER_SEGMENT = 3;
+var MAX_GLOBSTARS = 2;
+var MAX_GLOB_GROUPS = 8;
+function globProblem(glob) {
+  if (glob.length > MAX_GLOB_LENGTH)
+    return `glob is too long (${glob.length} characters, limit ${MAX_GLOB_LENGTH})`;
+  let groups = 0;
+  let depth = 0;
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob.charCodeAt(i);
+    if (c === 92)
+      i++;
+    else if (c === 123)
+      groups++;
+    else if (c === 40) {
+      groups++;
+      if (++depth > 1)
+        return `glob has nested ( ) groups, which can make matching exponential`;
+    } else if (c === 41)
+      depth = Math.max(0, depth - 1);
+    else if (c === 42 && depth > 0)
+      return `glob has a * wildcard inside a ( ) group, which can make matching exponential`;
+  }
+  if (groups > MAX_GLOB_GROUPS)
+    return `glob has too many { } or ( ) groups (${groups}, limit ${MAX_GLOB_GROUPS})`;
+  let globstars = 0;
+  for (const segment of glob.split("/")) {
+    if (segment === "**") {
+      if (++globstars > MAX_GLOBSTARS)
+        return `glob has too many ** segments (limit ${MAX_GLOBSTARS})`;
+      continue;
+    }
+    let stars = 0;
+    for (let i = 0; i < segment.length; i++) {
+      const c = segment.charCodeAt(i);
+      if (c === 92)
+        i++;
+      else if (c === 42)
+        stars++;
+    }
+    if (stars > MAX_STARS_PER_SEGMENT) {
+      return `glob segment "${segment.length > 40 ? segment.slice(0, 40) + "..." : segment}" has too many * wildcards (${stars}, limit ${MAX_STARS_PER_SEGMENT} per path segment)`;
+    }
+  }
+  return void 0;
+}
+var MAX_PATH_SEGMENT = 255;
+var MAX_PATH_LENGTH = 4096;
+function pathMatchable(path) {
+  if (path.length > MAX_PATH_LENGTH)
+    return false;
+  let run = 0;
+  for (let i = 0; i < path.length; i++) {
+    if (path.charCodeAt(i) === 47)
+      run = 0;
+    else if (++run > MAX_PATH_SEGMENT)
+      return false;
+  }
+  return true;
+}
 
 // ../packages/spec/dist/literal.js
 function tokenize(raw) {
@@ -21642,6 +21705,9 @@ function parseLiteralAnchor(raw) {
       } else {
         if (out.in !== void 0)
           throw new Error(`literal anchor "${raw}" has more than one "in"`);
+        const problem2 = globProblem(arg.value);
+        if (problem2)
+          throw new Error(`"in" in literal anchor "${raw.length > 80 ? raw.slice(0, 80) + "..." : raw}": ${problem2}`);
         out.in = arg.value;
       }
       i += 2;
@@ -21689,6 +21755,13 @@ function validatePromiseRecord(raw, where = "record") {
       if (v !== void 0 && !(Array.isArray(v) && v.every((x) => typeof x === "string")))
         bad(`"anchors.${k}" must be an array of strings`);
     }
+    for (const k of ["files", "ignore"]) {
+      for (const glob of a[k] ?? []) {
+        const problem2 = globProblem(glob);
+        if (problem2)
+          bad(`"anchors.${k}": ${problem2}`);
+      }
+    }
     for (const lit of a.literals ?? []) {
       try {
         parseLiteralAnchor(lit);
@@ -21731,17 +21804,87 @@ function unwrap(s) {
   return s.length >= 2 && s.startsWith("`") && s.endsWith("`") && !s.slice(1, -1).includes("`") ? s.slice(1, -1) : s;
 }
 function distance(a, b) {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++)
-    d[0][j] = j;
-  for (let i = 1; i <= a.length; i++)
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
     for (let j = 1; j <= b.length; j++)
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-  return d[a.length][b.length];
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length];
 }
+var suggestions = /* @__PURE__ */ new Map();
 function suggest(name, known) {
-  const best = known.map((k) => [k, distance(name.toLowerCase(), k)]).sort((x, y) => x[1] - y[1])[0];
+  const memoKey = known === TOP_FIELDS ? "t:" + name : "a:" + name;
+  const cached = suggestions.get(memoKey);
+  if (cached !== void 0)
+    return cached;
+  const result = suggestUncached(name, known);
+  if (suggestions.size >= 2e3)
+    suggestions.clear();
+  if (name.length <= 64)
+    suggestions.set(memoKey, result);
+  return result;
+}
+function suggestUncached(name, known) {
+  const lower = name.toLowerCase();
+  const best = known.filter((k) => Math.abs(k.length - lower.length) <= 2).map((k) => [k, distance(lower, k)]).sort((x, y) => x[1] - y[1])[0];
   return best && best[1] <= 2 ? ` Did you mean "${best[0]}"?` : "";
+}
+var LINE_TERMINATOR = /[\r\u2028\u2029]/;
+function trimmedTail(s, from) {
+  const rest = from === 0 ? s : s.slice(from);
+  const body = rest.trimStart().trimEnd();
+  return LINE_TERMINATOR.test(body) ? void 0 : body;
+}
+function blankComments(text2) {
+  let out = "";
+  let pos = 0;
+  for (; ; ) {
+    const open = text2.indexOf("<!--", pos);
+    if (open === -1)
+      break;
+    const close = text2.indexOf("-->", open + 4);
+    if (close === -1)
+      break;
+    out += text2.slice(pos, open);
+    for (let k = open; k < close + 3; k++)
+      if (text2.charCodeAt(k) === 10)
+        out += "\n";
+    pos = close + 3;
+  }
+  return out + text2.slice(pos);
+}
+var WS = /\s/;
+var KEY_START = /[A-Za-z_]/;
+var KEY_CHAR = /[\w-]/;
+function matchHeading(raw) {
+  if (!raw.startsWith("##") || raw.length < 3 || !WS.test(raw[2]))
+    return void 0;
+  return trimmedTail(raw, 2);
+}
+function matchField(raw) {
+  const indent = raw.length - raw.trimStart().length;
+  const mark = raw[indent];
+  if (mark !== "-" && mark !== "*")
+    return void 0;
+  let i = indent + 1;
+  if (i >= raw.length || !WS.test(raw[i]))
+    return void 0;
+  while (i < raw.length && WS.test(raw[i]))
+    i++;
+  const keyStart = i;
+  if (i >= raw.length || !KEY_START.test(raw[i]))
+    return void 0;
+  while (i < raw.length && KEY_CHAR.test(raw[i]))
+    i++;
+  const key = raw.slice(keyStart, i);
+  while (i < raw.length && WS.test(raw[i]))
+    i++;
+  if (raw[i] !== ":")
+    return void 0;
+  const value = trimmedTail(raw, i + 1);
+  return value === void 0 ? void 0 : { indent, key, value };
 }
 function coerce(v) {
   if (v === "true")
@@ -21771,7 +21914,7 @@ function parsePromisesMarkdown(text2) {
   const err = (line, message) => errors.push({ line, message });
   const promises = [];
   const seen = /* @__PURE__ */ new Map();
-  const cleaned = text2.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ""));
+  const cleaned = blankComments(text2);
   const lines = cleaned.split(/\r?\n/);
   let sec;
   const finish = () => {
@@ -21843,10 +21986,10 @@ function parsePromisesMarkdown(text2) {
   };
   lines.forEach((raw, idx) => {
     const n = idx + 1;
-    const h = /^##(?!#)\s+(.*?)\s*$/.exec(raw);
-    if (h) {
+    const heading = matchHeading(raw);
+    if (heading !== void 0) {
       finish();
-      const id = h[1].replace(/`/g, "");
+      const id = heading.replace(/`/g, "");
       if (!ID.test(id)) {
         err(n, `invalid promise id "${id}": use lowercase letters, digits, "-", "_" or "." (e.g. refund-window-annual)`);
         sec = void 0;
@@ -21860,12 +22003,10 @@ function parsePromisesMarkdown(text2) {
     }
     if (!sec)
       return;
-    const m = /^(\s*)[-*]\s+([A-Za-z_][\w-]*)\s*:\s*(.*?)\s*$/.exec(raw);
+    const m = matchField(raw);
     if (!m)
       return;
-    const indent = m[1].length;
-    const key = m[2];
-    const value = m[3];
+    const { indent, key, value } = m;
     if (indent < 2) {
       if (!TOP_FIELDS.includes(key))
         return err(n, `unknown field "${key}" in "${sec.id}".${suggest(key, TOP_FIELDS)}`);
@@ -21889,8 +22030,15 @@ function parsePromisesMarkdown(text2) {
   return { promises, errors };
 }
 
-// ../packages/core/dist/detect.js
+// ../packages/core/dist/glob.js
 var import_picomatch = __toESM(require_picomatch2(), 1);
+function compileGlob(glob, options = {}) {
+  const problem2 = globProblem(glob);
+  if (problem2)
+    throw new Error(`unsupported glob "${glob.length > 80 ? glob.slice(0, 80) + "..." : glob}": ${problem2}`);
+  const matches = (0, import_picomatch.default)(glob, options);
+  return (path) => pathMatchable(path) && matches(path);
+}
 
 // ../packages/core/dist/lines.js
 var INDENT_SENSITIVE_EXT = /* @__PURE__ */ new Set(["yml", "yaml", "py", "pyi", "mk", "haml", "slim", "pug", "coffee", "nim"]);
@@ -21906,8 +22054,7 @@ function extension(path) {
 function indentSensitive(path) {
   return INDENT_SENSITIVE_EXT.has(extension(path)) || INDENT_SENSITIVE_NAME.test(baseName(path));
 }
-function normalizeWhitespace(line, path = "") {
-  const keepIndent = indentSensitive(path);
+function normalizeLine(line, keepIndent) {
   const lead = keepIndent ? /^[ \t]*/.exec(line)?.[0] ?? "" : "";
   const body = line.slice(lead.length);
   let out = "";
@@ -21934,8 +22081,6 @@ function normalizeWhitespace(line, path = "") {
     if (ch === '"' || ch === "'" || ch === "`")
       quote = ch;
   }
-  if (quote)
-    return lead + out + (pendingSpace ? body.slice(body.search(/\s*$/)) : "");
   return lead + out;
 }
 var C_LIKE = /* @__PURE__ */ new Set(["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "java", "kt", "kts", "scala", "go", "rs", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "cs", "swift", "dart", "groovy", "gradle", "proto", "sol", "scss", "less"]);
@@ -21969,8 +22114,7 @@ function commentStyle(path) {
   return line.length || block || html ? { line, block, html } : void 0;
 }
 var DIRECTIVE = /^(?:#!|\/\/\s*(?:go:|@ts-|eslint|prettier-ignore|\+build|nolint|istanbul|c8\b)|\/\/[#@]|#\s*(?:-\*-|type:|noqa|pylint|pragma|frozen_string_literal|rubocop|shellcheck|nosec)|\/\*[#@]|<!--\s*(?:#|\[if))/i;
-function commentFlags(path, lines, track) {
-  const style = commentStyle(path);
+function commentFlags(style, lines, track) {
   if (!style)
     return lines.map(() => false);
   let inBlock = false;
@@ -22009,9 +22153,11 @@ function commentFlags(path, lines, track) {
   });
 }
 function cancelWhitespaceOnly(file, skipComments) {
+  const style = skipComments ? commentStyle(file.path) : void 0;
+  const keepIndent = indentSensitive(file.path);
   if (!file.hunks) {
     const keep = (lines) => {
-      const flags = skipComments ? commentFlags(file.path, lines, false) : [];
+      const flags = skipComments ? commentFlags(style, lines, false) : [];
       return lines.filter((_, i) => !flags[i]);
     };
     return { added: keep(file.added), removed: keep(file.removed), headings: [] };
@@ -22022,24 +22168,35 @@ function cancelWhitespaceOnly(file, skipComments) {
   for (const hunk of file.hunks) {
     const before = added.length + removed.length;
     for (const block of hunk.blocks) {
-      const addedFlags = skipComments ? commentFlags(file.path, block.added, true) : [];
-      const removedFlags = skipComments ? commentFlags(file.path, block.removed, true) : [];
-      const keys = block.added.map((l) => normalizeWhitespace(l, file.path));
+      const addedFlags = skipComments ? commentFlags(style, block.added, true) : [];
+      const removedFlags = skipComments ? commentFlags(style, block.removed, true) : [];
+      const keys = block.added.map((l) => normalizeLine(l, keepIndent));
+      const removedKeys = block.removed.map((l) => normalizeLine(l, keepIndent));
       const used = new Array(block.added.length).fill(false);
       const paired = new Array(block.removed.length).fill(false);
+      const positions = /* @__PURE__ */ new Map();
+      keys.forEach((key, j) => {
+        const entry = positions.get(key);
+        if (entry)
+          entry.at.push(j);
+        else
+          positions.set(key, { at: [j], next: 0 });
+      });
       let from = 0;
-      block.removed.forEach((line, r) => {
-        const key = normalizeWhitespace(line, file.path);
-        for (let j = from; j < keys.length; j++) {
-          if (keys[j] === key) {
-            used[j] = paired[r] = true;
-            from = j + 1;
-            return;
-          }
-        }
+      removedKeys.forEach((key, r) => {
+        const entry = positions.get(key);
+        if (!entry)
+          return;
+        while (entry.next < entry.at.length && entry.at[entry.next] < from)
+          entry.next++;
+        if (entry.next === entry.at.length)
+          return;
+        const j = entry.at[entry.next];
+        used[j] = paired[r] = true;
+        from = j + 1;
       });
       const leftAdded = new Set(keys.filter((_, j) => !used[j]));
-      const reordered = block.removed.some((l, r) => !paired[r] && leftAdded.has(normalizeWhitespace(l, file.path)));
+      const reordered = removedKeys.some((key, r) => !paired[r] && leftAdded.has(key));
       if (reordered) {
         paired.fill(false);
         used.fill(false);
@@ -22063,40 +22220,36 @@ function effectiveChangedLines(file, comments) {
 }
 
 // ../packages/core/dist/detect.js
-var WORD = /[A-Za-z0-9_]/;
-var DIGIT = /[0-9]/;
+var isWordCode = (c) => c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c === 95;
+var isDigitCode = (c) => c >= 48 && c <= 57;
 function normalizePath(p) {
   return p.replace(/\\/g, "/").replace(/^\.\//, "");
 }
 function glues(ch, edge, neighbour) {
-  if (ch === void 0)
+  if (Number.isNaN(ch))
     return false;
-  if (WORD.test(ch))
-    return WORD.test(edge);
-  if (ch === "." && DIGIT.test(edge) && neighbour !== void 0 && DIGIT.test(neighbour))
-    return true;
-  return false;
+  if (isWordCode(ch))
+    return isWordCode(edge);
+  return ch === 46 && isDigitCode(edge) && isDigitCode(neighbour);
 }
 function containsWord(line, anchor) {
   if (anchor.length === 0)
     return false;
-  const first = anchor[0];
-  const last = anchor[anchor.length - 1];
+  const first = anchor.charCodeAt(0);
+  const last = anchor.charCodeAt(anchor.length - 1);
   let from = 0;
   for (; ; ) {
     const i = line.indexOf(anchor, from);
     if (i === -1)
       return false;
     const end = i + anchor.length;
-    const before = line[i - 1];
-    const after = line[end];
-    if (!glues(before, first, line[i - 2]) && !glues(after, last, line[end + 1]))
+    if (!glues(line.charCodeAt(i - 1), first, line.charCodeAt(i - 2)) && !glues(line.charCodeAt(end), last, line.charCodeAt(end + 1)))
       return true;
     from = i + 1;
   }
 }
 function isIgnoredBy(globs) {
-  const matchers = (globs ?? []).filter(Boolean).map((g) => (0, import_picomatch.default)(g, { dot: true }));
+  const matchers = (globs ?? []).filter(Boolean).map((g) => compileGlob(g, { dot: true }));
   return (path) => matchers.some((m) => m(normalizePath(path)));
 }
 function literalMatcher(raw) {
@@ -22106,16 +22259,17 @@ function literalMatcher(raw) {
   } catch {
     lit = { text: raw, near: [], in: void 0 };
   }
-  const inGlob = lit.in ? (0, import_picomatch.default)(lit.in, { dot: true }) : void 0;
-  return (path, line) => {
-    if (inGlob && !inGlob(normalizePath(path)))
-      return false;
-    if (!containsWord(line, lit.text))
-      return false;
-    if (lit.near.length === 0)
-      return true;
-    const lower = line.toLowerCase();
-    return lit.near.some((w) => lower.includes(w));
+  const inGlob = lit.in ? compileGlob(lit.in, { dot: true }) : void 0;
+  return {
+    fileOk: (path) => !inGlob || inGlob(normalizePath(path)),
+    lineOk: (line) => {
+      if (!containsWord(line, lit.text))
+        return false;
+      if (lit.near.length === 0)
+        return true;
+      const lower = line.toLowerCase();
+      return lit.near.some((w) => lower.includes(w));
+    }
   };
 }
 function fileReasons(globs, paths) {
@@ -22123,7 +22277,7 @@ function fileReasons(globs, paths) {
   for (const glob of globs ?? []) {
     if (!glob)
       continue;
-    const isMatch = (0, import_picomatch.default)(glob, { dot: true });
+    const isMatch = compileGlob(glob, { dot: true });
     for (const path of paths) {
       if (isMatch(normalizePath(path)))
         out.push({ kind: "file", anchor: glob, path });
@@ -22131,15 +22285,28 @@ function fileReasons(globs, paths) {
   }
   return out;
 }
-function changedLines(file, comments) {
-  const { added, removed } = effectiveChangedLines(file, comments);
-  return [...added, ...removed];
-}
-function headingReasons(file, anchor, comments) {
-  const direct = changedLines(file, comments).some((line) => containsWord(line, anchor));
+var ChangedLinesCache = class {
+  comments;
+  cache = /* @__PURE__ */ new Map();
+  constructor(comments) {
+    this.comments = comments;
+  }
+  get(file) {
+    let entry = this.cache.get(file);
+    if (!entry) {
+      const effective = effectiveChangedLines(file, this.comments);
+      entry = { effective, all: effective.added.concat(effective.removed) };
+      this.cache.set(file, entry);
+    }
+    return entry;
+  }
+};
+function headingReasons(file, anchor, cache) {
+  const { effective, all } = cache.get(file);
+  const direct = all.some((line) => containsWord(line, anchor));
   if (direct)
     return [];
-  return effectiveChangedLines(file, comments).headings.filter((heading) => containsWord(heading, anchor)).map((heading) => ({ kind: "symbol", anchor, path: file.path, line: heading, via: "hunk-heading" }));
+  return effective.headings.filter((heading) => containsWord(heading, anchor)).map((heading) => ({ kind: "symbol", anchor, path: file.path, line: heading, via: "hunk-heading" }));
 }
 var detect = (promises, diff) => {
   const matches = [];
@@ -22150,6 +22317,7 @@ var detect = (promises, diff) => {
     const ignored = isIgnoredBy(a.ignore);
     const files = diff.files.filter((f) => !ignored(f.path));
     const reasons = fileReasons(a.files, files.map((f) => f.path));
+    const cache = new ChangedLinesCache(a.comments);
     const plain = [
       ["symbol", a.symbols],
       ["key", a.keys]
@@ -22157,20 +22325,24 @@ var detect = (promises, diff) => {
     for (const [kind, anchors] of plain) {
       for (const anchor of anchors ?? []) {
         for (const file of files) {
-          for (const line of changedLines(file, a.comments)) {
+          for (const line of cache.get(file).all) {
             if (containsWord(line, anchor))
               reasons.push({ kind, anchor, path: file.path, line });
           }
-          if (kind === "symbol" && a.headings === "include")
-            reasons.push(...headingReasons(file, anchor, a.comments));
+          if (kind === "symbol" && a.headings === "include") {
+            for (const reason of headingReasons(file, anchor, cache))
+              reasons.push(reason);
+          }
         }
       }
     }
     for (const anchor of a.literals ?? []) {
-      const matches2 = literalMatcher(anchor);
+      const { fileOk, lineOk } = literalMatcher(anchor);
       for (const file of files) {
-        for (const line of changedLines(file, a.comments)) {
-          if (matches2(file.path, line))
+        if (!fileOk(file.path))
+          continue;
+        for (const line of cache.get(file).all) {
+          if (lineOk(line))
             reasons.push({ kind: "literal", anchor, path: file.path, line });
         }
       }
@@ -22182,11 +22354,16 @@ var detect = (promises, diff) => {
 };
 
 // ../packages/core/dist/diff.js
+function stripTabSuffix(p) {
+  const lastBreak = Math.max(p.lastIndexOf("\r"), p.lastIndexOf("\u2028"), p.lastIndexOf("\u2029"));
+  const tab = p.indexOf("	", lastBreak + 1);
+  return tab === -1 ? p : p.slice(0, tab);
+}
 function cleanPath(raw, strip) {
   let p = raw.trim();
   if (p === "/dev/null")
     return void 0;
-  p = p.replace(/\t.*$/, "");
+  p = stripTabSuffix(p);
   if (p.startsWith('"') && p.endsWith('"')) {
     const bytes = [];
     const inner = p.slice(1, -1);
@@ -22310,14 +22487,13 @@ var parseUnifiedDiff = (patch) => {
 };
 
 // ../packages/core/dist/suggest.js
-var import_picomatch2 = __toESM(require_picomatch2(), 1);
 var ignoreGlobs = [
   ...["test", "tests", "__tests__", "specs", "fixture", "fixtures", "__fixtures__"].map((dir) => `**/${dir}/**`),
   "**/*.test.*",
   "**/*.spec.*",
   "**/test_*",
   "**/*_test.*"
-].map((glob) => ({ glob, matches: (0, import_picomatch2.default)(glob, { dot: true }) }));
+].map((glob) => ({ glob, matches: compileGlob(glob, { dot: true }) }));
 
 // ../packages/core/dist/suggest-fs.js
 var decoder = new TextDecoder("utf-8", { fatal: true });
