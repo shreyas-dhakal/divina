@@ -8,6 +8,15 @@ export const PROJECT_SLUG = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 const severities = ["block", "review", "info"];
 const fields = ["id", "promise", "source", "severity", "owner", "enforce", "value", "scope", "anchors"] as const;
 
+// The @divina/spec line regexes (`(.*?)\s*$`) are quadratic on a long whitespace run, which
+// would block the event loop for every tenant. No legitimate promise has such a run.
+const longWhitespace = /[^\S\r\n]{256}/;
+
+export function rejectLongWhitespace(text: string): number | undefined {
+  const found = longWhitespace.exec(text);
+  return found ? text.slice(0, found.index).split("\n").length : undefined;
+}
+
 export function readRecord(input: unknown): PromiseRecord {
   let record: PromiseRecord;
   try {
@@ -28,6 +37,7 @@ export function readRecord(input: unknown): PromiseRecord {
   }
   const markdown = renderSection(record);
   if (/[\u0000\uD800-\uDFFF]/u.test(markdown)) invalid("Promise fields cannot contain NUL or unpaired surrogates");
+  if (rejectLongWhitespace(markdown)) invalid("Promise fields cannot contain 256 or more consecutive whitespace characters");
   const parsed = parsePromisesMarkdown(markdown);
   if (parsed.errors.length) invalid(`PROMISES.md export: ${parsed.errors[0]!.message}`);
   if (parsed.promises.length !== 1) invalid("A record must export to one PROMISES.md section");
