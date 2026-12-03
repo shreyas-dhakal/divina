@@ -8,7 +8,7 @@ The `PromiseStore` interface, the local store that reads `PROMISES.md`, a unifie
 
 | Export | What it is |
 | --- | --- |
-| `PromiseStore` | `list()` and `get(id)`. Everything reads promises through this; a hosted store is planned, not built. |
+| `PromiseStore` | `list()` and `get(id)`. The local store and [RemoteStore](../remote-store/README.md) implement it. |
 | `LocalStore`, `createLocalStore(path?)` | `PromiseStore` over a promises file (default `PROMISES.md`, see `DEFAULT_PROMISES_PATH`). Re-reads the file on each call; throws, listing every error, if the file is invalid. |
 | `readPromisesFile(path?)` | Reads and validates a file, returning `{ promises, errors }` with `path:line: message` errors. |
 | `parseUnifiedDiff(patch)` | `git diff` output to a `Diff` (`files` with `path`, `added`, `removed`, plus optional `hunks` and `hunkHeadings`). |
@@ -17,7 +17,7 @@ The `PromiseStore` interface, the local store that reads `PROMISES.md`, a unifie
 | `Diff`, `DiffFile`, `Match`, `MatchReason`, `MatchReasonKind`, `PromiseRecord` | Types. A reason has `kind` (`file`, `symbol`, `key`, `literal`), the matching `anchor`, `path` and, where relevant, the changed `line`; `via: "hunk-heading"` marks a symbol matched on a hunk heading. |
 | `validatePromiseRecord` | Re-exported from `@divina/spec`. |
 
-`symbols`, `keys` and `literals` ignore two kinds of change that cannot alter a promise: removed/added line pairs that differ only in whitespace (kept when the whitespace is inside a string, or is leading indentation in YAML, Python or Makefile files) and lines that are only a comment (opt back in per promise with `comments: include`). `files` anchors always match. `headings: include` lets symbols match a hunk's heading. The rules, and what they deliberately leave alone, are in [docs/promises-format.md](../../docs/promises-format.md).
+`symbols`, `keys` and `literals` ignore two kinds of change that cannot alter a promise: removed/added line pairs that differ only in whitespace (kept when the whitespace is inside a string, or is leading indentation in YAML, Python or Makefile files) and lines that are only a comment (opt back in per promise with `comments: include`). `files` anchors still match changed paths in these cases, subject to `ignore`. `headings: include` lets symbols match a hunk's heading. The rules, and what they deliberately leave alone, are in [docs/promises-format.md](../../docs/promises-format.md).
 
 The detector says a promise is *touched* and why; it does not say whether it is broken. That is for the coding agent.
 
@@ -45,7 +45,7 @@ promisesForFiles(promises, ["src/billing/refunds/policy.ts"]);
 // [{ promiseId: "refund-window-annual", reasons: [{ kind: "file", ... }] }]
 ```
 
-(Output shown for the refund promise in the [quick start](../../docs/quickstart.md).)
+(Illustrative matches for the refund promise in [the example file](../../examples/PROMISES.md).)
 
 ## Suggest anchors
 

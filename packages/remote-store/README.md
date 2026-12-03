@@ -11,7 +11,7 @@ const store = createStore(resolveConfig(process.env, process.cwd()));
 console.log((await store.list()).map(({ id }) => id));
 ```
 
-To select a hosted project, set `DIVINA_STORE=remote` or add a `divina.json` file to the repository root.
+To select a hosted project, set `DIVINA_STORE=remote` or add a `divina.json` file to the working directory.
 
 ```json
 {
@@ -64,7 +64,7 @@ if (impact.mode === "counts") {
 }
 ```
 
-Send paths and configured anchors as metadata, or use `reasons: []` to omit both. The finding input has fields for detector metadata and a business verdict. The client builds the payload from those fields and drops any extra fields, including excerpts. Keep summaries and verdicts in business terms. The project can expose either counts or a relative link depending on its exposure setting.
+Send paths and configured anchors as metadata, or use `reasons: []` to omit both. The finding input has fields for detector metadata and a business verdict. The client builds the payload from those fields and drops any extra fields, including excerpts. Keep summaries and verdicts in business terms. The project can expose either counts or a relative link depending on its exposure setting. Counts are non-negative integers or suppressed strings such as `"<5"`; render the value as returned. [Server impact policy](../../apps/server/README.md#impact-responses-and-privacy)
 
 With `promises:read` and `sync:write`, import the exported file and preserve the base hash used for comparison. After editing the Markdown locally, pass the edited file with that same base hash.
 

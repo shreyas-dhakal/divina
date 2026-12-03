@@ -2,7 +2,7 @@
 
 `PROMISES.md` lists what your software has promised customers and regulators, and which code those promises live in. Divina's detector reads it, and your coding agent reads the results through MCP.
 
-The format is v0. Expect additive changes until it is declared stable.
+Version 0 is implemented in the parser, validator and serializer. The hosted API reports the separate format version as `X-Divina-Format: 0`. Expect additive changes until the format is declared stable.
 
 ## Shape
 
@@ -35,7 +35,7 @@ Notes for humans can go here.
 | --- | --- | --- |
 | heading `## id` | yes | Stable id. Lowercase letters, digits, `-`, `_`, `.`; starts with a letter or digit. |
 | `promise` | yes | The promise in plain language. |
-| `source` | yes | Where it comes from: a clause, contract, call or ticket. Every finding cites this. |
+| `source` | yes | Where it comes from, such as a clause, contract, call or ticket. Local check output cites this. |
 | `severity` | yes | `block` (contracts, compliance), `review`, or `info`. Only `block` promises can be enforced. |
 | `owner` | no | Who decides when the promise itself must change (legal, product, ...). |
 | `enforce` | no | `true` makes `divina check --fail-on-enforced` and the GitHub Action fail when this promise is touched. Only valid with `severity: block`. Default false: Divina flags, it does not block. |
@@ -51,7 +51,7 @@ Lists are comma-separated. Wrap an item in backticks if it contains a comma: ``f
 
 ## Anchors
 
-The detector decides which promises a change *touches*. Your agent then decides whether the change *breaks* one. Anchors are how the detector knows. Any matching anchor makes the promise touched, and each finding says which anchor matched and on which line.
+The detector decides which promises a change *touches*. Your agent then decides whether the change *breaks* one. Anchors are how the detector knows. Any matching anchor makes the promise touched, and each finding says which anchor matched, the path, and the changed line when applicable.
 
 | Anchor | Matches |
 | --- | --- |
@@ -81,7 +81,7 @@ When the comment text is itself contractual (a licence header, a legal notice in
   - comments: include
 ```
 
-By default `symbols` match only changed lines. A change inside a long function, with the declaration above the hunk, therefore does not touch a promise anchored on that function's name. `headings: include` also matches the hunk heading, and a heading match is reported as `via: "hunk-heading"`. It is opt-in because the heading is the nearest preceding definition, not necessarily the one enclosing the change, so edits just after or just below the anchored function match too. On the project's own benchmark it recovered 8 misses and added 16 false alarms (see `packages/evals/FINDINGS.md`). Turn it on for a promise whose enforcement lives in one large function. Hunks that only change whitespace or comments never trigger it.
+By default `symbols` match only changed lines. A change inside a long function, with the declaration above the hunk, therefore does not touch a promise anchored on that function's name. `headings: include` also matches the hunk heading, and a heading match is reported as `via: "hunk-heading"`. It is opt-in because the heading is the nearest preceding definition, not necessarily the one enclosing the change, so edits just after or just below the anchored function match too. On the project's own benchmark it recovered 8 misses and added 16 false alarms (see [the benchmark findings](../packages/evals/FINDINGS.md)). Turn it on for a promise whose enforcement lives in one large function. Hunks that only change whitespace or comments never trigger it.
 
 "Whole word" means `30` matches `days: 30,` but not `130`, `30d` or `30.5`.
 
@@ -116,8 +116,8 @@ Rules:
 - Use whole-file `files` anchors only for files where any edit deserves review. They fire on every change in the file, including a comment or an editor modeline. For a single setting in a shared file, anchor the exact `keys` entry instead.
 - Add `ignore` for tests and fixtures, which mention every number.
 - `suggest_anchors` follows this guidance: it withholds a literal that also matches an unrelated line, and a whole-file anchor for a file with lines unrelated to the promise, and says why in its warnings. Anchors you already wrote are kept.
-- Let the agent propose anchors (MCP tool `suggest_anchors`), then confirm them once and set `confirmed: true`.
+- Let the agent propose anchors (MCP tool `suggest_anchors`), then preview and approve the local edit with [`divina anchors apply`](../packages/cli/README.md). Set `confirmed: true` after reviewing the resulting anchors.
 
 ## Legacy JSON
 
-A file whose name does not end in `.md` is read as a JSON array of the same fields (`anchors` as an object of arrays). It exists for older setups; new projects should use `PROMISES.md`.
+The local file reader treats `.md` and `.markdown` as Markdown regardless of case. Other extensions select a legacy JSON array of promise records. Use `PROMISES.md` for new projects.

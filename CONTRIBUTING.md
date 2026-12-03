@@ -1,57 +1,51 @@
 # Contributing to Divina
 
-Thanks for helping. Divina is early: the `PROMISES.md` format is v0 (implemented, but may still change additively), so expect some churn.
-
 ## Setup
 
-Requirements: Node 20 or newer, pnpm 12 (the version in `packageManager` in `package.json`; Corepack picks it up).
+Use Node.js 20 or newer and the pnpm 12 version pinned in [package.json](package.json). Install pnpm separately if your Node installation has no Corepack. Use PostgreSQL 16 or newer for the hosted server integration tests.
+
+From the repository root:
 
 ```sh
-corepack enable
-pnpm install
+pnpm install --frozen-lockfile
+pnpm build
+pnpm typecheck
 ```
 
-## Repo layout
+Run a dedicated local PostgreSQL instance and use a test operator account that can create databases and login roles. Each suite migrates a temporary database, connects the server as a restricted test role, and cleans up afterward. With a local instance that accepts your shell account over TCP:
 
-pnpm workspaces, TypeScript, ESM (NodeNext: relative imports need a `.js` extension), tests with vitest.
+```sh
+DATABASE_URL=postgresql://localhost/postgres pnpm test
+```
 
-| Path | Contents |
+For password authentication the URL pattern is `postgresql://USER:PASSWORD@127.0.0.1:5432/postgres`. Use test credentials and keep them out of Git. To run just the server tests, use the same `DATABASE_URL` with `pnpm --filter @divina/server test`. Without the URL, database-backed tests skip locally. CI requires it and runs the workspace checks on Node 20 and 22 with a PostgreSQL 16 service. For actually running the API, the runtime `DATABASE_URL` uses the restricted login and `DATABASE_ADMIN_URL` is used by migrate/bootstrap. [Server setup](apps/server/README.md#run-locally)
+
+If you use Docker for development Postgres, set a test password in your shell and start a disposable instance. The equivalent service configuration is in [CI](.github/workflows/ci.yml).
+
+```sh
+export POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+docker run --rm --name divina-test-postgres -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD postgres:16
+```
+
+Use the generated password in the URL pattern with user `postgres` once the instance is ready. Omit this step if you already have a test Postgres running.
+
+## Repository layout
+
+The pnpm workspace uses TypeScript with NodeNext ESM and Vitest. Use `.js` extensions on relative ESM imports.
+
+| Path | Purpose |
 | --- | --- |
-| `packages/spec` | Promise types, schema, parser, validator |
-| `packages/core` | `PromiseStore`, `LocalStore`, detector |
-| `packages/mcp` | MCP server |
-| `packages/cli` | `divina` CLI |
-| `skills/divina` | Agent skill |
-| `action/` | GitHub Action |
-| `docs/` | Documentation: [quick start](docs/quickstart.md), [format](docs/promises-format.md), [agents](docs/agents/README.md), [architecture](docs/architecture.md) |
+| `packages/spec`, `packages/core` | Format, parsing and validation, store contract, diff detection and suggestions |
+| `packages/cli`, `packages/mcp`, `packages/remote-store` | CLI, stdio tools, store configuration and typed hosted HTTP client |
+| `packages/evals`, `packages/importers` | Deterministic detector benchmark and server-only candidate extraction |
+| `action/`, `skills/divina/` | GitHub Action and coding-agent instructions |
+| `apps/server`, `apps/web`, `apps/site` | Hosted API and migrations, web catalogue and token settings, public site |
+| `infra/`, `docs/` | Compose and runtime grants, reference docs and pilot materials |
 
-Background: [PLAN.md](PLAN.md) (how it is built) and `divina concept.md` (why).
+## Tests and pull requests
 
-## Commands
-
-Run from the repo root:
-
-```sh
-pnpm build      # build every package
-pnpm typecheck  # type-check every package
-pnpm test       # run every package's tests
-```
-
-CI runs all three on Node 20 and 22 for every push and PR to `main`.
-
-## Principles
-
-- **No LLM inside Divina.** No model calls, no API keys. The coding agent judges; Divina supplies promises and a deterministic detector.
-- **Detector decides relevance; the agent decides violation.** Keep the detector's output to "touched, and why".
-- **Flag by default.** Blocking is opt-in per promise (`enforce: true`).
-- **Never move a free feature into a paid tier.** Paid features touch a business system or involve a second person.
-- **One interface, two backends.** Read promises through `PromiseStore` only.
-
-## Pull requests
-
-- Branch from `main`; keep PRs small and focused.
-- `pnpm build && pnpm typecheck && pnpm test` must pass.
-- Add or update tests; detector changes need fixtures with known touched and untouched diffs.
-- Do not change the core contract types (`PromiseStore`, `Diff`, `Match`, `Detect`, `PromisesForFiles`, `ParseUnifiedDiff` in `packages/core/src/index.ts`) without discussing it first: the MCP server, CLI and action depend on them.
-- Do not add behaviour that depends on a specific `PROMISES.md` syntax outside `packages/spec`.
-- Describe what changed and why in the PR body.
+- Attach an `error` listener immediately to **every** `pg.Pool` created in a server test, including control, owner, runtime and auxiliary pools. The test pattern is `pool.on("error", ignorePoolError)`. Idle clients can emit errors during teardown. Keep query failures observable, close pools before dropping the test database, and leave the pool-handler guard enabled. [Server test examples](apps/server/test/server.test.ts)
+- Investigate flakes with the failing Node version and database setup. Fix lifecycle and ordering issues at the source. For noisy performance checks, preserve the size-ratio bound and document bounded retries or justified ceiling changes. The current adversarial parser and detector checks use a 10× input increase with a ratio below 30×, and allow up to three retries for timing noise. [Parser performance tests](packages/spec/test/perf-parse.test.ts)
+- Add or update touched and untouched fixtures when detector behavior changes. Keep parsing rules inside spec. Preserve the core contracts `PromiseStore`, `Diff` and `Match`. The detector reports matches, and the agent or reviewer judges the change.
+- Keep spec, core, MCP, CLI, Action and remote-store model-free. Models run only through server-side document import and require subsequent human confirmation. Keep local capabilities available and enforcement opt-in per promise.
+- Run the full checks above before opening a PR and describe the changes and verification. When an Action change or bundled dependency changes the checked-in bundle, regenerate it with `pnpm --filter @divina/action build` after building workspace dependencies. Commit `action/dist/index.cjs` and update `action/dist/THIRD_PARTY_LICENSES.txt` when bundled dependencies change. [Action development](action/README.md#development)

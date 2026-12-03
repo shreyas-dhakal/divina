@@ -1,6 +1,6 @@
 # Divina hosted server
 
-M1 serves published promises and their project-specific anchors over HTTP. The detector runs in the client. The server uses Fastify for routing, content parsing, body limits and JSON logging, and `pg` for explicit SQL and transaction control. Numbered SQL migrations keep ownership and row-level security visible at the database boundary.
+The API serves published promises and project anchors, with repository sync, findings, account CSV and impact, approvals, audit and document import. The detector runs in the client. The server uses Fastify for routing, content parsing, body limits and JSON logging, and `pg` for explicit SQL and transaction control. Numbered SQL migrations keep ownership and row-level security visible at the database boundary.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ Use Node 20 or later and PostgreSQL 16 or later. Run the commands from the repos
    pnpm --filter @divina/server migrate
    ```
 
-3. Connect to the new database as the operator and grant the runtime login its M1 privileges.
+3. Apply the [current runtime grants](../../infra/scripts/runtime-grants.sql) to the migrated database as the operator. The SQL below is the historical M1 subset. The runtime grants file supersedes all incremental grant examples on this page.
 
    ```sql
    grant usage on schema public to divina_app;
@@ -40,7 +40,7 @@ Use Node 20 or later and PostgreSQL 16 or later. Run the commands from the repos
    curl http://127.0.0.1:3000/healthz
    ```
 
-The runtime checks that its Postgres role is subject to RLS. Tokens carry public org and token UUID selectors and a randomly generated secret. The server initially sets the candidate tenant locally to look up the token, then verifies its SHA-256 hash with a constant-time comparison. Every resource query runs in that same transaction under the verified tenant, with the requested org and project checked against the credential. The database stores the hash and a display prefix. Each token expires and can be revoked in the database by the operator. Request logs contain generated request IDs and response statuses. Rate limits are per token per server process, at 600 requests per minute.
+The runtime checks that its Postgres role is subject to RLS. Tokens carry public org and token UUID selectors and a randomly generated secret. The server initially sets the candidate tenant locally to look up the token, then verifies its SHA-256 hash with a constant-time comparison. Every resource query runs in that same transaction under the verified tenant, with the requested org and project checked against the credential. The database stores the hash and a display prefix. Each token expires and can be revoked through token management or by the database operator. Request logs contain generated request IDs and response statuses. Rate limits are per token per server process, at 600 requests per minute.
 
 ## API
 
@@ -55,7 +55,7 @@ Project routes are under `/v1/orgs/{org}/projects/{project}` and use `Authorizat
 | `PUT /promises/{id}` | `admin` and `promises:write` | Replaces the record with a new revision and returns `200`. Body and path IDs must match. |
 | `GET /healthz` (server root) | Public | Checks database connectivity. |
 
-M1's admin write is the human publication step. The detector and export read active promises with a project anchor revision. An admin may supply the project's anchors when publishing or editing before repo sync exists. The optional `anchors.confirmed` flag describes review of those anchors. An active record can also have no anchor fields.
+Admin API publication uses `admin` plus `promises:write`. The detector and export read active promises with a project anchor revision. An admin may supply the project's anchors when publishing or editing through the admin publication API. The optional `anchors.confirmed` flag describes review of those anchors. An active record can also have no anchor fields.
 
 Writes accept a JSON PromiseRecord within 64 KiB. Each record must serialize to PROMISES.md v0 and reparse without changes. For example, the current format interprets `value` strings such as `"42"` as numbers, so the API rejects those values. Collection validators cover the project's complete revision set and stay consistent across pages. Read responses support `If-None-Match`. Errors use RFC 9457 JSON with a stable `code`. Rate-limited responses include `Retry-After`.
 
@@ -72,7 +72,7 @@ Use a connection URL with a username and password if your local instance require
 
 ## Repository sync
 
-Run the migrations and add these grants to the M1 runtime privileges to enable sync writes.
+The current [runtime grants](../../infra/scripts/runtime-grants.sql) include sync access. The SQL below describes the earlier incremental grants.
 
 ```sql
 grant select (org_id, owner, group_id) on owner_routes to divina_app;
@@ -104,7 +104,7 @@ An unrecognized base returns `409 unknown_base_hash` with the current hash in `X
 
 `PUT /promises/{id}/anchors` accepts either `sync:write` or `promises:write`. Send `{ "anchors": { ... } }` to replace the project's anchors or `{ "anchors": null }` to clear them. Use the numeric `X-Divina-Anchor-Revision` from `GET /promises/{id}` as a quoted `If-Match` value, for example `If-Match: "1"`. The route returns `{ id, anchors, revision }` and an ETag for the returned anchor revision. A missing precondition returns `428`. A stale revision returns `412` with the current anchor ETag.
 
-Both sync writes accept `Idempotency-Key` and use the 64 KiB request limit. JSON requests can include `repoSha` (a full Git commit SHA) and `confirmedBy` (the reported commit author). A new confirmed anchor revision records that provenance and appends an `anchors.confirmed` audit event. In the absence of an author, the authenticated token is recorded as the confirmer. Confirmation records what the repo reported.
+Both sync writes accept `Idempotency-Key` and use the 64 KiB request limit. JSON requests can include `repoSha` (a full Git commit SHA) and `confirmedBy` (the reported commit author). A new confirmed anchor revision records the reported provenance and appends an `anchors.confirmed` audit event attributed to the authenticated token. The optional author is provenance.
 
 ## Findings and account impact
 
@@ -120,7 +120,7 @@ Both sync writes accept `Idempotency-Key` and use the 64 KiB request limit. JSON
 
 An organization-wide token has no project restriction. Bootstrap issues project-restricted tokens. Operators can issue organization-wide tokens using `issueToken(pool, orgId, null, scopes)` from the server bootstrap module.
 
-Apply migration 0020 and extend the runtime role's grants.
+Migration 0020 introduces findings and impact. The [current runtime grants](../../infra/scripts/runtime-grants.sql) cover these routes. The SQL below is the historical subset.
 
 ```sql
 grant select on accounts, promise_account_scope, findings, finding_matches, check_idempotency_keys to divina_app;
@@ -180,7 +180,7 @@ The optional JSON `POST` body has shape `{ "promiseIds": ["refund-window-annual"
   "promises": [{
     "id": "refund-window-annual",
     "accounts": {"inScope": 412},
-    "conflicting": {"count": 3},
+    "conflicting": {"count": "<5"},
     "warnings": []
   }]
 }
@@ -213,7 +213,7 @@ with credential as (
 select c.bearer from credential c join stored using (org_id, user_id);
 ```
 
-Use the same M1 runtime role. After migration, grant the additional privileges below. The migration owner needs to be able to discover maintenance work across orgs. The runtime performs each expiry and delivery attempt in a separate tenant-scoped transaction. Granting execution of the discovery function enables the five-second background maintenance loop. Keep these credentials and the database role restricted to trusted server processes.
+The [current runtime grants](../../infra/scripts/runtime-grants.sql) supersede the historical subset below and enable the five-second maintenance loop. The runtime discovers pending work through a restricted function, uses tenant-scoped transactions to handle it, and releases the claim transaction before outbound webhook I/O.
 
 ```sql
 grant select on approvals, approval_decisions, approval_sessions, memberships, groups, group_members,
@@ -273,9 +273,9 @@ select approval_exception_active($1, $2, $3, $4, $5) as "exceptionActive";
 
 When a route has a webhook, the server queues `requested` and `decided` events. A pending request triggers one reminder after a day and one escalation to the fallback webhook after two days, where those destinations are configured. Payloads contain the approval ID, promise slug, one-line agent summary, PR link, impact counts and decision path. Treat the summary as untrusted text. The webhook uses HTTPS with a validated, pinned DNS address. Redirect responses terminate the delivery. The server retries transport errors, HTTP 429 and 5xx after five and ten seconds, and records each attempt. A removed route or reassigned group cancels delivery to that route. Receivers can deduplicate at-least-once deliveries using `X-Divina-Delivery`.
 
-Verify `X-Divina-Signature` by computing HMAC-SHA256 over the exact received body bytes using the decoded 32-byte project secret, then comparing with the hex digest after the `sha256=` prefix. Secret rotation affects later delivery attempts.
+Verify the timestamped `X-Divina-Signature` and deduplicate `X-Divina-Delivery` as described in [Hardening](#hardening). Automated tests cover signing and delivery with controlled transports. Live HTTPS delivery remains unverified.
 
-Audit events are appended transactionally for approval lifecycle changes, votes, routing, delivery attempts, and token and promise writes. Each export row includes `hash` and `prevHash` as hex strings plus the exact `canonical` JSON string used to hash the row. Compute SHA-256 over the previous hash's decoded bytes (empty for the first event), followed by UTF-8 bytes of `canonical`. Sequence numbers are global and may have gaps. The server also compares the final row to the independently stored org checkpoint to detect a missing tail. Update, delete and truncate are blocked at the database boundary.
+Audit events are appended transactionally for approval lifecycle changes, votes, routing, delivery attempts, and token and promise writes. Each export row includes `hash` and `prevHash` as hex strings plus the exact `canonical` JSON string used to hash the row. Compute SHA-256 over the previous hash's decoded bytes (empty for the first event), followed by UTF-8 bytes of `canonical`. Sequence numbers are global and may have gaps. The server also compares the final row to the independently stored org checkpoint to detect a missing tail. The database blocks update, delete and truncate for the runtime role. The owner can rewrite the rows and their checkpoint, so external tamper evidence remains open.
 
 ## Document import (M4)
 
@@ -289,7 +289,7 @@ POST sources -> POST sources/{id}/extract -> (background job) -> candidates: pro
 
 ### Endpoints
 
-All under `/v1/orgs/{org}/projects/{project}`. They need **both** `admin` and `promises:write`: source text and quotes can be contract content, so a read-only detector token (`promises:read`) gets `403`. Design section 1.4 says these are session-only; until the web login exists the admin token is the human step, as for `POST /promises`. Errors are `application/problem+json` with a stable `code`. Mutating routes accept `Idempotency-Key`.
+All under `/v1/orgs/{org}/projects/{project}`. They need **both** `admin` and `promises:write`: source text and quotes can be contract content, so a read-only detector token (`promises:read`) gets `403`. The operator supplies the bearer for this review flow, as for `POST /promises`. Interim web login does not implement human sessions for these routes. Errors are `application/problem+json` with a stable `code`. Mutating routes accept `Idempotency-Key`.
 
 | Route | Behavior |
 | --- | --- |
@@ -302,7 +302,7 @@ All under `/v1/orgs/{org}/projects/{project}`. They need **both** `admin` and `p
 | `POST /candidates/{id}/confirm` | Optionally with the same edit fields. Publishes through the same `writePromise` path as `POST /promises`, with `origin: "import"`, links `promise_sources` to the quote, and stores `token:<id>` as `resolved_by_actor`. `201`; confirming again returns `200 replay: true` and writes nothing. Id collision is `409 promise_exists`; fix with an edited `id`. |
 | `POST /candidates/{id}/reject` | Body `{ reason }`. The clause is remembered: re-importing the document does not propose it again. |
 
-**Imported promises are not enforced.** Confirming sets no `enforce` and no anchors, so the promise is listed (`severity` as reviewed) but nothing blocks on it until anchors are confirmed in the repo and a person sets `enforce: true` on a `block` promise. Importers never set either.
+**Imported promises are not enforced.** Confirming sets no `enforce` and no anchors, so the promise is listed (`severity` as reviewed) but nothing blocks on it until matching anchors exist and a person sets `enforce: true` on a `block` promise. Importers never set either.
 
 ### Flags, configuration and limits
 
@@ -333,15 +333,15 @@ Re-import: a clause already proposed, confirmed or rejected for the same source 
 
 ### Audit
 
-Every resolution records the actor (`token:<id>`) and time on the candidate (`resolved_by_actor`, `resolved_at`, `edited_by`), and the promise revision's `created_by` carries the same actor, exactly as `POST /promises` does. Creating the promise on confirm writes `promise.created`, `promise.revised` and `anchors.revised` events to the hash-chained `audit_events` through the database triggers from `0030_approval_audit.sql`, attributed to the same `token:<id>`. Candidate edits, rejections and the confirm/reject decision itself are recorded on the candidate row only, not in `audit_events` (the runtime role cannot call `append_audit_event`).
+Every resolution records the actor (`token:<id>`) and time on the candidate (`resolved_by_actor`, `resolved_at`, `edited_by`), and the promise revision's `created_by` carries the same actor, exactly as `POST /promises` does. Creating the promise on confirm writes `promise.created`, `promise.revised` and `anchors.revised` events to the hash-chained `audit_events` through the database triggers from `0030_approval_audit.sql`, attributed to the same `token:<id>`. Candidate edits, confirmations and rejections also append audit events with the authenticated token as the actor.
 
 ### Not done
 
-Approver role for confirming `block` promises (no roles on tokens yet), per-source group visibility, encrypted storage of restricted text (stored as plain text in Postgres, rely on disk/database encryption), PDF/DOCX/paste-clause input, the review UI, support-ticket importer, extraction-quality numbers from a real model (only the fake-client harness in `packages/importers` exists).
+Approver role for confirming `block` promises (no roles on tokens yet), per-source group visibility, encrypted storage of restricted text (stored as plain text in Postgres, rely on disk/database encryption), PDF/DOCX parsing, the review UI, support-ticket importer, extraction-quality numbers from a real model (the existing harness has been run with recorded model responses).
 
 ### Database grants for the runtime role
 
-Add to the M1 grants:
+The [current runtime grants](../../infra/scripts/runtime-grants.sql) supersede this historical import subset:
 
 ```sql
 grant select, insert on source_documents, imports, import_candidates, import_unconverted to divina_app;
@@ -357,7 +357,7 @@ Migration `0040_import_pipeline.sql` extends `source_documents`, `imports` and `
 
 Used by the web app's Settings > Tokens screen. Routes are under `/v1/orgs/{org}/tokens` and require a bearer token with the `admin` scope. The org comes from the token; the slug in the path must match it. Responses are `Cache-Control: no-store`.
 
-Design section 1.4 lists these routes as "session, admin". There is no session or SSO yet, so an admin API token authenticates them today. The web app holds that token in a server-side session (see `apps/web/README.md`).
+Design section 1.4 lists these routes as "session, admin". An admin API token authenticates these routes today. The web app seals it in its interim session cookie. [Web sign-in](../web/README.md#sign-in-is-interim)
 
 | Route | Behavior |
 | --- | --- |
@@ -369,11 +369,11 @@ Rules:
 
 - **No escalation.** A token can only mint tokens whose scopes are a subset of its own (`403 scope_escalation`).
 - **Project-restricted admins** can only create tokens restricted to their own projects, and only list or revoke tokens restricted to those projects.
-- **Audit.** Migration `0050` records `created_by_token` and `revoked_by_token` on `api_tokens`; creation and revocation are also logged (`event`, actor token id, token id; never the name or secret). The hash-chained `audit_events` table is not written yet.
-- **`lastUsedAt`** is returned but is always `null` today: bearer authentication does not record last use yet.
+- **Audit.** Migration `0050` records `created_by_token` and `revoked_by_token` on `api_tokens`; creation and revocation are also logged (`event`, actor token id, token id; never the name or secret). Create and revoke operations append hash-chained `audit_events`.
+- **`lastUsedAt`** can be `null` before first use. Successful requests update it at most once per five minutes when the runtime has the current grants.
 - Migration `0051` adds `token_idempotency` with the same RLS policy as the other tenant tables.
 
-The runtime role needs these grants in addition to the ones in "Run locally":
+The [current runtime grants](../../infra/scripts/runtime-grants.sql) supersede this historical token subset:
 
 ```sql
 grant select, insert on token_idempotency to divina_app;
@@ -399,6 +399,6 @@ Impact `accounts.inScope` and `conflicting.count` are either non-negative intege
 
 Set `DIVINA_WEBHOOK_ENCRYPTION_KEY` to a stable, randomly generated 32-byte base64url key from your deployment secret manager. All API and maintenance instances must share the key. The database stores AES-256-GCM ciphertext bound to the organization and project. After migration, configure fresh signing secrets for existing webhooks through the routing endpoint. Rotate the corresponding receiver secrets too. Keep the wrapping key outside database backups and preserve it across restarts. When rotating it, re-enter each signing secret and replace historical backups that still contain cleartext keys. Without a key, configuring a secret returns `503` and webhook delivery pauses.
 
-The current signature format supersedes the original body-only signature described above. Receivers should parse `X-Divina-Signature: t=<unix-seconds>,v1=<hex>` and reject timestamps more than five minutes from their clock. Compute HMAC-SHA256 with the webhook signing secret over the timestamp, a period, `X-Divina-Delivery`, a period, and the exact raw body bytes. Compare signatures in constant time and deduplicate authenticated delivery IDs within the tolerance window. Deploy the receiver update before enabling the new signer.
+The timestamped signature binds each delivery ID and its payload. Receivers should parse `X-Divina-Signature: t=<unix-seconds>,v1=<hex>` and reject timestamps more than five minutes from their clock. Compute HMAC-SHA256 with the webhook signing secret over the timestamp, a period, `X-Divina-Delivery`, a period, and the exact raw body bytes. Compare signatures in constant time and deduplicate authenticated delivery IDs within the tolerance window. Deploy the receiver update before enabling the new signer.
 
 The API sends `nosniff`, frame denial, a no-referrer policy, a restrictive content security policy, and HSTS over HTTPS. The response format header identifies the wire format. 5xx logs include request ID and status only. Grant `update (last_used_at)` on `api_tokens` to the runtime role to record successful token use at most once per five minutes and show it as `lastUsedAt` in token listings.

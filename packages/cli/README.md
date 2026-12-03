@@ -1,8 +1,8 @@
 # @divina/cli
 
-The `divina` command: create, validate and list your `PROMISES.md`, and check a diff against it. It is deterministic and makes no model calls.
+The `divina` command: create, validate and list promises, check diffs, suggest and apply anchors, sync with hosted projects, and report findings. It is deterministic and makes no model calls.
 
-> Not on npm yet. Until it is published, build from a checkout (`pnpm install && pnpm build` at the repo root) and run `node packages/cli/dist/index.js <command>` wherever this page says `divina`. Once published: `npx @divina/cli <command>`. Needs Node 20+.
+> Not on npm yet. Until it is published, build from a checkout (`pnpm install && pnpm build` at the repo root) and run `node /absolute/path/to/divina/packages/cli/dist/index.js <command>` wherever this page says `divina`. Once published: `npx @divina/cli <command>`. Needs Node 20+.
 
 See the [quick start](../../docs/quickstart.md) for the full walk-through and [the format](../../docs/promises-format.md) for `PROMISES.md`.
 
@@ -14,11 +14,11 @@ Creates `PROMISES.md` in the current directory with a template (the example prom
 
 ### `divina validate [--file <path>]`
 
-Validates a **local** promises file only. It never reads a server and ignores `--store`; if your environment or `divina.json` selects a hosted project it says so on stderr (`divina: validate only checks the local file; promises on the server are not validated`). Parses the file and reports every problem as `file:line: message`, then the error count. On success prints `<path>: N promise(s), valid.`
+Validates a **local** promises file. `--file` selects a different file. If the resolved configuration selects a hosted project, it says on stderr `divina: validate only checks the local file; promises on the server are not validated`. Markdown diagnostics include `file:line: message`, followed by the error count. On success prints `<path>: N promise(s), valid.`
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--file <path>` | `PROMISES.md` | Promises file. A name not ending in `.md` is read as legacy JSON. |
+| `--file <path>` | `PROMISES.md` | Promises file. Case-insensitive `.md` and `.markdown` extensions select Markdown. Other names select legacy JSON. |
 
 ### `divina list [store options]`
 
@@ -97,7 +97,7 @@ refund: updated
 
 ## Choosing the store
 
-`list` and `check` read `PROMISES.md` by default, exactly as before. A hosted project is used only when you ask for it: `--store remote`, `DIVINA_STORE=remote`, or `"store": "remote"` in a `divina.json` at the repo root. **A token alone never switches the store.** Settings resolve flag, then environment, then `divina.json`, then default.
+`list` and `check` read `PROMISES.md` by default, exactly as before. A hosted project is used only when you ask for it: `--store remote`, `DIVINA_STORE=remote`, or `"store": "remote"` in a `divina.json` in the current working directory. **A token alone never switches the store.** Settings resolve flag, then environment, then `divina.json`, then default.
 
 | Flag | Environment | `divina.json` | Meaning |
 | --- | --- | --- | --- |
@@ -215,7 +215,7 @@ JSON (`--format json`), same run:
 ## Use in scripts
 
 ```sh
-divina check --base origin/main --fail-on-enforced --format json > divina.json
+divina check --base origin/main --fail-on-enforced --format json > check-result.json
 ```
 
 For pull requests, the [GitHub Action](../../action/README.md) does this and comments on the PR.
