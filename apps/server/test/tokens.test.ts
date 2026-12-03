@@ -3,11 +3,14 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
+import { installRuntimeGrants } from "./runtime-grants.js";
 import { buildServer } from "../src/server.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl && process.env.CI) throw new Error("DATABASE_URL is required for server tests in CI");
 if (!databaseUrl) console.warn("Skipping token management tests because DATABASE_URL is unset");
+
+const ignorePoolError = (): void => {};
 
 describe.skipIf(!databaseUrl)("token management with PostgreSQL", () => {
   const suffix = randomBytes(6).toString("hex");
@@ -28,24 +31,20 @@ describe.skipIf(!databaseUrl)("token management with PostgreSQL", () => {
   beforeAll(async () => {
     const adminUrl = new URL(databaseUrl!);
     control = new Pool({ connectionString: adminUrl.href });
+    control.on("error", ignorePoolError);
     const password = randomBytes(32).toString("hex");
     await control.query(`create database ${database}`);
     await control.query(`create role ${role} login password '${password}'`);
     adminUrl.pathname = `/${database}`;
     owner = new Pool({ connectionString: adminUrl.href });
+    owner.on("error", ignorePoolError);
     await migrate(owner);
-    await owner.query(`grant usage on schema public to ${role};
-      grant select on orgs, projects, api_tokens, promise_sources,
-        promises, promise_revisions, promise_anchors, idempotency_keys, token_idempotency to ${role};
-      grant insert on promises, promise_revisions, promise_anchors, idempotency_keys, token_idempotency to ${role};
-      grant update (current_rev) on promises to ${role};
-      grant update (response) on idempotency_keys to ${role};
-      grant insert on api_tokens to ${role};
-      grant update (revoked_at, revoked_by_token) on api_tokens to ${role}`);
+    await installRuntimeGrants(owner, role);
     const appUrl = new URL(adminUrl);
     appUrl.username = role;
     appUrl.password = password;
     pool = new Pool({ connectionString: appUrl.href, max: 2 });
+    pool.on("error", ignorePoolError);
     const acme = await bootstrap(owner, "acme", "web", ["promises:read", "admin"]);
     admin = acme.token;
     reader = await issueToken(owner, acme.orgId, acme.projectId, ["promises:read"]);

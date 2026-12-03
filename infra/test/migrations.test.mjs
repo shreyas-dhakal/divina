@@ -72,7 +72,8 @@ test("the packaged migration CLI works from another directory and reapplies runt
       for (const statement of [
         "select * from api_tokens",
         "update api_tokens set token_hash = null",
-        "insert into api_tokens default values",
+        "update api_tokens set scopes = array['admin']",
+        "insert into api_tokens (created_by) values (null)",
         "delete from api_tokens",
         "select * from users",
         "insert into users default values",

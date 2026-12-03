@@ -6,7 +6,7 @@ The [hosted design](../docs/hosted/design.md#74-deployment-options-and-soc-2) us
 
 The migration and bootstrap commands use the owner connection, `DATABASE_ADMIN_URL`, assembled from `POSTGRES_PASSWORD`. The API uses `DATABASE_URL`, assembled from the separate `DIVINA_DB_PASSWORD` for the restricted `divina_app` login. The migrator includes the numbered SQL files and applies [the runtime grants](scripts/runtime-grants.sql) in the migration transaction on every run.
 
-The web app serves the local promise catalogue from the example packaged in its image. API clients use the Postgres-backed catalogue under `/v1`. Each stack has its own database, and the operator provisions its organisation explicitly with bootstrap. The current server has no single-organisation enforcement or web session provisioning.
+The web app defaults to the example catalogue packaged in its image. Enable the server-backed catalogue with `DIVINA_WEB_SOURCE=server`, the bootstrap slugs in `DIVINA_ORG` and `DIVINA_PROJECT`, and a separate `DIVINA_SESSION_SECRET` generated with `openssl rand -hex 32`. Serve it over HTTPS and paste a project-scoped admin token at `/login`. Bootstrap can issue this token with `promises:read,admin`. API clients use the Postgres-backed catalogue under `/v1` in either mode. Each stack has its own database, and the operator provisions its organisation explicitly with bootstrap. The server does not enforce a one-organisation limit.
 
 ## Installation
 
@@ -82,6 +82,7 @@ The detector runs on developer machines or CI. The Divina API receives promise r
 
 - Keep Docker and all image versions patched. Restrict host access, Docker socket access and inbound ports. Keep API, web and database ports unpublished.
 - Keep the API on the dedicated `divina_app` role. In this bundle, the Postgres administrator owns migrations and runs backups and restores. The app role is subject to RLS and has explicit grants for the current schema. It has no access to `users` or migration history. Machine and human authentication use read access to their RLS-protected credential columns. Sync can append audit events, and existing events cannot be updated or deleted by the app role.
+- Token Settings also needs to list token metadata, insert a new token with its hash, and update the revocation fields. The runtime cannot replace a stored hash, edit a token's scopes or delete token rows.
 - Human authentication currently reads `approval_sessions.org_id`, `user_id`, `secret_hash`, `revoked_at` and `expires_at` and joins `memberships` for the role. The runtime has read privileges for those columns and cannot issue, change or delete sessions. Removing direct session reads requires a migration and a change to `authenticateHuman` in `apps/server/src/audit.ts`. Use an owner-owned `SECURITY DEFINER` lookup with a fixed search path that checks the candidate org against the transaction tenant, matches the supplied hash for an unrevoked, unexpired session, joins the membership on both org and user, and returns only org ID, user ID and role. Revoke public execution and direct runtime reads of `approval_sessions`, and grant runtime execution of this lookup alone.
 - Restrict access to Compose secrets and database dumps. Avoid sharing rendered Compose output because it expands credentials. Enable disk and backup encryption, and protect object-store keys separately.
 - Review identity and token scopes, configure token expiry and rotation, and restrict outbound connections. The database and shared application networks are internal. The API also joins an egress network for configured outbound HTTPS webhooks and document fetches. Restrict outbound destinations using your host or network policy.
@@ -101,11 +102,12 @@ Local macOS with Node 26.12.0, pnpm 12.25.1, PostgreSQL 18.4 and Docker Compose
   the Caddy profile, and checked the three shell scripts with `sh -n`.
 - Ran the server Dockerfile's pnpm build and deploy commands and the web
   Dockerfile's standalone Next.js build in separate local build contexts.
-- Ran `init-postgres.sh` against a scratch database, applied all six migrations
+- Ran `init-postgres.sh` against a scratch database, applied all eight migrations
   twice with the packaged CLI and `DATABASE_ADMIN_URL`, and checked the
   runtime grants. Ran bootstrap, served the API with `DATABASE_URL`, and got
   HTTP 200 from `/healthz` and an authenticated promises request. The local
-  standalone web bundle returned HTTP 200 from `/` and `/promises`.
+  standalone web bundle returned HTTP 200 from `/` and `/promises` in local
+  mode and from `/login` and authenticated `/settings/tokens` in server mode.
 - Ran local `pg_dump --format=custom` and `pg_restore --single-transaction`
   and checked that the restored scratch database contained the bootstrap token
   record.

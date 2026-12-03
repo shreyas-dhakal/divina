@@ -61,6 +61,12 @@ services:
       dockerfile: infra/docker/Dockerfile.web
     restart: unless-stopped
     security_opt: [no-new-privileges:true]
+    environment:
+      DIVINA_WEB_SOURCE: ${DIVINA_WEB_SOURCE:-local}
+      DIVINA_SERVER_URL: http://server:8080
+      DIVINA_ORG: ${DIVINA_ORG:-}
+      DIVINA_PROJECT: ${DIVINA_PROJECT:-}
+      DIVINA_SESSION_SECRET: ${DIVINA_SESSION_SECRET:-}
     networks: [application]
     depends_on:
       server:

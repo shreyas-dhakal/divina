@@ -9,6 +9,14 @@ grant usage on schema public to divina_app;
 -- Machine and human authentication use these columns behind tenant RLS.
 grant select (id, org_id, token_hash, scopes, project_ids, revoked_at, expires_at, created_by)
   on api_tokens to divina_app;
+-- Token Settings lists safe metadata, issues new hashes and records revocation.
+-- Existing hashes and scopes are immutable to the runtime.
+grant select (name, kind, prefix, created_at, last_used_at) on api_tokens to divina_app;
+grant insert (id, org_id, name, kind, prefix, token_hash, scopes, project_ids, expires_at, created_by_token)
+  on api_tokens to divina_app;
+grant update (revoked_at, revoked_by_token) on api_tokens to divina_app;
+grant select (org_id, token_id, key, request_hash) on token_idempotency to divina_app;
+grant insert (org_id, token_id, key, request_hash, created_token_id) on token_idempotency to divina_app;
 grant select (org_id, user_id, secret_hash, revoked_at, expires_at) on approval_sessions to divina_app;
 grant select (org_id, user_id, role) on memberships to divina_app;
 grant select (id, slug) on orgs to divina_app;

@@ -110,7 +110,7 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 - Where: `infra/scripts/init-postgres.sh:10` (`ALTER DEFAULT PRIVILEGES … GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO divina_app`). The tests and the README grant column-level privileges; the compose stack does not, so the deployed privilege set is never tested.
 - Observed with the compose-style grants: RLS still isolated tenants (below), the app role cannot execute the definer functions, and an `audit_events` insert without a tenant is rejected by RLS. But `users` (email PII) has no RLS and is fully writable, and `api_tokens`, `approval_sessions` and `memberships` can be rewritten by any SQL executed as the app role (for example after a future injection bug).
 - Fix: replace default privileges with the README's explicit grants, plus `revoke` on `users` and `schema_migrations`.
-- Status: The bundle revokes the previous blanket defaults and applies explicit grants. Human authentication still requires tenant-scoped reads of the session lookup columns.
+- Status: The bundle revokes the previous blanket defaults. The API tests use the deployed grants. Human authentication still reads the RLS-scoped session lookup columns. Token management can insert new hashes and set revocation fields, and cannot replace existing hashes or scopes.
 
 ### F-09 (Low): no statement timeout; DB connection held during outbound HTTP
 
