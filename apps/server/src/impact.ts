@@ -127,9 +127,9 @@ function postInput(body: unknown): { ids: string[]; proposed: Proposed } {
   return { ids, proposed: proposed as Proposed };
 }
 
-export function registerImpact(app: FastifyInstance, withOrg: WithOrg, withProject: WithProject): void {
+export function registerImpact(app: FastifyInstance, projectRoute: string, withOrg: WithOrg, withProject: WithProject): void {
   const orgRoute = "/v1/orgs/:org/impact";
-  app.get<{ Params: { org: string; project: string } }>("/v1/orgs/:org/projects/:project/impact", async (request, reply) => {
+  app.get<{ Params: { org: string; project: string } }>(`${projectRoute}/impact`, async (request, reply) => {
     const result = await withProject(request, ["impact:read"], async (client, token, project) => {
       const ids = queryIds(request.query);
       if (await projectImpactMode(client, token.org_id, project) === "link-only") return impactLink(request.params.org, ids);
@@ -150,7 +150,7 @@ export function registerImpact(app: FastifyInstance, withOrg: WithOrg, withProje
       requireOrgWide(token);
       const { ids, proposed } = postInput(request.body);
       return countImpact(client, token.org_id, await promiseRevisions(client, token.org_id, ids), proposed);
-    });
+    }, true);
     return reply.header("cache-control", "no-store").send(result);
   });
 }

@@ -1,0 +1,13 @@
+diff --git a/src/pricing/policy.ts b/src/pricing/policy.ts
+index 7e9d270..a0c8206 100644
+--- a/src/pricing/policy.ts
++++ b/src/pricing/policy.ts
+@@ -12,7 +12,7 @@ export function applyStarterSeatPriceCents({ customer, usesPublishedPrice }: { c
+   return customer.isActive && usesPublishedPrice;
+ }
+ 
+-export const policyFooter = "end of policy";
++export const policyFooter = "end of terms";
+ 
+ export function describeFooter(prefix: string) {
+   const text = prefix;

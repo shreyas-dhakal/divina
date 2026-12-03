@@ -44,3 +44,19 @@ export function thresholdFailures(scores: Scores, thresholds: Thresholds): (keyo
     return value === null || value < thresholds[metric];
   });
 }
+
+/** Floors and ceiling for the all-pairs scores (known-gap pairs included). */
+export interface AllPairsThresholds {
+  precision: number;
+  recall: number;
+  /** Maximum tolerated false-alarm rate. */
+  falseAlarmRate: number;
+}
+
+export function allPairsFailures(scores: Scores, thresholds: AllPairsThresholds): (keyof AllPairsThresholds)[] {
+  const failures: (keyof AllPairsThresholds)[] = [];
+  if (scores.precision === null || scores.precision < thresholds.precision) failures.push("precision");
+  if (scores.recall === null || scores.recall < thresholds.recall) failures.push("recall");
+  if (scores.falseAlarmRate === null || scores.falseAlarmRate > thresholds.falseAlarmRate) failures.push("falseAlarmRate");
+  return failures;
+}

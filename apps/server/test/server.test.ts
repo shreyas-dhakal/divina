@@ -15,6 +15,8 @@ const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl && process.env.CI) throw new Error("DATABASE_URL is required for server tests in CI");
 if (!databaseUrl) console.warn("Skipping hosted server integration tests because DATABASE_URL is unset");
 
+const ignorePoolError = (): void => {};
+
 describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
   const suffix = randomBytes(6).toString("hex");
   const database = `divina_test_${suffix}`;
@@ -43,11 +45,15 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
   beforeAll(async () => {
     const adminUrl = new URL(databaseUrl!);
     control = new Pool({ connectionString: adminUrl.href });
+    // Postgres terminates connected clients when the throwaway database is dropped in
+    // teardown; without a listener pg re-throws that as an unhandled error (flaky on CI).
+    control.on("error", ignorePoolError);
     const password = randomBytes(32).toString("hex");
     await control.query(`create database ${database}`);
     await control.query(`create role ${role} login password '${password}'`);
     adminUrl.pathname = `/${database}`;
     owner = new Pool({ connectionString: adminUrl.href });
+    owner.on("error", ignorePoolError);
     await migrate(owner);
     await migrate(owner);
     await owner.query(`grant usage on schema public to ${role};
@@ -60,6 +66,7 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
     appUrl.username = role;
     appUrl.password = password;
     pool = new Pool({ connectionString: appUrl.href, max: 2 });
+    pool.on("error", ignorePoolError);
     const scopes = ["promises:read", "promises:write", "admin"] as const;
     const acme = await bootstrap(owner, "acme", "web", [...scopes]);
     const second = await bootstrap(owner, "other", "web", [...scopes]);

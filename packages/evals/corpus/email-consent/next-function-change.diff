@@ -1,0 +1,13 @@
+diff --git a/src/marketing/policy.ts b/src/marketing/policy.ts
+index b9de68f..bfa14ce 100644
+--- a/src/marketing/policy.ts
++++ b/src/marketing/policy.ts
+@@ -15,7 +15,7 @@ export function applyMarketingConsentDays({ contact, consentIsCurrent }: { conta
+ export const policyFooter = "end of policy";
+ 
+ export function describeFooter(prefix: string) {
+-  const text = prefix;
++  const text = prefix.trim();
+   const more = text;
+   const last = more;
+   return last;

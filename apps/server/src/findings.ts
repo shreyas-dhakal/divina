@@ -178,10 +178,12 @@ function visibleFinding(finding: Finding, showImpact: boolean, mode: Impact["mod
   };
 }
 
-export function registerFindings(app: FastifyInstance, withOrg: WithOrg, withProject: WithProject): void {
+export async function registerFindings(
+  app: FastifyInstance, projectRoute: string, withOrg: WithOrg, withProject: WithProject,
+): Promise<void> {
   registerAccounts(app, withOrg);
-  registerImpact(app, withOrg, withProject);
-  const route = "/v1/orgs/:org/projects/:project/findings";
+  registerImpact(app, projectRoute, withOrg, withProject);
+  const route = `${projectRoute}/findings`;
   type Params = { org: string; project: string; id?: string };
 
   app.post<{ Params: Params }>(route, async (request, reply) => {

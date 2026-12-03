@@ -9,6 +9,8 @@ import { buildServer } from "../src/server.js";
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl && process.env.CI) throw new Error("DATABASE_URL is required for server tests in CI");
 
+const ignorePoolError = (): void => {};
+
 describe.skipIf(!databaseUrl)("findings and account impact with PostgreSQL", () => {
   const suffix = randomBytes(6).toString("hex");
   const database = `divina_m3_${suffix}`;
@@ -71,11 +73,14 @@ describe.skipIf(!databaseUrl)("findings and account impact with PostgreSQL", () 
   beforeAll(async () => {
     const adminUrl = new URL(databaseUrl!);
     control = new Pool({ connectionString: adminUrl.href });
+    // Postgres may terminate idle clients when the test database is dropped.
+    control.on("error", ignorePoolError);
     const password = randomBytes(32).toString("hex");
     await control.query(`create database ${database}`);
     await control.query(`create role ${role} login password '${password}'`);
     adminUrl.pathname = `/${database}`;
     owner = new Pool({ connectionString: adminUrl.href });
+    owner.on("error", ignorePoolError);
     await migrate(owner);
     await owner.query(`grant usage on schema public to ${role};
       grant select on orgs, projects, api_tokens, promises, promise_revisions, promise_anchors, promise_account_scope,
@@ -87,6 +92,7 @@ describe.skipIf(!databaseUrl)("findings and account impact with PostgreSQL", () 
     adminUrl.username = role;
     adminUrl.password = password;
     pool = new Pool({ connectionString: adminUrl.href });
+    pool.on("error", ignorePoolError);
     const scopes = ["findings:write", "findings:read", "impact:read"] as const;
     const acme = await bootstrap(owner, "acme", "web", [...scopes]);
     const other = await bootstrap(owner, "other", "web", [...scopes]);

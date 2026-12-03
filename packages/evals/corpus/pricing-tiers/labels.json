@@ -122,19 +122,12 @@
   {
     "diff": "comments-only.diff",
     "note": "Correct prose in a code comment quoting the production key and value.",
-    "expected": {},
-    "known-gap": {
-      "starter-seat-price": "comments-as-code"
-    }
+    "expected": {}
   },
   {
     "diff": "format-only.diff",
     "note": "Apply spacing changes to a YAML mapping while preserving both values.",
-    "expected": {},
-    "known-gap": {
-      "starter-seat-price": "format-only-changes",
-      "starter-seat-cap": "format-only-changes"
-    }
+    "expected": {}
   },
   {
     "diff": "secondary-file-metadata.diff",
@@ -153,5 +146,28 @@
         "line": "  const charge = starter_seat_price_cents * seats + activationFee;"
       }
     }
+  },
+  {
+    "diff": "deep-body-change.diff",
+    "note": "Change the eligibility predicate deep inside a long policy handler. The hunk header names the handler but its declaration is outside the hunk.",
+    "expected": {
+      "starter-seat-price": {
+        "path": "src/pricing/policy.ts",
+        "line": "  return customer.isNew && usesPublishedPrice;"
+      }
+    },
+    "known-gap": {
+      "starter-seat-price": "unchanged-symbol-context"
+    }
+  },
+  {
+    "diff": "after-function-change.diff",
+    "note": "Edit a plain string constant declared after the policy handler. The hunk header still names the handler.",
+    "expected": {}
+  },
+  {
+    "diff": "next-function-change.diff",
+    "note": "Edit the body of the next function, whose own declaration is in unchanged context. The hunk header names the policy handler before it.",
+    "expected": {}
   }
 ]

@@ -1,0 +1,1 @@
+const refundIconWidth = 30;

@@ -1,0 +1,378 @@
+import { isDeepStrictEqual } from "node:util";
+import { parsePromisesMarkdown, type Anchors, type PromiseRecord } from "@divina/spec";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { PoolClient } from "pg";
+import { sha256, type Scope, type Token } from "./auth.js";
+import { renderSection } from "./markdown.js";
+import { invalid, Problem } from "./problem.js";
+import { getPromise, listPromises } from "./promises.js";
+import { readRecord } from "./validation.js";
+
+export const baseHashHeader = "x-divina-base-hash";
+export const anchorRevisionHeader = "x-divina-anchor-revision";
+const businessFields = ["promise", "value", "scope", "source", "severity", "enforce", "owner"] as const;
+const invalidText = /[\u0000\uD800-\uDFFF]/u;
+type Field = (typeof businessFields)[number];
+type HostedPromise = Awaited<ReturnType<typeof getPromise>>;
+type Snapshot = [string, { rev: number; fields: Record<Field, string> }][];
+type FieldChanges = Partial<Record<Field, { server: PromiseRecord[Field] | null; repo: PromiseRecord[Field] | null }>>;
+type ImportItem =
+  | { id: string; status: "unknown" }
+  | { id: string; status: "unchanged" | "updated"; anchorRevision: number }
+  | { id: string; status: "conflict"; anchorRevision: number; anchorsUpdated: boolean; fields: FieldChanges; approvalId: string };
+type RouteParams = { org: string; project: string; id?: string };
+type WithProject = <T>(
+  request: FastifyRequest<{ Params: RouteParams }>, scopes: readonly (Scope | readonly Scope[])[],
+  work: (client: PoolClient, token: Token, project: string) => Promise<T>,
+) => Promise<T>;
+
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+      : item);
+}
+
+function hash(value: unknown): string {
+  return sha256(canonical(value)).toString("hex");
+}
+
+function fieldHashes(record: PromiseRecord): Record<Field, string> {
+  return Object.fromEntries(businessFields.map((field) => [field, hash(record[field] ?? null)])) as Record<Field, string>;
+}
+
+function businessSnapshot(records: HostedPromise[]): Snapshot {
+  return records.map((record) => [record.id, { rev: record.meta.rev, fields: fieldHashes(record) }]);
+}
+
+// Stored in the existing response ledger. The leading space reserves this
+// namespace away from public Idempotency-Key values. A reader and a sync writer
+// can use distinct credentials, so base lookup is scoped to the project/tenant.
+async function rememberBase(client: PoolClient, token: Token, project: string, snapshot: Snapshot): Promise<string> {
+  const baseHash = hash([project, snapshot]);
+  await client.query(`
+    insert into idempotency_keys (org_id, project_id, token_id, key, request_hash, response)
+    select $1, $2, $3, $4, $5, $6
+    where not exists (
+      select from idempotency_keys where org_id = $1 and project_id = $2
+      and key = $4 and key like ' sync-base:%'
+    )
+    on conflict (project_id, token_id, key) do nothing`,
+    [token.org_id, project, token.id, ` sync-base:${baseHash}`, Buffer.from(baseHash, "hex"), JSON.stringify(snapshot)]);
+  return baseHash;
+}
+
+export async function prepareExport(client: PoolClient, token: Token, project: string, records: HostedPromise[]) {
+  const snapshot = businessSnapshot(records);
+  const baseHash = await rememberBase(client, token, project, snapshot);
+  function markdown(): string {
+    const sections = records.map((record, i) => {
+      const marker = `<!-- divina:sync rev=${record.meta.rev} base=${hash(snapshot[i]![1].fields).slice(0, 12)} -->`;
+      return renderSection(record).replace("\n", `\n${marker}\n`);
+    });
+    return ["# Promises", ...sections].join("\n\n") + "\n";
+  }
+  return { baseHash, markdown };
+}
+
+async function readBase(client: PoolClient, token: Token, project: string, baseHash: string): Promise<Snapshot | undefined> {
+  const { rows: [base] } = await client.query<{ response: Snapshot }>(`
+    select response from idempotency_keys where org_id = $1 and project_id = $2
+    and key = $3 and key like ' sync-base:%' limit 1`,
+    [token.org_id, project, ` sync-base:${baseHash}`]);
+  return base?.response;
+}
+
+function changedSince(base: Map<string, Snapshot[number][1]>, current: Snapshot): string[] {
+  const now = new Map(current);
+  return [...new Set([...base.keys(), ...now.keys()])].sort()
+    .filter((id) => !isDeepStrictEqual(base.get(id), now.get(id)));
+}
+
+function readObject(input: unknown, fields: string[]): Record<string, unknown> {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) invalid("Expected a JSON object");
+  for (const field of Object.keys(input)) {
+    if (!fields.includes(field)) invalid(`Unknown request field "${field}"`);
+  }
+  return input as Record<string, unknown>;
+}
+
+function readMarkdown(markdown: string): PromiseRecord[] {
+  const badCharacter = invalidText.exec(markdown);
+  if (badCharacter) {
+    const line = markdown.slice(0, badCharacter.index).split("\n").length;
+    throw new Problem(400, "invalid_promises_markdown", `PROMISES.md:${line}: Invalid character`);
+  }
+  const { promises, errors } = parsePromisesMarkdown(markdown);
+  if (errors.length) {
+    const detail = errors.sort((a, b) => a.line - b.line).map(({ line, message }) => `PROMISES.md:${line}: ${message}`).join("\n");
+    throw new Problem(400, "invalid_promises_markdown", detail);
+  }
+  const lines = new Map<string, number>();
+  markdown.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, "")).split(/\r?\n/).forEach((line, index) => {
+    const heading = /^##(?!#)\s+(.*?)\s*$/.exec(line);
+    if (heading) lines.set(heading[1]!.replaceAll("`", ""), index + 1);
+  });
+  return promises.map((record) => {
+    try {
+      return readRecord(record);
+    } catch (error) {
+      if (!(error instanceof Problem)) throw error;
+      throw new Problem(400, "invalid_promises_markdown", `PROMISES.md:${lines.get(record.id)}: ${error.message}`);
+    }
+  });
+}
+
+function readProvenance({ repoSha, confirmedBy }: Record<string, unknown>) {
+  if (repoSha !== undefined && (typeof repoSha !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(repoSha))) {
+    invalid("repoSha must be a full hexadecimal Git commit SHA");
+  }
+  if (confirmedBy !== undefined && (typeof confirmedBy !== "string" || !confirmedBy.trim()
+    || confirmedBy.length > 256 || invalidText.test(confirmedBy) || /[\r\n]/.test(confirmedBy))) {
+    invalid("confirmedBy must be a single line of 1 to 256 characters");
+  }
+  return { repoSha: repoSha?.toLowerCase(), confirmedBy };
+}
+
+function readImport(input: unknown, rawMarkdown: boolean, header: unknown) {
+  const body: Record<string, unknown> = rawMarkdown
+    ? { markdown: input, baseHash: header }
+    : readObject(input, ["baseHash", "markdown", "promises", "repoSha", "confirmedBy"]);
+  const baseHash = body.baseHash ?? null;
+  if (baseHash !== null && (typeof baseHash !== "string" || !/^[a-f0-9]{64}$/.test(baseHash))) {
+    invalid("baseHash must be a 64-character lowercase SHA-256 hash");
+  }
+  if ((typeof body.markdown === "string" && body.promises !== undefined)
+    || (body.markdown !== undefined && typeof body.markdown !== "string")
+    || (body.markdown === undefined && !Array.isArray(body.promises))) {
+    invalid("Provide either Markdown or a promises array");
+  }
+  const records = typeof body.markdown === "string"
+    ? readMarkdown(body.markdown)
+    : (body.promises as unknown[]).map(readRecord);
+  const ids = new Set<string>();
+  for (const record of records) {
+    if (ids.has(record.id)) invalid(`Duplicate promise id "${record.id}"`);
+    ids.add(record.id);
+  }
+  return { records, baseHash, ...readProvenance(body) };
+}
+
+async function idempotent<T>(
+  client: PoolClient, token: Token, project: string, key: unknown, request: unknown, work: () => Promise<T>,
+): Promise<T> {
+  if (key === undefined) return work();
+  if (typeof key !== "string" || !/^[!-~]{1,128}$/.test(key)) {
+    invalid("Idempotency-Key must have 1 to 128 visible ASCII characters");
+  }
+  const identity = [token.org_id, project, token.id, key];
+  const digest = sha256(canonical(request));
+  const inserted = await client.query(`
+    insert into idempotency_keys (org_id, project_id, token_id, key, request_hash)
+    values ($1, $2, $3, $4, $5) on conflict (project_id, token_id, key) do nothing`, [...identity, digest]);
+  if (!inserted.rowCount) {
+    const { rows: [previous] } = await client.query<{ request_hash: Buffer; response: T }>(`
+      select request_hash, response from idempotency_keys
+      where org_id = $1 and project_id = $2 and token_id = $3 and key = $4`, identity);
+    if (!previous?.request_hash.equals(digest)) {
+      throw new Problem(409, "idempotency_conflict", "Idempotency-Key was used with a different request");
+    }
+    return previous.response;
+  }
+  const result = await work();
+  await client.query(`update idempotency_keys set response = $5
+    where org_id = $1 and project_id = $2 and token_id = $3 and key = $4`, [...identity, result]);
+  return result;
+}
+
+interface AnchorRow {
+  id: string;
+  slug: string;
+  rev: number;
+}
+
+async function activeAnchors(client: PoolClient, project: string, ids: string[]): Promise<AnchorRow[]> {
+  const { rows } = await client.query<AnchorRow>(`
+    select p.id, p.slug, a.rev
+    from promises p
+    join lateral (
+      select rev from promise_anchors
+      where org_id = p.org_id and promise_id = p.id and project_id = $1
+      order by rev desc limit 1
+    ) a on true
+    where p.status = 'active' and p.slug = any($2::text[])`, [project, ids]);
+  return rows;
+}
+
+export async function anchorRevision(client: PoolClient, project: string, id: string): Promise<number> {
+  const [anchor] = await activeAnchors(client, project, [id]);
+  if (!anchor) throw new Problem(404, "promise_not_found", "Active promise not found in this project");
+  return anchor.rev;
+}
+
+async function lockAnchors(client: PoolClient, project: string, ids: string[]): Promise<Map<string, AnchorRow>> {
+  // M1 admin updates lock the same promise row. Lock in slug order for imports,
+  // then read anchor revisions in a fresh statement after any prior writer commits.
+  const { rows } = await client.query<{ slug: string }>(`
+    select p.slug from promises p
+    where p.status = 'active' and p.slug = any($2::text[])
+    and exists (select from promise_anchors a where a.org_id = p.org_id and a.promise_id = p.id and a.project_id = $1)
+    order by p.slug collate "C" for no key update`, [project, ids]);
+  return new Map((await activeAnchors(client, project, rows.map(({ slug }) => slug))).map((row) => [row.slug, row]));
+}
+
+type Provenance = ReturnType<typeof readProvenance>;
+
+async function addAnchorRevision(
+  client: PoolClient, token: Token, project: string, anchor: AnchorRow, anchors: Anchors | undefined, provenance: Provenance,
+): Promise<number> {
+  const revision = anchor.rev + 1;
+  const actor = `token:${token.id}`;
+  const confirmed = anchors?.confirmed ?? false;
+  const confirmedBy = confirmed ? provenance.confirmedBy ?? actor : null;
+  const repoSha = provenance.repoSha ?? null;
+  await client.query(`
+    insert into promise_anchors (org_id, promise_id, project_id, rev, anchors, confirmed, confirmed_by, repo_sha, created_at)
+    values ($1, $2, $3, $4, $5, $6, $7, $8, statement_timestamp())`,
+    [token.org_id, anchor.id, project, revision, JSON.stringify(anchors ?? null), confirmed, confirmedBy, repoSha]);
+  if (confirmed) {
+    await auditConfirmation(client, token, anchor.id, { projectId: project, revision, confirmedBy, repoSha });
+  }
+  return revision;
+}
+
+async function auditConfirmation(client: PoolClient, token: Token, promise: string, data: object): Promise<void> {
+  // Audit writers serialize the previous-hash lookup per organization.
+  await client.query("select pg_advisory_xact_lock(184302, hashtext($1))", [token.org_id]);
+  await client.query(`
+    with event as (
+      select $1::uuid as org_id, nextval('audit_events_seq_seq') as seq,
+        date_trunc('milliseconds', statement_timestamp()) as at,
+        'token'::text as actor_kind, $2::text as actor_id, 'anchors.confirmed'::text as action,
+        'promise'::text as subject_kind, $3::text as subject_id, $4::jsonb as data
+    ), previous as (
+      select (select hash from audit_events where org_id = $1 order by seq desc limit 1) as hash
+    )
+    insert into audit_events (org_id, seq, at, actor_kind, actor_id, action, subject_kind, subject_id, data, prev_hash, hash)
+    overriding system value
+    select event.*, previous.hash, digest(coalesce(previous.hash, ''::bytea) ||
+      convert_to((to_jsonb(event) || jsonb_build_object(
+        'at', to_char(event.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      ))::text, 'UTF8'), 'sha256')
+    from event cross join previous`, [token.org_id, token.id, promise, data]);
+}
+
+function repoEdits(repo: PromiseRecord, server: HostedPromise, base?: Record<Field, string>): FieldChanges {
+  const changes: FieldChanges = {};
+  for (const field of businessFields) {
+    const value = repo[field] ?? null;
+    const current = server[field] ?? null;
+    if (!isDeepStrictEqual(value, current) && (!base || base[field] !== hash(value))) {
+      changes[field] = { server: current, repo: value };
+    }
+  }
+  return changes;
+}
+
+async function recordConflict(
+  client: PoolClient, token: Token, promise: string, owner: string | undefined, fields: FieldChanges,
+): Promise<string> {
+  const proposed = Object.fromEntries(Object.entries(fields).map(([field, change]) => [field, change.repo]));
+  const actor = `token:${token.id}`;
+  const { rows: [existing] } = await client.query<{ id: string }>(`
+    select id from approvals where org_id = $1 and promise_id = $2 and kind = 'repo_edit' and status = 'pending'
+    and proposed_change = $3 and requested_by = $4 order by requested_at limit 1`, [token.org_id, promise, proposed, actor]);
+  if (existing) return existing.id;
+  const { rows: [approval] } = await client.query<{ id: string }>(`
+    insert into approvals (org_id, kind, promise_id, summary, proposed_change, routed_group_id, requested_by)
+    values ($1, 'repo_edit', $2, $3, $4, (select group_id from owner_routes where org_id = $1 and owner = $5), $6)
+    returning id`,
+    [token.org_id, promise, `Repository proposes changes to ${Object.keys(fields).join(", ")}`, proposed, owner, actor]);
+  return approval!.id;
+}
+
+async function importPromises(client: PoolClient, token: Token, project: string, input: ReturnType<typeof readImport>) {
+  const anchors = await lockAnchors(client, project, input.records.map(({ id }) => id));
+  const current = await listPromises(client, project);
+  const records = new Map(current.map((record) => [record.id, record]));
+  const snapshot = businessSnapshot(current);
+  const baseHash = hash([project, snapshot]);
+  const stale = input.baseHash !== null && input.baseHash !== baseHash;
+  const previous = stale ? await readBase(client, token, project, input.baseHash!) : snapshot;
+  if (!previous) {
+    throw new Problem(409, "unknown_base_hash", "Base hash is unknown for this project. Export the current promises before retrying.", {
+      [baseHashHeader]: baseHash,
+    });
+  }
+  const base = new Map(previous);
+  const items: ImportItem[] = [];
+  for (const record of input.records) {
+    const anchor = anchors.get(record.id);
+    const server = records.get(record.id);
+    if (!anchor || !server) {
+      items.push({ id: record.id, status: "unknown" });
+      continue;
+    }
+    const anchorsUpdated = !isDeepStrictEqual(record.anchors, server.anchors);
+    const anchorRevision = anchorsUpdated
+      ? await addAnchorRevision(client, token, project, anchor, record.anchors, input)
+      : anchor.rev;
+    const fields = repoEdits(record, server, base.get(record.id)?.fields);
+    if (Object.keys(fields).length) {
+      const approvalId = await recordConflict(client, token, anchor.id, server.owner, fields);
+      items.push({ id: record.id, status: "conflict", anchorRevision, anchorsUpdated, fields, approvalId });
+    } else {
+      items.push({ id: record.id, status: anchorsUpdated ? "updated" : "unchanged", anchorRevision });
+    }
+  }
+  await rememberBase(client, token, project, snapshot);
+  const status = (["conflict", "updated", "unknown"] as const).find((candidate) =>
+    items.some((item) => item.status === candidate)) ?? "unchanged";
+  return { status, baseHash, stale, changedOnServer: stale ? changedSince(base, snapshot) : [], items };
+}
+
+function readAnchorPrecondition(header: string | undefined): number {
+  if (header === undefined) throw new Problem(428, "anchor_revision_required", "If-Match must contain the current anchor revision");
+  const match = /^"([1-9][0-9]{0,9})"$/.exec(header);
+  if (!match || Number(match[1]) > 2_147_483_647) invalid('If-Match must be a quoted positive anchor revision, for example "1"');
+  return Number(match[1]);
+}
+
+async function replaceAnchors(client: PoolClient, token: Token, project: string, id: string, match: number, body: Record<string, unknown>) {
+  const anchor = (await lockAnchors(client, project, [id])).get(id);
+  if (!anchor) throw new Problem(404, "promise_not_found", "Active promise not found in this project");
+  if (anchor.rev !== match) {
+    throw new Problem(412, "anchor_revision_mismatch", "Anchor revision has changed", { etag: `"${anchor.rev}"` });
+  }
+  if (!Object.hasOwn(body, "anchors")) invalid("anchors is required");
+  const { meta: _meta, ...record } = await getPromise(client, project, id);
+  const anchors = readRecord({ ...record, anchors: body.anchors ?? undefined }).anchors;
+  const provenance = readProvenance(body);
+  const revision = isDeepStrictEqual(anchors, record.anchors)
+    ? anchor.rev
+    : await addAnchorRevision(client, token, project, anchor, anchors, provenance);
+  return { id, anchors: anchors ?? null, revision };
+}
+
+export async function registerSyncRoutes(app: FastifyInstance, projectRoute: string, withProject: WithProject) {
+  app.addContentTypeParser("text/markdown", { parseAs: "string" }, (_request, body, done) => done(null, body));
+  app.post<{ Params: RouteParams }>(`${projectRoute}/sync/import`, async (request, reply) => {
+    const body = await withProject(request, ["sync:write"], (client, token, project) => {
+      const rawMarkdown = request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() === "text/markdown";
+      const input = readImport(request.body, rawMarkdown, request.headers[baseHashHeader]);
+      return idempotent(client, token, project, request.headers["idempotency-key"], ["sync/import", input],
+        () => importPromises(client, token, project, input));
+    });
+    return reply.header("cache-control", "no-store").header(baseHashHeader, body.baseHash).send(body);
+  });
+  app.put<{ Params: RouteParams }>(`${projectRoute}/promises/:id/anchors`, async (request, reply) => {
+    const result = await withProject(request, [["sync:write", "promises:write"]], (client, token, project) => {
+      const id = request.params.id!;
+      const revision = readAnchorPrecondition(request.headers["if-match"]);
+      const body = readObject(request.body, ["anchors", "repoSha", "confirmedBy"]);
+      return idempotent(client, token, project, request.headers["idempotency-key"], ["promises/anchors", id, revision, body],
+        () => replaceAnchors(client, token, project, id, revision, body));
+    });
+    return reply.header("cache-control", "no-store").header("etag", `"${result.revision}"`).send(result);
+  });
+}
