@@ -1,17 +1,56 @@
 import { readFile } from "node:fs/promises";
 import { getBooleanInput, getInput, info, setFailed, setOutput, setSecret, warning } from "@actions/core";
 import { detect, parseUnifiedDiff } from "@divina/core";
-import { createGitHubReview } from "./github.js";
+import { HostedClient } from "@divina/remote-store";
+import { exportPullRequest } from "./export-run.js";
+import { createHostedContext, requiredReportFailure } from "./hosted.js";
+import { createGitHubRepo, createGitHubReview } from "./github.js";
 import { reviewPullRequest } from "./review.js";
-import { openStore } from "./store.js";
+import { openStore, resolveRemoteConnection, type StoreInputs } from "./store.js";
 
 interface PullRequestEvent {
   number: number;
-  pull_request?: { head?: { repo?: { full_name?: string } }; user?: { login?: string } };
+  pull_request?: { head?: { repo?: { full_name?: string }; sha?: string }; user?: { login?: string } };
   sender?: { login?: string };
+  repository?: { private?: boolean };
+}
+
+function storeInputs(token: string): StoreInputs {
+  return {
+    store: getInput("store"),
+    serverUrl: getInput("server-url"),
+    org: getInput("org"),
+    project: getInput("project"),
+    token,
+    promisesPath: getInput("promises-path"),
+  };
+}
+
+async function exportMain(): Promise<void> {
+  const event = process.env.GITHUB_EVENT_NAME;
+  if (event !== "schedule" && event !== "workflow_dispatch") {
+    info('mode "export-pr" runs on schedule or workflow_dispatch events. Skipping.');
+    return;
+  }
+  const repository = process.env.GITHUB_REPOSITORY;
+  const apiUrl = process.env.GITHUB_API_URL;
+  if (!repository || !apiUrl) throw new Error("GitHub did not provide the repository environment.");
+  const token = getInput("token");
+  if (token) setSecret(token);
+  const client = new HostedClient(resolveRemoteConnection(storeInputs(token), process.env, process.cwd()));
+  const result = await exportPullRequest(getInput("promises-path") || "PROMISES.md", {
+    exportPromises: () => client.exportPromises(),
+    github: createGitHubRepo({ apiUrl, repository, token: getInput("github-token", { required: true }) }),
+  });
+  setOutput("export-status", result.status);
+  if (result.status === "unchanged") info("PROMISES.md already matches the Divina server. No pull request needed.");
+  else info(`Divina sync pull request ${result.status}: ${result.pullUrl}`);
 }
 
 async function main(): Promise<void> {
+  const mode = getInput("mode") || "review";
+  if (mode === "export-pr") return exportMain();
+  if (mode !== "review") throw new Error('Input "mode" must be "review" or "export-pr".');
   if (process.env.GITHUB_EVENT_NAME !== "pull_request") {
     info("Divina runs on pull_request events. Skipping.");
     return;
@@ -44,18 +83,28 @@ async function main(): Promise<void> {
   const report = await reviewPullRequest({
     failOnEnforced: getBooleanInput("fail-on-enforced"),
     commentWhenClean: getBooleanInput("comment-when-clean"),
+    hosted: {
+      reportFindings: getBooleanInput("report-findings"),
+      impact: getBooleanInput("impact"),
+    },
   }, {
-    openStore: () => openStore({
-      store: getInput("store"),
-      serverUrl: getInput("server-url"),
-      org: getInput("org"),
-      project: getInput("project"),
-      token,
-      promisesPath: getInput("promises-path"),
-    }, process.env, process.cwd()),
+    openStore: () => openStore(storeInputs(token), process.env, process.cwd()),
     detect,
     parseUnifiedDiff,
     getDiff: github.getDiff,
+    warn: warning,
+    hostedContext: (connection) => {
+      // The token may come from divina.json's tokenEnv rather than the input, so mask it here too.
+      if (connection.token) setSecret(connection.token);
+      return createHostedContext(connection, {
+      repo: repository,
+      pullNumber: event.number,
+      headSha: event.pull_request?.head?.sha,
+      // Unknown visibility counts as public: the safe side for account numbers.
+      isPublicRepo: event.repository?.private !== true,
+      publicImpactCounts: getBooleanInput("public-impact-counts"),
+      });
+    },
     async upsertComment(body) {
       if (!await github.upsertComment(body)) {
         warning("GitHub's read-only token could not publish the Divina comment.");
@@ -69,6 +118,8 @@ async function main(): Promise<void> {
   setOutput("touched-count", report.touchedCount);
   setOutput("blocking-count", report.blockingCount);
   info(`Divina found ${report.touchedCount} touched promise(s), including ${report.blockingCount} enforced blocking promise(s).`);
+  const reportFailure = requiredReportFailure(report, getBooleanInput("report-required"));
+  if (reportFailure) setFailed(reportFailure);
   if (report.shouldFail) {
     setFailed(`This pull request touches ${report.blockingCount} enforced blocking promise(s).`);
   }

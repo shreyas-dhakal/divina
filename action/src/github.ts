@@ -70,3 +70,94 @@ export function createGitHubReview(config: GitHubReviewConfig, fetcher = fetch) 
     },
   };
 }
+
+export const SYNC_BRANCH = "divina/promises-sync";
+
+interface Pull { number: number; html_url: string }
+
+/**
+ * Repository calls for `mode: export-pr`. Only the workflow's token and the GitHub API. It never writes to the
+ * default branch: commits go to the sync branch, and the pull request is how the change lands.
+ */
+export function createGitHubRepo(config: { apiUrl: string; repository: string; token: string }, fetcher = fetch) {
+  const repoUrl = `${config.apiUrl.replace(/\/$/, "")}/repos/${config.repository}`;
+  const owner = config.repository.split("/")[0]!;
+
+  async function call(path: string, method = "GET", body?: unknown): Promise<Response> {
+    return fetcher(repoUrl + path, {
+      method,
+      headers: {
+        Accept: JSON_MEDIA_TYPE,
+        Authorization: `Bearer ${config.token}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(60_000),
+    });
+  }
+  function ok(response: Response, operation: string): void {
+    if (!response.ok) throw new Error(`GitHub could not ${operation} (HTTP ${response.status}).`);
+  }
+  const ref = (name: string) => name.split("/").map(encodeURIComponent).join("/");
+
+  return {
+    async defaultBranch(): Promise<{ name: string; sha: string }> {
+      const repo = await call("");
+      ok(repo, "read the repository");
+      const name = ((await repo.json()) as { default_branch?: unknown }).default_branch;
+      if (typeof name !== "string" || name === "") throw new Error("GitHub did not name the default branch.");
+      const head = await call(`/git/ref/heads/${ref(name)}`);
+      ok(head, "read the default branch");
+      const sha = ((await head.json()) as { object?: { sha?: unknown } }).object?.sha;
+      if (typeof sha !== "string") throw new Error("GitHub did not return the default branch commit.");
+      return { name, sha };
+    },
+
+    /** File text and blob sha on a branch, or undefined if absent. */
+    async readFile(path: string, branch: string): Promise<{ text: string; sha: string } | undefined> {
+      const response = await call(`/contents/${ref(path)}?ref=${encodeURIComponent(branch)}`);
+      if (response.status === 404) return undefined;
+      ok(response, "read the promises file");
+      const body = await response.json() as { content?: unknown; encoding?: unknown; sha?: unknown };
+      if (typeof body.content !== "string" || body.encoding !== "base64" || typeof body.sha !== "string") {
+        throw new Error("GitHub returned an unexpected promises file.");
+      }
+      return { text: Buffer.from(body.content, "base64").toString("utf8"), sha: body.sha };
+    },
+
+    /** Point the sync branch at `sha`, creating it if needed. Refuses to touch the default branch. */
+    async resetBranch(branch: string, sha: string, defaultBranch: string): Promise<void> {
+      if (branch === defaultBranch) throw new Error("Refusing to write to the default branch.");
+      const existing = await call(`/git/ref/heads/${ref(branch)}`);
+      if (existing.status === 404) {
+        ok(await call("/git/refs", "POST", { ref: `refs/heads/${branch}`, sha }), "create the sync branch");
+        return;
+      }
+      ok(existing, "read the sync branch");
+      ok(await call(`/git/refs/heads/${ref(branch)}`, "PATCH", { sha, force: true }), "update the sync branch");
+    },
+
+    async commitFile(path: string, branch: string, text: string, message: string, sha?: string): Promise<void> {
+      ok(await call(`/contents/${ref(path)}`, "PUT", {
+        message, content: Buffer.from(text, "utf8").toString("base64"), branch, ...(sha ? { sha } : {}),
+      }), "commit the promises file");
+    },
+
+    async findOpenPull(branch: string): Promise<Pull | undefined> {
+      const response = await call(`/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}&per_page=2`);
+      ok(response, "list pull requests");
+      const pulls = await response.json() as Pull[];
+      return pulls[0];
+    },
+
+    async createPull(branch: string, base: string, title: string, body: string): Promise<Pull> {
+      const response = await call("/pulls", "POST", { title, body, head: branch, base });
+      ok(response, "open the sync pull request");
+      return await response.json() as Pull;
+    },
+
+    async updatePull(number: number, title: string, body: string): Promise<void> {
+      ok(await call(`/pulls/${number}`, "PATCH", { title, body }), "update the sync pull request");
+    },
+  };
+}

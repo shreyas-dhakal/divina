@@ -11,7 +11,8 @@
   "dependencies": {
     "@actions/core": "^1.11.1",
     "@divina/core": "workspace:*",
-    "@divina/remote-store": "workspace:*"
+    "@divina/remote-store": "workspace:*",
+    "@divina/spec": "workspace:*"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
