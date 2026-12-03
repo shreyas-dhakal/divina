@@ -87,10 +87,13 @@ export type HostedPromise = PromiseRecord & {
 };
 export type HostedPromiseDetail = HostedPromise & { anchorRevision: number };
 
+const publicCount: Decoder<number | `<${number}`> = (value) =>
+  typeof value === "string" && /^<[1-9][0-9]{0,9}$/.test(value) ? value as `<${number}` : count(value);
+
 const counts = shape({
   mode: choice("counts"),
   promises: array(shape({
-    id: string, accounts: shape({ inScope: count }), conflicting: shape({ count }), warnings: array(string),
+    id: string, accounts: shape({ inScope: publicCount }), conflicting: shape({ count: publicCount }), warnings: array(string),
   })),
 });
 const link = shape({ mode: choice("link-only"),

@@ -75,6 +75,8 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-03 (Medium): counts-only impact is a contract-term oracle
 
+- Status: Fixed. Small counts are suppressed, proposals are limited to declared values, and a database-backed per-token, per-promise budget spans app instances. The typed client has matching decoder coverage. Regression commit `d0d7ac8` adds coverage in `apps/server/test/security-hardening.test.ts`.
+
 - Where: `apps/server/src/impact.ts:59-64, 112-135` (`POST /v1/orgs/:org/impact` accepts `proposed` values; `countImpact` returns exact `inScope` and `conflicting.count`).
 - Reproduction (real data: four accounts imported by CSV with `term.refund_window_days` = 7, 30, 30 and 5, the 5 outside scope): proposing `refund_window_days=7` returned `conflicting.count=2`, proposing `30` returned `1`, proposing `31` returned `3`, so the caller learns that exactly one in-scope account has a 7-day term and two have 30. Probing candidate values enumerates the distribution of any contract term; a count of 1 identifies a single customer's term when combined with a scope the caller already knows.
 - Impact: the design guarantee "counts only" holds for identities but not for values. Differencing between two requests is also unrestricted (no minimum cohort size, no per-token query budget beyond 600/min).

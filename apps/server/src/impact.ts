@@ -7,6 +7,12 @@ import { PROJECT_SLUG } from "./validation.js";
 
 type Value = Record<string, string | number | boolean>;
 type Proposed = Record<string, Value>;
+type PublicCount = number | `<${number}`;
+
+export function suppressCount(count: PublicCount, floor: number): PublicCount {
+  if (typeof count === "number") return count < floor ? `<${floor}` : count;
+  return floor > Number(count.slice(1)) ? `<${floor}` : count;
+}
 interface PromiseRevision {
   promise_id: string;
   promise_rev: number;
@@ -19,8 +25,8 @@ export type Impact =
   | { mode: "link-only"; url: string }
   | { mode: "counts"; promises: Array<{
     id: string;
-    accounts: { inScope: number };
-    conflicting: { count: number };
+    accounts: { inScope: PublicCount };
+    conflicting: { count: PublicCount };
     warnings: string[];
   }> };
 
@@ -45,10 +51,10 @@ export async function promiseRevisions(client: PoolClient, orgId: string, ids: s
   return rows;
 }
 
-export async function projectImpactMode(client: PoolClient, orgId: string, project: string) {
-  const { rows } = await client.query<{ impact_exposure: Impact["mode"] }>(
-    "select impact_exposure from projects where org_id = $1 and id = $2", [orgId, project]);
-  return rows[0]?.impact_exposure ?? "link-only";
+export async function projectImpactSettings(client: PoolClient, orgId: string, project: string) {
+  const { rows } = await client.query<{ mode: Impact["mode"]; floor: number }>(
+    "select impact_exposure as mode, impact_count_floor as floor from projects where org_id = $1 and id = $2", [orgId, project]);
+  return rows[0] ?? { mode: "link-only", floor: 5 } as const;
 }
 
 export function impactLink(org: string, ids: string[]): Impact {
@@ -56,15 +62,19 @@ export function impactLink(org: string, ids: string[]): Impact {
 }
 
 export async function countImpact(
-  client: PoolClient, orgId: string, records: PromiseRevision[], proposed: Proposed = {},
+  client: PoolClient, orgId: string, records: PromiseRevision[], proposed: Proposed = {}, floor?: number,
 ): Promise<Impact> {
   if (!records.length) return { mode: "counts", promises: [] };
   const input = records.map((record) => ({
     id: record.id, promise_id: record.promise_id, scope: record.scope ?? {},
     value: { ...record.value, ...(Object.hasOwn(proposed, record.id) ? proposed[record.id] : {}) },
   }));
-  const { rows } = await client.query<{ id: string; in_scope: string; conflicts: string; missing_keys: string[] }>(
-    `select p.id, counts.in_scope, counts.conflicts, array(
+  const { rows } = await client.query<{ id: string; in_scope: string; conflicts: string; floor: number; missing_keys: string[] }>(
+    `select p.id, counts.in_scope, counts.conflicts, coalesce($3::int, (
+       select max(project.impact_count_floor) from promise_anchors anchor
+       join projects project on project.org_id = anchor.org_id and project.id = anchor.project_id
+       where anchor.org_id = $1 and anchor.promise_id = p.promise_id
+     ), 5) as floor, array(
        select key from jsonb_object_keys(p.scope) as k(key)
        where not exists (select from accounts a where a.org_id = $1 and a.attributes ? key)
        order by key collate "C"
@@ -84,14 +94,14 @@ export async function countImpact(
            and s.promise_id = p.promise_id and s.account_id = a.id and s.kind = 'commitment')
        ) and not exists (select from promise_account_scope s where s.org_id = a.org_id
            and s.promise_id = p.promise_id and s.account_id = a.id and s.kind = 'exclusion')
-     ) counts`, [orgId, JSON.stringify(input)]);
+     ) counts`, [orgId, JSON.stringify(input), floor ?? null]);
   const byId = new Map(rows.map((row) => [row.id, row]));
   return { mode: "counts", promises: records.map(({ id }) => {
     const row = byId.get(id)!;
     return {
       id,
-      accounts: { inScope: Number(row.in_scope) },
-      conflicting: { count: Number(row.conflicts) },
+      accounts: { inScope: suppressCount(Number(row.in_scope), row.floor) },
+      conflicting: { count: suppressCount(Number(row.conflicts), row.floor) },
       warnings: row.missing_keys.map((key) => `scope key ${key} has no matching account attribute`),
     };
   }) };
@@ -127,14 +137,43 @@ function postInput(body: unknown): { ids: string[]; proposed: Proposed } {
   return { ids, proposed: proposed as Proposed };
 }
 
+async function meterPreview(client: PoolClient, orgId: string, tokenId: string, records: PromiseRevision[], proposed: Proposed) {
+  const previewed = records.filter((record) => Object.hasOwn(proposed, record.id));
+  for (const record of previewed) {
+    if (Object.keys(proposed[record.id]!).some((key) => !Object.hasOwn(record.value ?? {}, key))) {
+      invalid("proposed contains a key outside the promise value");
+    }
+  }
+  if (!previewed.length) return;
+  const { rows: [budget] } = await client.query<{ charged: number; retry_after: number }>(`
+    with hour as (
+      select date_trunc('hour', statement_timestamp(), 'UTC') as start_at
+    ), charges as (
+      insert into impact_preview_budget (org_id, token_id, promise_id, hour, used)
+      select $1, $2, id, hour.start_at, 1 from unnest($3::uuid[]) as ids(id) cross join hour
+      order by id
+      on conflict (org_id, token_id, promise_id, hour) do update set used = impact_preview_budget.used + 1
+      where impact_preview_budget.used < 20
+      returning 1
+    )
+    select (select count(*)::int from charges) as charged,
+      greatest(1, ceil(extract(epoch from hour.start_at + interval '1 hour' - statement_timestamp()))::int) as retry_after
+    from hour`, [orgId, tokenId, previewed.map((record) => record.promise_id)]);
+  if (budget!.charged < previewed.length) {
+    throw new Problem(429, "impact_preview_limit", "Proposed impact query budget exceeded",
+      { "retry-after": String(budget!.retry_after) });
+  }
+}
+
 export function registerImpact(app: FastifyInstance, projectRoute: string, withOrg: WithOrg, withProject: WithProject): void {
   const orgRoute = "/v1/orgs/:org/impact";
   app.get<{ Params: { org: string; project: string } }>(`${projectRoute}/impact`, async (request, reply) => {
     const result = await withProject(request, ["impact:read"], async (client, token, project) => {
       const ids = queryIds(request.query);
-      if (await projectImpactMode(client, token.org_id, project) === "link-only") return impactLink(request.params.org, ids);
+      const { mode, floor } = await projectImpactSettings(client, token.org_id, project);
+      if (mode === "link-only") return impactLink(request.params.org, ids);
       const revisions = await promiseRevisions(client, token.org_id, ids, project);
-      return countImpact(client, token.org_id, revisions);
+      return countImpact(client, token.org_id, revisions, {}, floor);
     });
     return reply.header("cache-control", "no-store").send(result);
   });
@@ -149,8 +188,10 @@ export function registerImpact(app: FastifyInstance, projectRoute: string, withO
     const result = await withOrg(request, ["impact:read"], async (client, token) => {
       requireOrgWide(token);
       const { ids, proposed } = postInput(request.body);
-      return countImpact(client, token.org_id, await promiseRevisions(client, token.org_id, ids), proposed);
-    }, true);
+      const revisions = await promiseRevisions(client, token.org_id, ids);
+      await meterPreview(client, token.org_id, token.id, revisions, proposed);
+      return countImpact(client, token.org_id, revisions, proposed);
+    });
     return reply.header("cache-control", "no-store").send(result);
   });
 }

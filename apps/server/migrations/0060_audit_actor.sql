@@ -61,6 +61,22 @@ create index sync_base_retention on idempotency_keys (created_at) where key like
 create index finding_replay_retention on check_idempotency_keys (created_at);
 create index approval_replay_retention on approval_idempotency_keys (created_at);
 
+alter table projects add column impact_count_floor int not null default 5 check (impact_count_floor >= 0);
+
+create table impact_preview_budget (
+  org_id uuid not null references orgs(id),
+  token_id uuid not null references api_tokens(id) on delete cascade,
+  promise_id uuid not null references promises(id),
+  hour timestamptz not null,
+  used int not null check (used between 1 and 20),
+  primary key (org_id, token_id, promise_id, hour)
+);
+alter table impact_preview_budget enable row level security;
+alter table impact_preview_budget force row level security;
+create policy tenant_isolation on impact_preview_budget
+  using (org_id = current_org()) with check (org_id = current_org());
+create index impact_preview_budget_retention on impact_preview_budget (hour);
+
 -- No caller-supplied tenant or cut-off. Like approval maintenance discovery, this
 -- executes as the migration owner, with the runtime granted only EXECUTE.
 create function prune_server_replay_state() returns void
@@ -83,6 +99,10 @@ begin
   delete from approval_idempotency_keys where ctid in (
     select ctid from approval_idempotency_keys where created_at < statement_timestamp() - interval '30 days'
     order by created_at limit 1000 for update skip locked
+  );
+  delete from impact_preview_budget where ctid in (
+    select ctid from impact_preview_budget where hour < statement_timestamp() - interval '1 day'
+    order by hour limit 1000 for update skip locked
   );
 end $$;
 revoke all on function prune_server_replay_state() from public;
