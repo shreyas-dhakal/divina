@@ -289,4 +289,35 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
       expect((await owner.query(`select from ${table} where org_id = $1`, [expired.orgId])).rowCount).toBe(0);
     }
   });
+
+  it("audits candidate edits, confirmations, and rejections with the authenticated actor", async () => {
+    const { rows: [source] } = await owner.query(`insert into source_documents (org_id, project_id, kind, import_kind, title, sha256)
+      values ($1, $2, 'terms', 'terms', 'Terms fixture', digest('Terms', 'sha256')) returning id`, [tenant.orgId, tenant.projectId]);
+    const { rows: [job] } = await owner.query(`insert into imports (org_id, project_id, source_document_id, extractor, status)
+      values ($1, $2, $3, 'manual', 'ready') returning id`, [tenant.orgId, tenant.projectId, source!.id]);
+    const candidates: string[] = [];
+    for (const slug of ["edited-candidate", "confirmed-candidate", "rejected-candidate"]) {
+      const { rows: [candidate] } = await owner.query(`insert into import_candidates
+        (org_id, project_id, source_document_id, import_id, proposed, quote, quote_start, quote_end)
+        values ($1, $2, $3, $4, $5, 'Terms', 0, 5) returning id`,
+      [tenant.orgId, tenant.projectId, source!.id, job!.id, JSON.stringify(validRecord(slug))]);
+      candidates.push(candidate!.id);
+    }
+    const [edited, confirmed, rejected] = candidates;
+    const headers = auth(tenant.token);
+    const send = (method: "PATCH" | "POST", path: string, payload: object) =>
+      app.inject({ method, url: project + "/candidates/" + path, headers, payload });
+    expect((await send("PATCH", edited!, { promise: "Edited promise." })).statusCode).toBe(200);
+    const confirm = await send("POST", confirmed + "/confirm", {});
+    expect(confirm.statusCode, confirm.body).toBe(201);
+    expect((await send("POST", rejected + "/reject", { reason: "A reviewer declined this candidate." })).statusCode).toBe(200);
+    expect((await send("POST", rejected + "/reject", { reason: "A reviewer declined this candidate." })).statusCode).toBe(200);
+    const events = await owner.query(`select actor_kind, actor_id, action, subject_id, data
+      from audit_events where org_id = $1 and subject_id = any($2::text[]) order by seq`, [tenant.orgId, candidates]);
+    expect(events.rows).toEqual(["edited", "confirmed", "rejected"].map((action, index) => expect.objectContaining({
+      actor_kind: "token", actor_id: tenant.token.split(".")[0]!.slice(4), action: "candidate." + action,
+      subject_id: candidates[index], data: expect.objectContaining({ projectId: tenant.projectId }),
+    })));
+    expect(JSON.stringify(events.rows)).not.toContain("A reviewer declined");
+  });
 });
