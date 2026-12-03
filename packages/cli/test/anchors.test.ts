@@ -97,10 +97,17 @@ it("previews the diff and requires approval before writing", async () => {
 });
 
 it("leaves PROMISES.md untouched when evidence cannot be represented in the grammar", async () => {
-  await writeFile(join(root, "src/billing/refund.ts "), "export const refundWindowDays = 30;");
+  const before = first + "\n- anchors:\n  - files: trailing`.ts" + second;
+  await writeFile(path, before);
   expect(await run(["anchors", "apply", "annual-refund", "--yes"], io)).toBe(2);
   expect(err).toContain("without changing parsed values");
-  expect(await readFile(path, "utf8")).toBe(first + second);
+  expect(await readFile(path, "utf8")).toBe(before);
+});
+
+it("preserves commas and trailing spaces in suggested file paths", async () => {
+  await writeFile(join(root, "src/billing/refund,old.ts "), "export const refundWindowDays = 30;");
+  expect(await run(["anchors", "apply", "annual-refund", "--yes"], io)).toBe(0);
+  expect(await readFile(path, "utf8")).toContain("  - files: src/billing/policy.ts, `src/billing/refund,old.ts `");
 });
 
 it("leaves a newer edit in place if the file changed during review", async () => {

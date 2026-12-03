@@ -16,7 +16,7 @@ function formatAnchor(anchor: string, literal: boolean): string {
   if (/[\r\n]/.test(anchor) || (!literal && anchor.includes("`"))) {
     throw new Error(`Cannot represent anchor ${JSON.stringify(anchor)} in PROMISES.md.`);
   }
-  return !literal && anchor.includes(",") ? "`" + anchor + "`" : anchor;
+  return !literal && (anchor.includes(",") || anchor !== anchor.trim()) ? "`" + anchor + "`" : anchor;
 }
 
 /** Edit only the lines needed for one promise, using the parser's heading and bullet rules. */
