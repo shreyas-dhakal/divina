@@ -113,6 +113,7 @@ Rules:
 - Prefer a dedicated key or symbol over a number. When you need a numeric literal, put it in a policy file with `in` and a `near` word that is specific to the setting, not to the domain (a `refund` word also matches `refundIconWidth`).
 - Use whole-file `files` anchors only for files where any edit deserves review. They fire on every change in the file, including a comment or an editor modeline. For a single setting in a shared file, anchor the exact `keys` entry instead.
 - Add `ignore` for tests and fixtures, which mention every number.
+- `suggest_anchors` follows this guidance: it withholds a literal that also matches an unrelated line, and a whole-file anchor for a file with lines unrelated to the promise, and says why in its warnings. Anchors you already wrote are kept.
 - Let the agent propose anchors (MCP tool `suggest_anchors`), then confirm them once and set `confirmed: true`.
 
 ## Legacy JSON

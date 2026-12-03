@@ -1,0 +1,1 @@
+const retentionLabelRefresh = 90;

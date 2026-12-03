@@ -13,7 +13,12 @@ export interface RepoReader {
 export interface SuggestAnchorsOptions {
   /** Maximum new anchors per list. Defaults to 10. */
   maxSuggestions?: number;
-  /** Warn for a literal above this many unrelated matching lines. Defaults to 10. */
+  /**
+   * When set, a literal matching more than this many unrelated lines is still
+   * suggested, with a warning. When unset (the default), a literal that matches
+   * any line unrelated to the promise is withheld, with a warning saying why:
+   * the broad `near` words collide with other identifiers (`refundIconWidth`).
+   */
   maxUnrelatedLiteralMatches?: number;
 }
 
@@ -95,7 +100,8 @@ export function suggestAnchors(
   promise: PromiseRecord, repo: RepoReader, options: SuggestAnchorsOptions = {},
 ): AnchorSuggestion {
   const max = options.maxSuggestions ?? 10;
-  const warningThreshold = options.maxUnrelatedLiteralMatches ?? 10;
+  const warningThreshold = options.maxUnrelatedLiteralMatches ?? 0;
+  const withholdUnrelated = options.maxUnrelatedLiteralMatches === undefined;
   if (!Number.isSafeInteger(max) || max < 0) throw new RangeError("maxSuggestions must be a non-negative integer");
   if (!Number.isSafeInteger(warningThreshold) || warningThreshold < 0) {
     throw new RangeError("maxUnrelatedLiteralMatches must be a non-negative integer");
@@ -115,8 +121,11 @@ export function suggestAnchors(
     });
   const related = new Map<string, Map<string, Set<string>>>();
   const files: DiffFile[] = [];
+  /** Per scanned path: its non-blank lines and which of them were evidence for a `files` anchor. */
+  const fileLines = new Map<string, { text: { n: number; text: string }[]; evidence: Set<number> }>();
 
   function add(list: AnchorList, score: number, evidence: AnchorEvidence): void {
+    if (list === "files") fileLines.get(evidence.path)?.evidence.add(evidence.line);
     const previous = candidates[list].get(evidence.anchor);
     const paths = previous?.paths ?? new Set<string>();
     paths.add(evidence.path);
@@ -135,6 +144,7 @@ export function suggestAnchors(
       for (const { glob } of ignores) add("ignore", 0, { anchor: glob, path, line, why: "Test or fixture path" });
       continue;
     }
+    fileLines.set(path, { text: lines.flatMap((text, i) => (text.trim() ? [{ n: i + 1, text }] : [])), evidence: new Set() });
     const file = globPath(path);
     const slash = path.lastIndexOf("/");
     const scope = literalToken(slash < 0 ? file : globPath(path.slice(0, slash)) + "/**");
@@ -175,9 +185,23 @@ export function suggestAnchors(
     }
   }
 
+  // A whole-file anchor fires on any edit to the file, so only suggest one for a file that is
+  // wholly about this promise. A neighbouring setting, a comment or an editor modeline would
+  // flag the promise for changes that do not touch it; the key/symbol anchors are exact.
+  const broadFiles = new Map<string, string>();
+  for (const { evidence } of candidates.files.values()) {
+    const info = fileLines.get(evidence.path);
+    if (info && info.text.length > info.evidence.size) {
+      const other = info.text.find(({ n }) => !info.evidence.has(n));
+      broadFiles.set(evidence.anchor, `${evidence.path}:${other?.n ?? 0} ${other?.text.trim() ?? ""}`);
+    }
+  }
+
   for (const list of anchorLists) {
     const existing = [...new Set(promise.anchors?.[list] ?? [])];
-    const ranked = [...candidates[list].values()].sort((a, b) =>
+    const ranked = [...candidates[list].values()]
+      .filter(({ evidence }) => list !== "files" || !broadFiles.has(evidence.anchor) || existing.includes(evidence.anchor))
+      .sort((a, b) =>
       b.score - a.score || b.paths.size - a.paths.size || compareText(a.evidence.anchor, b.evidence.anchor));
     const kept = new Set(existing);
     const additions = ranked.filter(({ evidence }) => !kept.has(evidence.anchor)).slice(0, max);
@@ -186,20 +210,35 @@ export function suggestAnchors(
     result.evidence.push(...additions.map(({ evidence }) => evidence));
   }
 
+  for (const [anchor, example] of broadFiles) {
+    if (!(promise.anchors?.files ?? []).includes(anchor)) {
+      result.warnings.push(`Whole-file anchor "${anchor}" was not suggested: the file has lines unrelated to this promise (${example}), so any edit would flag it. Prefer its key or symbol anchors.`);
+    }
+  }
+
   const existingLiterals = new Set(promise.anchors?.literals);
   const literals = result.literals.filter((anchor) => !existingLiterals.has(anchor));
   const unrelated = new Map<string, number>();
-  const matches = detect([{ ...promise, anchors: { literals } }], { files });
+  const example = new Map<string, string>();
+  const matches = detect([{ ...promise, anchors: { literals, ignore: result.ignore } }], { files });
   const literalTexts = new Map(literals.map((anchor) => [anchor, parseLiteralAnchor(anchor).text]));
   for (const { reasons } of matches) {
     for (const { anchor, path, line } of reasons) {
       const text = literalTexts.get(anchor);
       if (text !== undefined && line !== undefined && related.get(text)?.get(path)?.has(line)) continue;
       unrelated.set(anchor, (unrelated.get(anchor) ?? 0) + 1);
+      if (!example.has(anchor) && line !== undefined) example.set(anchor, `${path}: ${line.trim()}`);
     }
   }
   for (const [anchor, count] of unrelated) {
-    if (count > warningThreshold) result.warnings.push(`Literal "${anchor}" matches ${count} unrelated lines (limit ${warningThreshold}).`);
+    if (count <= warningThreshold) continue;
+    if (withholdUnrelated) {
+      result.literals = result.literals.filter((item) => item !== anchor);
+      result.evidence = result.evidence.filter((item) => item.anchor !== anchor);
+      result.warnings.push(`Literal "${anchor}" was not suggested: it also matches ${count} unrelated line${count === 1 ? "" : "s"} (e.g. ${example.get(anchor)}). Prefer an exact key or symbol anchor.`);
+    } else {
+      result.warnings.push(`Literal "${anchor}" matches ${count} unrelated lines (limit ${warningThreshold}).`);
+    }
   }
   return result;
 }

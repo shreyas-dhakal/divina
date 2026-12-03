@@ -1,6 +1,23 @@
 # Detector accuracy findings
 
-The ranked findings cover all 48 mismatched promise/diff pairs in the [baseline](REPORT.md). Ranking reflects the impact of a missed review or the likely source of recurring alert noise. The corpus repeats each pattern across domains, so the counts measure fixture coverage.
+The ranked findings cover the 48 mismatched promise/diff pairs in the original baseline. Ranking reflects the impact of a missed review or the likely source of recurring alert noise. The corpus is synthetic and adversarial and repeats each pattern across domains, so the counts measure fixture coverage, not a prediction for real repositories.
+
+## Status after detector precision v1
+
+| Finding | Original | Now | State |
+| --- | --- | --- | --- |
+| 3 · Format-only changes | 16 false alarms | 0 | Fixed in `detect` |
+| 4 · Comments as code | 8 false alarms | 0 | Fixed in `detect`; `comments: include` opts back in |
+| 1 · Unchanged symbol context | 8 misses | 16 misses | Opt-in only (`headings: include`); see below. The 8 added misses are new `deep-body-change` fixtures the opt-in recovers |
+| 2 · Literal collisions | 8 false alarms | 8 false alarms | Authoring problem. `suggestAnchors` no longer recommends the colliding literal |
+| 5 · Whole-file anchors | 8 false alarms | 8 false alarms | Authoring problem. `suggestAnchors` no longer recommends such file anchors |
+
+| All pairs | TP | FP | FN | TN | Precision | Recall | False-alarm rate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline (144 diffs, 288 pairs) | 72 | 40 | 8 | 168 | 64.29% | 90.00% | 19.23% |
+| Now (168 diffs, 336 pairs) | 72 | 16 | 16 | 232 | 81.82% | 81.82% | 6.45% |
+
+The corpus gained 24 diffs (3 per repository: `deep-body-change`, `after-function-change`, `next-function-change`), so the two rows have different denominators. Recall fell because 8 of the new diffs are positives the default cannot catch, not because detection got worse. Like-for-like on the original 144 diffs (the new diffs add 8 FN and 40 TN), the detector now scores 72 TP / 16 FP / 8 FN / 192 TN: 81.82% precision, 90.00% recall, 7.69% false-alarm rate, against 64.29%, 90.00% and 19.23% at baseline. [REPORT.md](REPORT.md) lists every remaining pair.
 
 ## Unchanged symbol context
 
