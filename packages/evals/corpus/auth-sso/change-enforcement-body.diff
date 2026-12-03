@@ -1,0 +1,8 @@
+diff --git a/src/identity/policy.ts b/src/identity/policy.ts
+--- a/src/identity/policy.ts
++++ b/src/identity/policy.ts
+@@ -1,3 +1,3 @@
+ export function applySsoSessionMinutes({ token, withinSession }: { token: { isTrusted: boolean; isSigned: boolean }; withinSession: boolean }) {
+-  return token.isTrusted && withinSession;
++  return token.isSigned && withinSession;
+ }

@@ -1,0 +1,6 @@
+diff --git a/src/gateway/policy.ts b/src/gateway/policy.ts
+--- a/src/gateway/policy.ts
++++ b/src/gateway/policy.ts
+@@ -1 +1 @@
+-  gate.consume(request.workspaceId, workspace_requests_per_minute);
++  gate.consume(request.orgId, workspace_requests_per_minute);

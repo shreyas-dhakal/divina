@@ -1,0 +1,6 @@
+diff --git a/src/gateway/secondary-policy.yml b/src/gateway/secondary-policy.yml
+--- a/src/gateway/secondary-policy.yml
++++ b/src/gateway/secondary-policy.yml
+@@ -1 +1 @@
+-workspace_burst_requests: 120
++workspace_burst_requests: 80

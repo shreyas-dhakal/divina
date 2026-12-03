@@ -1,0 +1,6 @@
+diff --git a/src/flags/labels.ts b/src/flags/labels.ts
+--- a/src/flags/labels.ts
++++ b/src/flags/labels.ts
+@@ -1 +1 @@
+-const preview_rollout_percent_label = 'Limit';
++const preview_rollout_percent_caption = 'Limit';

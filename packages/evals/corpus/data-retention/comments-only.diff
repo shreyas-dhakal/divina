@@ -1,0 +1,6 @@
+diff --git a/src/retention/policy.ts b/src/retention/policy.ts
+--- a/src/retention/policy.ts
++++ b/src/retention/policy.ts
+@@ -1 +1 @@
+-// event_retention_days: 90 used by the polciy loader.
++// event_retention_days: 90 used by the policy loader.

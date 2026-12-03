@@ -1,0 +1,8 @@
+diff --git a/src/retention/policy.ts b/src/retention/policy.ts
+deleted file mode 100644
+--- a/src/retention/policy.ts
++++ /dev/null
+@@ -1,3 +0,0 @@
+-export function applyEventRetentionDays({ event, eligibleForPurge }: { event: { isExpired: boolean; hasExports: boolean }; eligibleForPurge: boolean }) {
+-  return event.isExpired && eligibleForPurge;
+-}

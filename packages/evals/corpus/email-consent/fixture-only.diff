@@ -1,0 +1,8 @@
+diff --git a/src/marketing/fixtures/sample.yml b/src/marketing/fixtures/sample.yml
+--- a/src/marketing/fixtures/sample.yml
++++ b/src/marketing/fixtures/sample.yml
+@@ -1,2 +1,2 @@
+-marketing_consent_days: 180
+-unsubscribe_processing_hours: 24
++marketing_consent_days: 360
++unsubscribe_processing_hours: 48

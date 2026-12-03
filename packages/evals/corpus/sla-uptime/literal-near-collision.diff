@@ -1,0 +1,6 @@
+diff --git a/src/availability/illustration.ts b/src/availability/illustration.ts
+--- a/src/availability/illustration.ts
++++ b/src/availability/illustration.ts
+@@ -1 +1 @@
+-const uptimeIconWidth = 99.9;
++const uptimeIconWidth = 99.5;

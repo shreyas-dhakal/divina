@@ -1,0 +1,8 @@
+diff --git a/src/marketing/policy.ts b/src/marketing/policy.ts
+deleted file mode 100644
+--- a/src/marketing/policy.ts
++++ /dev/null
+@@ -1,3 +0,0 @@
+-export function applyMarketingConsentDays({ contact, consentIsCurrent }: { contact: { hasOptedIn: boolean; hasEmail: boolean }; consentIsCurrent: boolean }) {
+-  return contact.hasOptedIn && consentIsCurrent;
+-}

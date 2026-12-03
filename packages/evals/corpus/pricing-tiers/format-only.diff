@@ -1,0 +1,8 @@
+diff --git a/src/pricing/policy.yml b/src/pricing/policy.yml
+--- a/src/pricing/policy.yml
++++ b/src/pricing/policy.yml
+@@ -1,2 +1,2 @@
+-starter_seat_price_cents: 1200
+-starter_max_seats: 10
++starter_seat_price_cents:    1200
++starter_max_seats:    10

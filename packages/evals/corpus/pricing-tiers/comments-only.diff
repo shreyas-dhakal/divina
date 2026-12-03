@@ -1,0 +1,6 @@
+diff --git a/src/pricing/policy.ts b/src/pricing/policy.ts
+--- a/src/pricing/policy.ts
++++ b/src/pricing/policy.ts
+@@ -1 +1 @@
+-// starter_seat_price_cents: 1200 used by the polciy loader.
++// starter_seat_price_cents: 1200 used by the policy loader.

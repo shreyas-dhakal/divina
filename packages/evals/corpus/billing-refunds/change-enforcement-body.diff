@@ -1,0 +1,8 @@
+diff --git a/src/billing/policy.ts b/src/billing/policy.ts
+--- a/src/billing/policy.ts
++++ b/src/billing/policy.ts
+@@ -1,3 +1,3 @@
+ export function applyRefundWindowDays({ purchase, withinWindow }: { purchase: { isSettled: boolean; hasReceipt: boolean }; withinWindow: boolean }) {
+-  return purchase.isSettled && withinWindow;
++  return purchase.hasReceipt && withinWindow;
+ }
