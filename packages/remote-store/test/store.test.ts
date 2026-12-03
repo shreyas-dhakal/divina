@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { LocalStore } from "@divina/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runStoreConformance } from "../src/conformance.js";
-import { createStore, HostedClient, RemoteStore, resolveConfig } from "../src/index.js";
+import { createStore, RemoteStore, resolveConfig } from "../src/index.js";
 import { fixturePath, fixtureToken, startFixture } from "./fixture-server.js";
 
 const examples = fileURLToPath(new URL("../../../examples/PROMISES.md", import.meta.url));
@@ -165,14 +165,4 @@ describe("configuration", () => {
     const store = createStore(config);
     expect((await store.list()).map(({ id }) => id)).toContain("refund-window-annual");
   });
-});
-
-it("rejects calls to the hosted feature stubs", async () => {
-  const client = new HostedClient();
-  await expect(client.reportFinding({ promiseIds: [] })).rejects.toThrow(/not implemented yet/i);
-  await expect(client.getImpact({ promiseIds: [] })).rejects.toThrow(/not implemented yet/i);
-  await expect(client.requestDecision({ kind: "promise_change", promiseId: "p", summary: "change" }))
-    .rejects.toThrow(/not implemented yet/i);
-  await expect(client.getDecision("approval-id")).rejects.toThrow(/not implemented yet/i);
-  await expect(client.syncPush({ repoSha: "abc", anchors: {} })).rejects.toThrow(/not implemented yet/i);
 });

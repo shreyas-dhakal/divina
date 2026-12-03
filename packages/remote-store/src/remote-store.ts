@@ -5,17 +5,14 @@ import { join } from "node:path";
 import { DEFAULT_PROMISES_PATH, LocalStore, type PromiseStore } from "@divina/core";
 import { validatePromiseRecord, type PromiseRecord } from "@divina/spec";
 
+import { bearerHeaders, hostedFetch, orgUrl, projectPath, type HostedConnection } from "./http.js";
+
 export type UnavailablePolicy = "snapshot" | "fail";
 
-export interface RemoteStoreOptions {
-  url: string;
-  org: string;
-  project: string;
-  token: string;
+export interface RemoteStoreOptions extends HostedConnection {
   onUnavailable?: UnavailablePolicy;
   cacheDir?: string;
   snapshotPath?: string;
-  timeoutMs?: number;
 }
 
 type Metadata = Readonly<Record<string, unknown>>;
@@ -76,21 +73,8 @@ export class RemoteStore implements PromiseStore {
   private fallbackNotice?: string;
 
   constructor(options: RemoteStoreOptions) {
-    const base = new URL(options.url);
-    const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(base.hostname);
-    if (base.protocol !== "https:" && !(loopback && base.protocol === "http:")) {
-      throw new Error("Divina remote URL must use HTTPS");
-    }
-    if (base.username || base.password || base.search || base.hash) {
-      throw new Error("Divina remote URL cannot contain credentials, a query or a fragment");
-    }
-    for (const slug of [options.org, options.project]) {
-      if (!slug.trim() || slug === "." || slug === "..") throw new Error("Divina org and project must be valid slugs");
-    }
-    if (!options.token.trim()) throw new Error("Divina bearer token is required");
-    const org = encodeURIComponent(options.org);
-    const project = encodeURIComponent(options.project);
-    base.pathname = `${base.pathname.replace(/\/+$/, "")}/v1/orgs/${org}/projects/${project}/promises`;
+    const base = orgUrl(options);
+    base.pathname += projectPath(options.project) + "/promises";
     this.collectionUrl = base;
     this.token = options.token;
     this.timeoutMs = options.timeoutMs ?? 10_000;
@@ -178,12 +162,12 @@ export class RemoteStore implements PromiseStore {
   }
 
   private async request(url: URL, etag?: string | null, item = false): Promise<RemoteResponse> {
-    const headers = new Headers({ Accept: "application/json", Authorization: `Bearer ${this.token}` });
+    const headers = bearerHeaders(this.token, { Accept: "application/json" });
     if (etag) headers.set("If-None-Match", etag);
     const signal = AbortSignal.timeout(this.timeoutMs);
     let response: Response;
     try {
-      response = await fetch(url, { headers, signal, redirect: "manual" });
+      response = await hostedFetch(url, { headers, signal });
     } catch (error) {
       throw this.unavailable(signal, error);
     }
