@@ -130,11 +130,7 @@
   {
     "diff": "format-only.diff",
     "note": "Apply spacing changes to a YAML mapping while preserving both values.",
-    "expected": {},
-    "known-gap": {
-      "annual-refund-window": "format-only-changes",
-      "refund-settlement": "format-only-changes"
-    }
+    "expected": {}
   },
   {
     "diff": "secondary-file-metadata.diff",

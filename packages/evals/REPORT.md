@@ -4,12 +4,13 @@
 
 | Scope | TP | FP | FN | TN | Precision | Recall | False-alarm rate |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Overall (all pairs) | 72 | 40 | 8 | 168 | 64.29% | 90.00% | 19.23% |
-| Overall (thresholded pairs) | 72 | 0 | 0 | 168 | 100.00% | 100.00% | 0.00% |
+| Overall (all pairs) | 72 | 24 | 8 | 184 | 75.00% | 90.00% | 11.54% |
+| Overall (thresholded pairs) | 72 | 0 | 0 | 184 | 100.00% | 100.00% | 0.00% |
 
 **Threshold gate passed** · minimum precision 99.00% · minimum recall 99.00%
+**All-pairs gate passed** · minimum precision 74.00% · minimum recall 89.00% · maximum false-alarm rate 12.50%
 
-48 marked pairs excluded from the gate · 0 now correct · 0 mismatches in thresholded pairs
+32 marked pairs excluded from the gate · 0 now correct · 0 mismatches in thresholded pairs
 
 Overall scores pool counts across all promise/diff pairs in the selected set. False-alarm rate is FP / (FP + TN).
 
@@ -17,22 +18,22 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
 
 | Scope | TP | FP | FN | TN | Precision | Recall | False-alarm rate |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| auth-sso/sso-session-duration | 7 | 3 | 1 | 7 | 70.00% | 87.50% | 30.00% |
-| auth-sso/sso-retry-budget | 2 | 2 | 0 | 14 | 50.00% | 100.00% | 12.50% |
-| billing-refunds/annual-refund-window | 7 | 3 | 1 | 7 | 70.00% | 87.50% | 30.00% |
-| billing-refunds/refund-settlement | 2 | 2 | 0 | 14 | 50.00% | 100.00% | 12.50% |
-| data-retention/event-retention-window | 6 | 3 | 1 | 8 | 66.67% | 85.71% | 27.27% |
-| data-retention/backup-expiry | 3 | 2 | 0 | 13 | 60.00% | 100.00% | 13.33% |
-| email-consent/marketing-consent-expiry | 6 | 3 | 1 | 8 | 66.67% | 85.71% | 27.27% |
-| email-consent/unsubscribe-deadline | 3 | 2 | 0 | 13 | 60.00% | 100.00% | 13.33% |
-| feature-flags/preview-rollout-cap | 7 | 3 | 1 | 7 | 70.00% | 87.50% | 30.00% |
-| feature-flags/preview-grace-period | 2 | 2 | 0 | 14 | 50.00% | 100.00% | 12.50% |
-| pricing-tiers/starter-seat-price | 7 | 3 | 1 | 7 | 70.00% | 87.50% | 30.00% |
-| pricing-tiers/starter-seat-cap | 2 | 2 | 0 | 14 | 50.00% | 100.00% | 12.50% |
-| rate-limits/workspace-rate-limit | 7 | 3 | 1 | 7 | 70.00% | 87.50% | 30.00% |
-| rate-limits/burst-allowance | 2 | 2 | 0 | 14 | 50.00% | 100.00% | 12.50% |
-| sla-uptime/monthly-uptime-target | 6 | 3 | 1 | 8 | 66.67% | 85.71% | 27.27% |
-| sla-uptime/status-update-interval | 3 | 2 | 0 | 13 | 60.00% | 100.00% | 13.33% |
+| auth-sso/sso-session-duration | 7 | 2 | 1 | 8 | 77.78% | 87.50% | 20.00% |
+| auth-sso/sso-retry-budget | 2 | 1 | 0 | 15 | 66.67% | 100.00% | 6.25% |
+| billing-refunds/annual-refund-window | 7 | 2 | 1 | 8 | 77.78% | 87.50% | 20.00% |
+| billing-refunds/refund-settlement | 2 | 1 | 0 | 15 | 66.67% | 100.00% | 6.25% |
+| data-retention/event-retention-window | 6 | 2 | 1 | 9 | 75.00% | 85.71% | 18.18% |
+| data-retention/backup-expiry | 3 | 1 | 0 | 14 | 75.00% | 100.00% | 6.67% |
+| email-consent/marketing-consent-expiry | 6 | 2 | 1 | 9 | 75.00% | 85.71% | 18.18% |
+| email-consent/unsubscribe-deadline | 3 | 1 | 0 | 14 | 75.00% | 100.00% | 6.67% |
+| feature-flags/preview-rollout-cap | 7 | 2 | 1 | 8 | 77.78% | 87.50% | 20.00% |
+| feature-flags/preview-grace-period | 2 | 1 | 0 | 15 | 66.67% | 100.00% | 6.25% |
+| pricing-tiers/starter-seat-price | 7 | 2 | 1 | 8 | 77.78% | 87.50% | 20.00% |
+| pricing-tiers/starter-seat-cap | 2 | 1 | 0 | 15 | 66.67% | 100.00% | 6.25% |
+| rate-limits/workspace-rate-limit | 7 | 2 | 1 | 8 | 77.78% | 87.50% | 20.00% |
+| rate-limits/burst-allowance | 2 | 1 | 0 | 15 | 66.67% | 100.00% | 6.25% |
+| sla-uptime/monthly-uptime-target | 6 | 2 | 1 | 9 | 75.00% | 85.71% | 18.18% |
+| sla-uptime/status-update-interval | 3 | 1 | 0 | 14 | 75.00% | 100.00% | 6.67% |
 
 ## Misses and false alarms (all pairs)
 
@@ -46,14 +47,6 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - key <code>sso_session_minutes</code> in <code>src/identity/policy.ts</code> · <code>// sso_session_minutes: 480 used by the polciy loader.</code>
   - literal <code>480 near sso|policy in src/identity/**</code> in <code>src/identity/policy.ts</code> · <code>// sso_session_minutes: 480 used by the policy loader.</code>
   - literal <code>480 near sso|policy in src/identity/**</code> in <code>src/identity/policy.ts</code> · <code>// sso_session_minutes: 480 used by the polciy loader.</code>
-- **False alarm · auth-sso/sso-session-duration** · [format-only.diff](corpus/auth-sso/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>sso_session_minutes</code> in <code>src/identity/policy.yml</code> · <code>sso_session_minutes:    480</code>
-  - key <code>sso_session_minutes</code> in <code>src/identity/policy.yml</code> · <code>sso_session_minutes: 480</code>
-  - literal <code>480 near sso|policy in src/identity/**</code> in <code>src/identity/policy.yml</code> · <code>sso_session_minutes:    480</code>
-  - literal <code>480 near sso|policy in src/identity/**</code> in <code>src/identity/policy.yml</code> · <code>sso_session_minutes: 480</code>
-- **False alarm · auth-sso/sso-retry-budget** · [format-only.diff](corpus/auth-sso/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>sso_auth_retry_limit</code> in <code>src/identity/policy.yml</code> · <code>sso_auth_retry_limit:    4</code>
-  - key <code>sso_auth_retry_limit</code> in <code>src/identity/policy.yml</code> · <code>sso_auth_retry_limit: 4</code>
 - **False alarm · auth-sso/sso-retry-budget** · [secondary-file-metadata.diff](corpus/auth-sso/secondary-file-metadata.diff) ([known-gap](FINDINGS.md#whole-file-anchors)). Change the YAML editor modeline in the dedicated secondary policy file.
   - file <code>src/identity/secondary-policy.yml</code> in <code>src/identity/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/identity/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
@@ -68,14 +61,6 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - key <code>refund_window_days</code> in <code>src/billing/policy.ts</code> · <code>// refund_window_days: 30 used by the polciy loader.</code>
   - literal <code>30 near refund|policy in src/billing/**</code> in <code>src/billing/policy.ts</code> · <code>// refund_window_days: 30 used by the policy loader.</code>
   - literal <code>30 near refund|policy in src/billing/**</code> in <code>src/billing/policy.ts</code> · <code>// refund_window_days: 30 used by the polciy loader.</code>
-- **False alarm · billing-refunds/annual-refund-window** · [format-only.diff](corpus/billing-refunds/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>refund_window_days</code> in <code>src/billing/policy.yml</code> · <code>refund_window_days:    30</code>
-  - key <code>refund_window_days</code> in <code>src/billing/policy.yml</code> · <code>refund_window_days: 30</code>
-  - literal <code>30 near refund|policy in src/billing/**</code> in <code>src/billing/policy.yml</code> · <code>refund_window_days:    30</code>
-  - literal <code>30 near refund|policy in src/billing/**</code> in <code>src/billing/policy.yml</code> · <code>refund_window_days: 30</code>
-- **False alarm · billing-refunds/refund-settlement** · [format-only.diff](corpus/billing-refunds/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>refund_settlement_days</code> in <code>src/billing/policy.yml</code> · <code>refund_settlement_days:    5</code>
-  - key <code>refund_settlement_days</code> in <code>src/billing/policy.yml</code> · <code>refund_settlement_days: 5</code>
 - **False alarm · billing-refunds/refund-settlement** · [secondary-file-metadata.diff](corpus/billing-refunds/secondary-file-metadata.diff) ([known-gap](FINDINGS.md#whole-file-anchors)). Change the YAML editor modeline in the dedicated secondary policy file.
   - file <code>src/billing/secondary-policy.yml</code> in <code>src/billing/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/billing/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
@@ -90,14 +75,6 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - key <code>event_retention_days</code> in <code>src/retention/policy.ts</code> · <code>// event_retention_days: 90 used by the polciy loader.</code>
   - literal <code>90 near retention|policy in src/retention/**</code> in <code>src/retention/policy.ts</code> · <code>// event_retention_days: 90 used by the policy loader.</code>
   - literal <code>90 near retention|policy in src/retention/**</code> in <code>src/retention/policy.ts</code> · <code>// event_retention_days: 90 used by the polciy loader.</code>
-- **False alarm · data-retention/event-retention-window** · [format-only.diff](corpus/data-retention/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>event_retention_days</code> in <code>src/retention/policy.yml</code> · <code>event_retention_days:    90</code>
-  - key <code>event_retention_days</code> in <code>src/retention/policy.yml</code> · <code>event_retention_days: 90</code>
-  - literal <code>90 near retention|policy in src/retention/**</code> in <code>src/retention/policy.yml</code> · <code>event_retention_days:    90</code>
-  - literal <code>90 near retention|policy in src/retention/**</code> in <code>src/retention/policy.yml</code> · <code>event_retention_days: 90</code>
-- **False alarm · data-retention/backup-expiry** · [format-only.diff](corpus/data-retention/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>backup_expiry_days</code> in <code>src/retention/policy.yml</code> · <code>backup_expiry_days:    30</code>
-  - key <code>backup_expiry_days</code> in <code>src/retention/policy.yml</code> · <code>backup_expiry_days: 30</code>
 - **False alarm · data-retention/backup-expiry** · [secondary-file-metadata.diff](corpus/data-retention/secondary-file-metadata.diff) ([known-gap](FINDINGS.md#whole-file-anchors)). Change the YAML editor modeline in the dedicated secondary policy file.
   - file <code>src/retention/secondary-policy.yml</code> in <code>src/retention/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/retention/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
@@ -112,14 +89,6 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - key <code>marketing_consent_days</code> in <code>src/marketing/policy.ts</code> · <code>// marketing_consent_days: 180 used by the polciy loader.</code>
   - literal <code>180 near marketing|policy in src/marketing/**</code> in <code>src/marketing/policy.ts</code> · <code>// marketing_consent_days: 180 used by the policy loader.</code>
   - literal <code>180 near marketing|policy in src/marketing/**</code> in <code>src/marketing/policy.ts</code> · <code>// marketing_consent_days: 180 used by the polciy loader.</code>
-- **False alarm · email-consent/marketing-consent-expiry** · [format-only.diff](corpus/email-consent/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>marketing_consent_days</code> in <code>src/marketing/policy.yml</code> · <code>marketing_consent_days:    180</code>
-  - key <code>marketing_consent_days</code> in <code>src/marketing/policy.yml</code> · <code>marketing_consent_days: 180</code>
-  - literal <code>180 near marketing|policy in src/marketing/**</code> in <code>src/marketing/policy.yml</code> · <code>marketing_consent_days:    180</code>
-  - literal <code>180 near marketing|policy in src/marketing/**</code> in <code>src/marketing/policy.yml</code> · <code>marketing_consent_days: 180</code>
-- **False alarm · email-consent/unsubscribe-deadline** · [format-only.diff](corpus/email-consent/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>unsubscribe_processing_hours</code> in <code>src/marketing/policy.yml</code> · <code>unsubscribe_processing_hours:    24</code>
-  - key <code>unsubscribe_processing_hours</code> in <code>src/marketing/policy.yml</code> · <code>unsubscribe_processing_hours: 24</code>
 - **False alarm · email-consent/unsubscribe-deadline** · [secondary-file-metadata.diff](corpus/email-consent/secondary-file-metadata.diff) ([known-gap](FINDINGS.md#whole-file-anchors)). Change the YAML editor modeline in the dedicated secondary policy file.
   - file <code>src/marketing/secondary-policy.yml</code> in <code>src/marketing/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/marketing/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
@@ -134,14 +103,6 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - key <code>preview_rollout_percent</code> in <code>src/flags/policy.ts</code> · <code>// preview_rollout_percent: 25 used by the polciy loader.</code>
   - literal <code>25 near preview|policy in src/flags/**</code> in <code>src/flags/policy.ts</code> · <code>// preview_rollout_percent: 25 used by the policy loader.</code>
   - literal <code>25 near preview|policy in src/flags/**</code> in <code>src/flags/policy.ts</code> · <code>// preview_rollout_percent: 25 used by the polciy loader.</code>
-- **False alarm · feature-flags/preview-rollout-cap** · [format-only.diff](corpus/feature-flags/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>preview_rollout_percent</code> in <code>src/flags/policy.yml</code> · <code>preview_rollout_percent:    25</code>
-  - key <code>preview_rollout_percent</code> in <code>src/flags/policy.yml</code> · <code>preview_rollout_percent: 25</code>
-  - literal <code>25 near preview|policy in src/flags/**</code> in <code>src/flags/policy.yml</code> · <code>preview_rollout_percent:    25</code>
-  - literal <code>25 near preview|policy in src/flags/**</code> in <code>src/flags/policy.yml</code> · <code>preview_rollout_percent: 25</code>
-- **False alarm · feature-flags/preview-grace-period** · [format-only.diff](corpus/feature-flags/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>preview_grace_days</code> in <code>src/flags/policy.yml</code> · <code>preview_grace_days:    7</code>
-  - key <code>preview_grace_days</code> in <code>src/flags/policy.yml</code> · <code>preview_grace_days: 7</code>
 - **False alarm · feature-flags/preview-grace-period** · [secondary-file-metadata.diff](corpus/feature-flags/secondary-file-metadata.diff) ([known-gap](FINDINGS.md#whole-file-anchors)). Change the YAML editor modeline in the dedicated secondary policy file.
   - file <code>src/flags/secondary-policy.yml</code> in <code>src/flags/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/flags/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
@@ -156,14 +117,6 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - key <code>starter_seat_price_cents</code> in <code>src/pricing/policy.ts</code> · <code>// starter_seat_price_cents: 1200 used by the polciy loader.</code>
   - literal <code>1200 near starter|policy in src/pricing/**</code> in <code>src/pricing/policy.ts</code> · <code>// starter_seat_price_cents: 1200 used by the policy loader.</code>
   - literal <code>1200 near starter|policy in src/pricing/**</code> in <code>src/pricing/policy.ts</code> · <code>// starter_seat_price_cents: 1200 used by the polciy loader.</code>
-- **False alarm · pricing-tiers/starter-seat-price** · [format-only.diff](corpus/pricing-tiers/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>starter_seat_price_cents</code> in <code>src/pricing/policy.yml</code> · <code>starter_seat_price_cents:    1200</code>
-  - key <code>starter_seat_price_cents</code> in <code>src/pricing/policy.yml</code> · <code>starter_seat_price_cents: 1200</code>
-  - literal <code>1200 near starter|policy in src/pricing/**</code> in <code>src/pricing/policy.yml</code> · <code>starter_seat_price_cents:    1200</code>
-  - literal <code>1200 near starter|policy in src/pricing/**</code> in <code>src/pricing/policy.yml</code> · <code>starter_seat_price_cents: 1200</code>
-- **False alarm · pricing-tiers/starter-seat-cap** · [format-only.diff](corpus/pricing-tiers/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>starter_max_seats</code> in <code>src/pricing/policy.yml</code> · <code>starter_max_seats:    10</code>
-  - key <code>starter_max_seats</code> in <code>src/pricing/policy.yml</code> · <code>starter_max_seats: 10</code>
 - **False alarm · pricing-tiers/starter-seat-cap** · [secondary-file-metadata.diff](corpus/pricing-tiers/secondary-file-metadata.diff) ([known-gap](FINDINGS.md#whole-file-anchors)). Change the YAML editor modeline in the dedicated secondary policy file.
   - file <code>src/pricing/secondary-policy.yml</code> in <code>src/pricing/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/pricing/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
@@ -178,14 +131,6 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - key <code>workspace_requests_per_minute</code> in <code>src/gateway/policy.ts</code> · <code>// workspace_requests_per_minute: 600 used by the polciy loader.</code>
   - literal <code>600 near workspace|policy in src/gateway/**</code> in <code>src/gateway/policy.ts</code> · <code>// workspace_requests_per_minute: 600 used by the policy loader.</code>
   - literal <code>600 near workspace|policy in src/gateway/**</code> in <code>src/gateway/policy.ts</code> · <code>// workspace_requests_per_minute: 600 used by the polciy loader.</code>
-- **False alarm · rate-limits/workspace-rate-limit** · [format-only.diff](corpus/rate-limits/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>workspace_requests_per_minute</code> in <code>src/gateway/policy.yml</code> · <code>workspace_requests_per_minute:    600</code>
-  - key <code>workspace_requests_per_minute</code> in <code>src/gateway/policy.yml</code> · <code>workspace_requests_per_minute: 600</code>
-  - literal <code>600 near workspace|policy in src/gateway/**</code> in <code>src/gateway/policy.yml</code> · <code>workspace_requests_per_minute:    600</code>
-  - literal <code>600 near workspace|policy in src/gateway/**</code> in <code>src/gateway/policy.yml</code> · <code>workspace_requests_per_minute: 600</code>
-- **False alarm · rate-limits/burst-allowance** · [format-only.diff](corpus/rate-limits/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>workspace_burst_requests</code> in <code>src/gateway/policy.yml</code> · <code>workspace_burst_requests:    120</code>
-  - key <code>workspace_burst_requests</code> in <code>src/gateway/policy.yml</code> · <code>workspace_burst_requests: 120</code>
 - **False alarm · rate-limits/burst-allowance** · [secondary-file-metadata.diff](corpus/rate-limits/secondary-file-metadata.diff) ([known-gap](FINDINGS.md#whole-file-anchors)). Change the YAML editor modeline in the dedicated secondary policy file.
   - file <code>src/gateway/secondary-policy.yml</code> in <code>src/gateway/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/gateway/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
@@ -200,14 +145,6 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - key <code>uptime_target_percent</code> in <code>src/availability/policy.ts</code> · <code>// uptime_target_percent: 99.9 used by the polciy loader.</code>
   - literal <code>99.9 near uptime|policy in src/availability/**</code> in <code>src/availability/policy.ts</code> · <code>// uptime_target_percent: 99.9 used by the policy loader.</code>
   - literal <code>99.9 near uptime|policy in src/availability/**</code> in <code>src/availability/policy.ts</code> · <code>// uptime_target_percent: 99.9 used by the polciy loader.</code>
-- **False alarm · sla-uptime/monthly-uptime-target** · [format-only.diff](corpus/sla-uptime/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>uptime_target_percent</code> in <code>src/availability/policy.yml</code> · <code>uptime_target_percent:    99.9</code>
-  - key <code>uptime_target_percent</code> in <code>src/availability/policy.yml</code> · <code>uptime_target_percent: 99.9</code>
-  - literal <code>99.9 near uptime|policy in src/availability/**</code> in <code>src/availability/policy.yml</code> · <code>uptime_target_percent:    99.9</code>
-  - literal <code>99.9 near uptime|policy in src/availability/**</code> in <code>src/availability/policy.yml</code> · <code>uptime_target_percent: 99.9</code>
-- **False alarm · sla-uptime/status-update-interval** · [format-only.diff](corpus/sla-uptime/format-only.diff) ([known-gap](FINDINGS.md#format-only-changes)). Apply spacing changes to a YAML mapping while preserving both values.
-  - key <code>status_update_minutes</code> in <code>src/availability/policy.yml</code> · <code>status_update_minutes:    15</code>
-  - key <code>status_update_minutes</code> in <code>src/availability/policy.yml</code> · <code>status_update_minutes: 15</code>
 - **False alarm · sla-uptime/status-update-interval** · [secondary-file-metadata.diff](corpus/sla-uptime/secondary-file-metadata.diff) ([known-gap](FINDINGS.md#whole-file-anchors)). Change the YAML editor modeline in the dedicated secondary policy file.
   - file <code>src/availability/secondary-policy.yml</code> in <code>src/availability/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/availability/secondary-policy.yml</code> · <code># vim: set ts=2:</code>

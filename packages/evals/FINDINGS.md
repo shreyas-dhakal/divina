@@ -28,6 +28,8 @@ The ranked findings cover all 48 mismatched promise/diff pairs in the [baseline]
 
 ## Format-only changes
 
+**Status: fixed (detector precision v1, step 1).** `detect` now drops removed/added line pairs that are identical after whitespace normalisation, in order and within one change block. Whitespace inside quoted strings, and leading indentation in YAML/Python/Makefile files, is never normalised. All 16 pairs now pass. The text below is the original finding.
+
 **3 · Formatting churn repeats policy signals · 16 false alarms.** The key and literal anchors match both sides of a spacing-only edit. Both promises in the fixture remain unchanged. A formatter can repeat this pattern across a production config tree. [Full fixture](corpus/billing-refunds/format-only.diff)
 
 ```diff

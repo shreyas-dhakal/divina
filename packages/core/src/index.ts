@@ -19,6 +19,22 @@ export interface DiffFile {
   added: string[];
   /** Lines removed by the change (no leading "-") */
   removed: string[];
+  /**
+   * ADDITIVE (optional): the same lines grouped by hunk and by contiguous
+   * change block, as `parseUnifiedDiff` saw them. Absent on hand-built diffs,
+   * in which case `detect` cannot pair lines and treats every line as changed.
+   */
+  hunks?: DiffHunk[];
+}
+
+/** A run of removed/added lines not interrupted by unchanged context. */
+export interface DiffChangeBlock {
+  removed: string[];
+  added: string[];
+}
+
+export interface DiffHunk {
+  blocks: DiffChangeBlock[];
 }
 
 export interface Diff {

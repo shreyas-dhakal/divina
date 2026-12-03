@@ -1,6 +1,7 @@
 import { parseLiteralAnchor } from "@divina/spec";
 import picomatch from "picomatch";
-import type { Detect, Diff, Match, MatchReason, PromiseRecord, PromisesForFiles } from "./index.js";
+import { effectiveChangedLines } from "./lines.js";
+import type { Detect, Diff, DiffFile, Match, MatchReason, PromiseRecord, PromisesForFiles } from "./index.js";
 
 const WORD = /[A-Za-z0-9_]/;
 const DIGIT = /[0-9]/;
@@ -74,11 +75,17 @@ function fileReasons(globs: string[] | undefined, paths: string[]): MatchReason[
   return out;
 }
 
+function changedLines(file: DiffFile): string[] {
+  const { added, removed } = effectiveChangedLines(file);
+  return [...added, ...removed];
+}
+
 /**
  * Deterministic detector (no LLM). Returns one {@link Match} per promise the
  * diff touches, with every reason: `files` globs against changed paths, and
  * `symbols` / `keys` / `literals` as whole-word matches against both added and
- * removed lines (so deleting a `30` still counts). Literals may carry `near`
+ * removed lines (so deleting a `30` still counts). Removed/added line pairs
+ * that differ only in whitespace are ignored (see normalizeWhitespace). Literals may carry `near`
  * and `in` constraints (see parseLiteralAnchor). Files matching `ignore` globs
  * are skipped. Promises without anchors never match.
  */
@@ -97,7 +104,7 @@ export const detect: Detect = (promises: PromiseRecord[], diff: Diff): Match[] =
     for (const [kind, anchors] of plain) {
       for (const anchor of anchors ?? []) {
         for (const file of files) {
-          for (const line of [...file.added, ...file.removed]) {
+          for (const line of changedLines(file)) {
             if (containsWord(line, anchor)) reasons.push({ kind, anchor, path: file.path, line });
           }
         }
@@ -106,7 +113,7 @@ export const detect: Detect = (promises: PromiseRecord[], diff: Diff): Match[] =
     for (const anchor of a.literals ?? []) {
       const matches = literalMatcher(anchor);
       for (const file of files) {
-        for (const line of [...file.added, ...file.removed]) {
+        for (const line of changedLines(file)) {
           if (matches(file.path, line)) reasons.push({ kind: "literal", anchor, path: file.path, line });
         }
       }
