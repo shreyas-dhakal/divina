@@ -1,17 +1,15 @@
 # @divina/web
 
-A read-only preview of the Divina web app: a promise catalogue and promise detail page, built with Next.js and shadcn/ui (base-nova style).
+The Divina web app (Next.js, shadcn/ui base-nova). It is a client of the hosted server in `apps/server` over the `/v1` API, with a "local preview" mode that reads a `PROMISES.md` from disk so it still runs with no server.
 
-## What it is
+## What it does
 
-- `/promises`: table of promises from a `PROMISES.md` file, with a severity filter and a text search (id, promise, source, owner). Shows severity, enforce flag, owner, source, scope, value and whether the anchors are confirmed.
-- `/promises/[id]`: one promise, with its anchors. Literal anchors are shown as text, `near` words and `in` glob, parsed with `parseLiteralAnchor` from `@divina/spec`.
-- Invalid files show the parser's `file:line` errors instead of a table.
-- The sidebar lists the other screens from `docs/hosted/design.md` section 9 as disabled "coming soon" entries.
-
-## What it is not
-
-There is no server, login, database or editing. It reads one file from disk on each request using `parsePromisesMarkdown`. Findings, approvals, sources, reports, account counts and settings do not exist yet and show no data.
+- `/promises`: catalogue with a severity filter and text search. Shows severity, enforce, owner, source, scope, value, whether anchors are confirmed, and (server mode) the revision.
+- `/promises/[id]`: one promise with its anchors, confirmed state, and in server mode the revision, update time and origin.
+- `/settings`: connection summary. `/settings/tokens`: list tokens (prefix, scopes, project, expiry, last used), create a token (the secret is shown once), revoke.
+- `/login`: the interim sign-in described below.
+- Loading, empty, error (the server's problem-details message and code) and unauthorised states, light and dark themes, responsive layout.
+- Findings, Approvals, Sources and Report are disabled "coming soon" entries. Their APIs are not built, so the app shows no data for them.
 
 ## Run it
 
@@ -19,14 +17,60 @@ From the repo root:
 
 ```sh
 pnpm install
-pnpm --filter @divina/spec build   # the app imports the built package
-pnpm --filter @divina/web dev      # http://localhost:3000/promises
+pnpm build                          # the app imports the built @divina/spec
+pnpm --filter @divina/web dev       # http://localhost:3000/promises
 ```
 
 Production: `pnpm --filter @divina/web build && pnpm --filter @divina/web start`.
 
-Tests: `pnpm --filter @divina/web test` (vitest, covers file loading, filtering and literal-anchor display).
-
 ## Configuration
 
-`DIVINA_PROMISES` is the path to the PROMISES.md to read. Relative paths resolve from `apps/web`. The default is the repo's `examples/PROMISES.md`.
+All configuration is by environment variables, read on the server only.
+
+| Variable | Meaning |
+| --- | --- |
+| `DIVINA_WEB_SOURCE` | `server` or `local`. Default: `server` if `DIVINA_SERVER_URL` is set, else `local`. |
+| `DIVINA_SERVER_URL` | Base URL of `apps/server`, for example `http://127.0.0.1:3000`. |
+| `DIVINA_ORG` | Organisation slug to show. |
+| `DIVINA_PROJECT` | Project slug whose promises the catalogue shows. |
+| `DIVINA_SESSION_SECRET` | At least 32 random characters. Seals the session cookie. Keep it secret and stable: changing it signs everyone out. Generate with `openssl rand -hex 32`. |
+| `DIVINA_COOKIE_SECURE` | `true` or `false`. Default `true` in production builds, `false` otherwise. Set `false` only to run `next start` over plain http on a trusted machine. |
+| `DIVINA_PROMISES` | Local mode only: path to the PROMISES.md. Relative paths resolve from `apps/web`. Default: the repo's `examples/PROMISES.md`. |
+
+A server-mode configuration with missing values shows what is missing instead of crashing.
+
+Example against a local server (see `apps/server/README.md` to start one and get an admin token with `bootstrap`):
+
+```sh
+export DIVINA_SERVER_URL=http://127.0.0.1:3000 DIVINA_ORG=acme DIVINA_PROJECT=web
+export DIVINA_SESSION_SECRET=$(openssl rand -hex 32)
+pnpm --filter @divina/web dev
+```
+
+Open `/login` and paste the token.
+
+## Sign-in is interim
+
+`docs/hosted/design.md` intends SSO or magic-link sessions for people (section 1.6). That needs an identity provider and a user/session model the server does not have yet. Until then:
+
+- You paste an **admin API token** once at `/login`. The app checks it against the server (it must be able to read this project's promises; if it cannot list tokens, Settings > Tokens shows the server's refusal).
+- The token is kept **server-side**: sealed with AES-256-GCM (key derived from `DIVINA_SESSION_SECRET`) in an `httpOnly`, `sameSite=lax`, `secure` (production) cookie, valid for 8 hours. The API client runs only in server components and server actions. The token never appears in HTML or in client JavaScript, and the browser holds only ciphertext.
+- Every mutating action (create token, revoke token, sign out) requires a per-session CSRF token in the form, compared in constant time. Next.js server actions also check the request origin.
+- The UI labels this as the interim mode. A leaked cookie is as strong as the token inside it, and the server's token rules apply (expiry, revocation, scopes).
+
+Not done: sign-in rate limiting and a login-form CSRF token (the sign-in action relies on Next's origin check). Replace this module (`lib/session.ts`, `app/actions.ts`, `proxy.ts`) when OIDC or magic links exist.
+
+## Tests
+
+```sh
+pnpm --filter @divina/web test      # vitest: API client, sealed session, config, token form, file loading
+```
+
+End-to-end, against real Postgres and the real server (needs the repo built and an operator `DATABASE_URL`, as in the server tests). It creates a temporary database, runs the `bootstrap` script for an org and admin token, publishes the example promises, starts the server and the built app, and fetches `/promises`, `/promises/{id}` and `/settings/tokens` with and without a session:
+
+```sh
+pnpm build
+DATABASE_URL=postgresql://localhost/postgres node apps/web/scripts/e2e.mjs
+```
+
+Set `E2E_BROWSER_SCRIPT=/path/to/script.mjs` to also run a browser script against the live stack (it receives `WEB_URL` and `API_TOKEN`).

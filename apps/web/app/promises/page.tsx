@@ -6,7 +6,9 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { codeStatus } from "@/lib/anchors"
-import { filterPromises, formatKv, isSeverity, loadPromises } from "@/lib/promises"
+import { loadCatalogue } from "@/lib/catalogue"
+import { ProblemCard } from "@/components/app/problem"
+import { filterPromises, formatKv, isSeverity } from "@/lib/promises"
 
 export const dynamic = "force-dynamic"
 
@@ -15,7 +17,7 @@ type Search = Promise<{ severity?: string; q?: string }>
 export default async function PromisesPage({ searchParams }: { searchParams: Search }) {
   const { severity, q } = await searchParams
   const sev = isSeverity(severity) ? severity : undefined
-  const result = loadPromises()
+  const result = await loadCatalogue()
 
   const href = (s?: string) => {
     const p = new URLSearchParams()
@@ -25,18 +27,12 @@ export default async function PromisesPage({ searchParams }: { searchParams: Sea
     return qs ? `/promises?${qs}` : "/promises"
   }
 
-  if (!result.ok) {
+  if (result.state === "error") {
     return (
-      <Section file={result.file}>
-        <Card className="border-destructive">
-          <CardHeader>
-            <CardTitle>Cannot show promises</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <p>{result.reason}</p>
-            <ErrorList file={result.file} errors={result.errors} />
-          </CardContent>
-        </Card>
+      <Section label={result.label}>
+        <ProblemCard problem={result.problem}>
+          <ErrorList file={result.label} errors={result.parseErrors} />
+        </ProblemCard>
       </Section>
     )
   }
@@ -44,21 +40,21 @@ export default async function PromisesPage({ searchParams }: { searchParams: Sea
   const rows = filterPromises(result.promises, { severity: sev, q })
 
   return (
-    <Section file={result.file}>
-      {result.errors.length > 0 && (
+    <Section label={result.label} mode={result.mode}>
+      {result.parseErrors.length > 0 && (
         <Card className="mb-4 border-destructive">
           <CardHeader>
             <CardTitle>
-              {result.errors.length} problem{result.errors.length === 1 ? "" : "s"} in the file
+              {result.parseErrors.length} problem{result.parseErrors.length === 1 ? "" : "s"} in the file
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ErrorList file={result.file} errors={result.errors} />
+            <ErrorList file={result.label} errors={result.parseErrors} />
           </CardContent>
         </Card>
       )}
       <form action="/promises" className="mb-4 flex flex-wrap items-center gap-2">
-        <Input name="q" defaultValue={q ?? ""} placeholder="Search id, promise, source, owner" className="max-w-sm" />
+        <Input name="q" aria-label="Search promises" defaultValue={q ?? ""} placeholder="Search id, promise, source, owner" className="max-w-sm" />
         {sev && <input type="hidden" name="severity" value={sev} />}
         <Button type="submit" variant="secondary">
           Search
@@ -90,6 +86,7 @@ export default async function PromisesPage({ searchParams }: { searchParams: Sea
               <TableHead>Scope</TableHead>
               <TableHead>Value</TableHead>
               <TableHead>Code</TableHead>
+              {result.mode === "server" && <TableHead>Rev</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -114,6 +111,9 @@ export default async function PromisesPage({ searchParams }: { searchParams: Sea
                 <TableCell>
                   <CodeStatusBadge status={codeStatus(p)} />
                 </TableCell>
+                {result.mode === "server" && (
+                  <TableCell className="font-mono text-xs">{p.meta ? `r${p.meta.rev}` : "-"}</TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>
@@ -126,11 +126,14 @@ export default async function PromisesPage({ searchParams }: { searchParams: Sea
   )
 }
 
-function Section({ file, children }: { file: string; children: React.ReactNode }) {
+function Section({ label, mode, children }: { label: string; mode?: "server" | "local"; children: React.ReactNode }) {
   return (
     <div>
       <h1 className="text-xl font-semibold tracking-tight">Promises</h1>
-      <p className="mb-4 font-mono text-xs text-muted-foreground">{file}</p>
+      <p className="mb-4 font-mono text-xs text-muted-foreground">
+        {mode === "local" ? "Local preview · " : mode === "server" ? "Server · " : ""}
+        {label}
+      </p>
       {children}
     </div>
   )

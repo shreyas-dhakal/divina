@@ -5,7 +5,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { Shell } from "@/components/app/shell"
 import { cn } from "@/lib/utils"
 
-export const metadata = { title: "Divina", description: "Promise catalogue (read-only preview)" }
+export const metadata = { title: "Divina", description: "Promise catalogue and settings" }
 
 const inter = Inter({subsets:['latin'],variable:'--font-sans'})
 

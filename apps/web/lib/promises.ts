@@ -32,10 +32,10 @@ export function loadPromises(file = promisesPath()): LoadResult {
   return { ok: true, file, promises: parsed.promises, errors: parsed.errors }
 }
 
-export function filterPromises(
-  promises: PromiseRecord[],
+export function filterPromises<T extends PromiseRecord>(
+  promises: T[],
   opts: { severity?: string; q?: string },
-): PromiseRecord[] {
+): T[] {
   const q = opts.q?.trim().toLowerCase()
   return promises.filter((p) => {
     if (opts.severity && p.severity !== opts.severity) return false
