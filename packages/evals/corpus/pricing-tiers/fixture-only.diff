@@ -1,0 +1,8 @@
+diff --git a/src/pricing/fixtures/sample.yml b/src/pricing/fixtures/sample.yml
+--- a/src/pricing/fixtures/sample.yml
++++ b/src/pricing/fixtures/sample.yml
+@@ -1,2 +1,2 @@
+-starter_seat_price_cents: 1200
+-starter_max_seats: 10
++starter_seat_price_cents: 1500
++starter_max_seats: 8

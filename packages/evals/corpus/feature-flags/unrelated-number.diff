@@ -1,0 +1,6 @@
+diff --git a/src/flags/worker.ts b/src/flags/worker.ts
+--- a/src/flags/worker.ts
++++ b/src/flags/worker.ts
+@@ -1 +1 @@
+-const poolSize = 25;
++const poolSize = 50;

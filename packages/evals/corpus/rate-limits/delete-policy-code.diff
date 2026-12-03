@@ -1,0 +1,8 @@
+diff --git a/src/gateway/policy.ts b/src/gateway/policy.ts
+deleted file mode 100644
+--- a/src/gateway/policy.ts
++++ /dev/null
+@@ -1,3 +0,0 @@
+-export function applyWorkspaceRequestsPerMinute({ quota, withinQuota }: { quota: { isActive: boolean; isVerified: boolean }; withinQuota: boolean }) {
+-  return quota.isActive && withinQuota;
+-}

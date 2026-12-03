@@ -1,0 +1,6 @@
+diff --git a/src/gateway/labels.ts b/src/gateway/labels.ts
+--- a/src/gateway/labels.ts
++++ b/src/gateway/labels.ts
+@@ -1 +1 @@
+-const workspace_requests_per_minute_label = 'Limit';
++const workspace_requests_per_minute_caption = 'Limit';

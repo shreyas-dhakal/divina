@@ -1,0 +1,6 @@
+diff --git a/src/pricing/secondary-policy.yml b/src/pricing/secondary-policy.yml
+--- a/src/pricing/secondary-policy.yml
++++ b/src/pricing/secondary-policy.yml
+@@ -1 +1 @@
+-starter_max_seats: 10
++starter_max_seats: 8

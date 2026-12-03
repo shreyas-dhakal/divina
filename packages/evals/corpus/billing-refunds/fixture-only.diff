@@ -1,0 +1,8 @@
+diff --git a/src/billing/fixtures/sample.yml b/src/billing/fixtures/sample.yml
+--- a/src/billing/fixtures/sample.yml
++++ b/src/billing/fixtures/sample.yml
+@@ -1,2 +1,2 @@
+-refund_window_days: 30
+-refund_settlement_days: 5
++refund_window_days: 14
++refund_settlement_days: 8

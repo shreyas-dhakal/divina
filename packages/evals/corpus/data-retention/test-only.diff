@@ -1,0 +1,6 @@
+diff --git a/src/retention/policy.test.ts b/src/retention/policy.test.ts
+--- a/src/retention/policy.test.ts
++++ b/src/retention/policy.test.ts
+@@ -1 +1 @@
+-const stub = { event_retention_days: 90, backup_expiry_days: 30 };
++const stub = { event_retention_days: 120, backup_expiry_days: 45 };

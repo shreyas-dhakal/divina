@@ -1,0 +1,7 @@
+diff --git a/src/retention/secondary-policy.yml b/src/retention/secondary-policy.yml
+--- a/src/retention/secondary-policy.yml
++++ b/src/retention/secondary-policy.yml
+@@ -1,2 +1,2 @@
+ backup_expiry_days: 30
+-# vim: set ts=2:
++# vim: set ts=4:

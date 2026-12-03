@@ -1,0 +1,12 @@
+diff --git a/src/retention/policy.yml b/src/retention/policy.yml
+deleted file mode 100644
+--- a/src/retention/policy.yml
++++ /dev/null
+@@ -1 +0,0 @@
+-event_retention_days: 90
+diff --git a/config/retention/defaults.yml b/config/retention/defaults.yml
+new file mode 100644
+--- /dev/null
++++ b/config/retention/defaults.yml
+@@ -0,0 +1 @@
++event_retention_days: 90

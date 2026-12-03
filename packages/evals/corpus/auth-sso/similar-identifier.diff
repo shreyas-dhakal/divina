@@ -1,0 +1,6 @@
+diff --git a/src/identity/labels.ts b/src/identity/labels.ts
+--- a/src/identity/labels.ts
++++ b/src/identity/labels.ts
+@@ -1 +1 @@
+-const sso_session_minutes_label = 'Limit';
++const sso_session_minutes_caption = 'Limit';

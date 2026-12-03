@@ -1,0 +1,12 @@
+diff --git a/src/marketing/policy.yml b/src/marketing/policy.yml
+deleted file mode 100644
+--- a/src/marketing/policy.yml
++++ /dev/null
+@@ -1 +0,0 @@
+-marketing_consent_days: 180
+diff --git a/config/marketing/defaults.yml b/config/marketing/defaults.yml
+new file mode 100644
+--- /dev/null
++++ b/config/marketing/defaults.yml
+@@ -0,0 +1 @@
++marketing_consent_days: 180

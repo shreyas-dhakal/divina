@@ -1,0 +1,12 @@
+diff --git a/src/availability/policy.yml b/src/availability/policy.yml
+deleted file mode 100644
+--- a/src/availability/policy.yml
++++ /dev/null
+@@ -1 +0,0 @@
+-uptime_target_percent: 99.9
+diff --git a/config/availability/defaults.yml b/config/availability/defaults.yml
+new file mode 100644
+--- /dev/null
++++ b/config/availability/defaults.yml
+@@ -0,0 +1 @@
++uptime_target_percent: 99.9

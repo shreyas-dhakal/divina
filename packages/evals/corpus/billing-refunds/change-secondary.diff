@@ -1,0 +1,6 @@
+diff --git a/src/billing/secondary-policy.yml b/src/billing/secondary-policy.yml
+--- a/src/billing/secondary-policy.yml
++++ b/src/billing/secondary-policy.yml
+@@ -1 +1 @@
+-refund_settlement_days: 5
++refund_settlement_days: 8

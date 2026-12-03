@@ -1,0 +1,6 @@
+diff --git a/src/billing/policy.ts b/src/billing/policy.ts
+--- a/src/billing/policy.ts
++++ b/src/billing/policy.ts
+@@ -1 +1 @@
+-  return Math.round(credit * refund_window_days / termDays);
++  return Math.floor(credit * refund_window_days / termDays);

@@ -300,6 +300,12 @@ importers:
         specifier: ^4.0.3
         version: 4.0.3
 
+  packages/evals:
+    dependencies:
+      '@divina/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/mcp:
     dependencies:
       '@divina/core':

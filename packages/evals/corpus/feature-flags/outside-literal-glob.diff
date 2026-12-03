@@ -1,0 +1,6 @@
+diff --git a/src/dashboard/status.ts b/src/dashboard/status.ts
+--- a/src/dashboard/status.ts
++++ b/src/dashboard/status.ts
+@@ -1 +1 @@
+-const previewLabelRefresh = 25;
++const previewLabelRefresh = 50;

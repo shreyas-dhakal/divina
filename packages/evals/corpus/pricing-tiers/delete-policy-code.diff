@@ -1,0 +1,8 @@
+diff --git a/src/pricing/policy.ts b/src/pricing/policy.ts
+deleted file mode 100644
+--- a/src/pricing/policy.ts
++++ /dev/null
+@@ -1,3 +0,0 @@
+-export function applyStarterSeatPriceCents({ customer, usesPublishedPrice }: { customer: { isActive: boolean; isNew: boolean }; usesPublishedPrice: boolean }) {
+-  return customer.isActive && usesPublishedPrice;
+-}

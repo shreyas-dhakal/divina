@@ -1,0 +1,8 @@
+diff --git a/src/billing/policy.yml b/src/billing/policy.yml
+--- a/src/billing/policy.yml
++++ b/src/billing/policy.yml
+@@ -1,2 +1,2 @@
+-refund_window_days: 30
+-refund_settlement_days: 5
++refund_window_days:    30
++refund_settlement_days:    5

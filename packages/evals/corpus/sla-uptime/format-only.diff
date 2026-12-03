@@ -1,0 +1,8 @@
+diff --git a/src/availability/policy.yml b/src/availability/policy.yml
+--- a/src/availability/policy.yml
++++ b/src/availability/policy.yml
+@@ -1,2 +1,2 @@
+-uptime_target_percent: 99.9
+-status_update_minutes: 15
++uptime_target_percent:    99.9
++status_update_minutes:    15
