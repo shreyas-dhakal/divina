@@ -93,12 +93,16 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-05 (Medium): tokens can do things design 7.5 reserves for human sessions
 
+- Status: Documented the M1 operator exception in design 7.5. Removing it is deferred until the web session flow supports operator writes. Commit `0887f83` and `apps/server/test/approvals.test.ts` cover the existing human-session boundary.
+
 - Where: `server.ts:208,222` (`admin` + `promises:write` create and edit promises, including `severity: block` and `enforce: true`, with `origin: api`, no approval); `accounts.ts:148` (`admin` imports account PII); `sync.ts:373` (`promises:write` alone may replace anchors).
 - Design 7.5: "Anything with a human decision (decide, edit promises, sources, tokens): session only, never a token". The README documents these as M1 "admin publish", so this is a documented divergence, not an accident, but the design table and the code now disagree and a leaked `admin` token is a full-write credential for a project.
 - Not found: any route that mints tokens or decides approvals with a token. `dvn_` bearers on human routes get `403 human_required` (matrix above and `approvals.test.ts`). A project-restricted token editing a promise shared by two projects changes it for both (cannot be demonstrated through the API today because only an owner can create the second anchor row).
 - Fix: either update design 7.5 to record `admin`/`promises:write` as M1-only operator scopes, or gate them behind a feature flag and plan their removal when the web app exists.
 
 ### F-06 (Medium): owner-role history rewrite is undetectable
+
+- Status: Documented the audit chain's trust boundary in design 7.5. External checkpoints and a keyed MAC held outside the database are deferred. Commit `0887f83` and `apps/server/test/approvals.test.ts` cover detection of local chain changes and deletion.
 
 - Where: `migrations/0030_approval_audit.sql` (`chain_audit_insert`, `verify_audit_chain`, `audit_heads`).
 - What is protected: row edits and deletes by anyone but the owner are blocked by triggers; modification of a row, deletion of the oldest row, deletion of the tail row and a changed checkpoint are each detected by `verify_audit_chain` (verified by the existing `approvals.test.ts` "detects changed and deleted rows").
