@@ -2,7 +2,8 @@ import { createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
-import type { PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
+import { setTenant, transaction } from "./db.js";
 
 export type WebhookMessage = { id: string; target: string; secret: Buffer; payload: object };
 export type DeliveryResult =
@@ -127,7 +128,7 @@ type Job = {
   pr_url: string; impact_counts: unknown; outcome: string | null;
 };
 
-export async function deliverNextWebhook(client: PoolClient, orgId: string, notifier: Notifier): Promise<boolean> {
+async function claimWebhook(client: PoolClient, orgId: string) {
   const { rows: [job] } = await client.query<Job>(`
     select j.id, j.kind, j.approval_id, r.webhook_url, s.secret, a.status, a.summary, a.pr_url, a.impact_counts,
       a.outcome, a.status = 'pending' and a.expires_at > statement_timestamp() as pending, o.slug,
@@ -142,11 +143,26 @@ export async function deliverNextWebhook(client: PoolClient, orgId: string, noti
     left join approval_webhook_secrets s on s.org_id = j.org_id and s.project_id = a.project_id
     where j.org_id = $1 and j.state = 'queued' and j.due_at <= statement_timestamp()
     order by j.due_at, j.id limit 1 for update of j skip locked`, [orgId]);
-  if (!job) return false;
+  if (!job) return undefined;
   if (!job.webhook_url || !job.secret || (!job.pending && (job.kind === "reminder" || job.kind === "escalated"))) {
     await client.query("update approval_webhook_jobs set state = 'cancelled' where org_id = $1 and id = $2", [orgId, job.id]);
-    return true;
+    return null;
   }
+  // Use due_at as a recoverable lease. The exact database value fences stale workers.
+  const { rows: [claim] } = await client.query<{ lease: string }>(`
+    update approval_webhook_jobs set due_at = clock_timestamp() + interval '30 seconds'
+    where org_id = $1 and id = $2 returning due_at::text as lease`, [orgId, job.id]);
+  return { job, target: job.webhook_url, secret: job.secret, lease: claim!.lease };
+}
+
+export async function deliverNextWebhook(pool: Pool, orgId: string, notifier: Notifier): Promise<boolean> {
+  const claim = await transaction(pool, async (client) => {
+    await setTenant(client, orgId);
+    return claimWebhook(client, orgId);
+  });
+  if (claim === undefined) return false;
+  if (claim === null) return true;
+  const { job, target, secret, lease } = claim;
   const payload = {
     event: job.kind,
     approvalId: job.approval_id,
@@ -157,13 +173,19 @@ export async function deliverNextWebhook(client: PoolClient, orgId: string, noti
     decisionPath: `/v1/orgs/${job.slug}/approvals/${job.approval_id}`,
     ...(job.kind === "decided" ? { state: job.status, outcome: job.outcome } : {}),
   };
-  const delivery = await notifier.send({ id: job.id, target: job.webhook_url, secret: job.secret, payload });
+  const delivery = await notifier.send({ id: job.id, target, secret, payload });
   const delay = webhookRetryDelay(delivery, job.attempt);
   const state = delay !== null ? "queued" : delivery.result === "sent" ? "sent" : "failed";
-  await client.query(`insert into approval_webhook_attempts (org_id, job_id, attempt, result, http_status)
-    values ($1, $2, $3, $4, $5)`, [orgId, job.id, job.attempt, delivery.result, delivery.httpStatus ?? null]);
-  await client.query(`update approval_webhook_jobs set state = $3,
-    due_at = case when $4::int is not null then clock_timestamp() + make_interval(secs => $4) else due_at end
-    where org_id = $1 and id = $2`, [orgId, job.id, state, delay]);
+  await transaction(pool, async (client) => {
+    await setTenant(client, orgId);
+    const recorded = await client.query(`update approval_webhook_jobs set state = $3,
+      due_at = case when $4::int is not null then clock_timestamp() + make_interval(secs => $4) else due_at end
+      where org_id = $1 and id = $2 and state = 'queued' and due_at = $5::timestamptz`,
+    [orgId, job.id, state, delay, lease]);
+    if (recorded.rowCount) {
+      await client.query(`insert into approval_webhook_attempts (org_id, job_id, attempt, result, http_status)
+        values ($1, $2, $3, $4, $5)`, [orgId, job.id, job.attempt, delivery.result, delivery.httpStatus ?? null]);
+    }
+  });
   return true;
 }

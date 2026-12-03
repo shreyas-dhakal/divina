@@ -1,4 +1,15 @@
-import type { Pool, PoolClient } from "pg";
+import type { Pool, PoolClient, PoolConfig } from "pg";
+
+export function runtimeTimeouts(env: NodeJS.ProcessEnv = process.env): PoolConfig {
+  const timeout = (name: string, fallback: number) => {
+    const value = env[name];
+    return value && /^[1-9][0-9]{0,8}$/.test(value) ? Number(value) : fallback;
+  };
+  return {
+    statement_timeout: timeout("DIVINA_DB_STATEMENT_TIMEOUT_MS", 10_000),
+    idle_in_transaction_session_timeout: timeout("DIVINA_DB_IDLE_TRANSACTION_TIMEOUT_MS", 15_000),
+  };
+}
 
 export async function transaction<T>(
   pool: Pool,

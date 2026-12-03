@@ -119,6 +119,8 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-09 (Low): no statement timeout; DB connection held during outbound HTTP
 
+- Status: Fixed. Runtime connections have statement and idle transaction timeouts. Webhook jobs are leased in a short transaction and delivered after the connection is released. Regression commit `270555b` adds coverage in `apps/server/test/security-hardening.test.ts`.
+
 - `db.ts` sets no `statement_timeout`/`idle_in_transaction_session_timeout`. `countImpact` is O(promises x accounts) with up to 100 promises. `deliverNextWebhook` (`notify.ts:144`) holds a transaction, a pooled connection and a `for update` row lock while it waits up to 4 s on an admin-chosen HTTPS endpoint. Not measured under load.
 - Fix: set role-level timeouts (`alter role divina_app set statement_timeout = '10s'`) and deliver webhooks outside the transaction.
 

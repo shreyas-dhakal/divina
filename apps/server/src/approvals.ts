@@ -371,10 +371,7 @@ export async function runApprovalMaintenance(pool: Pool, notifier: Notifier) {
       await expireApprovals(client, orgId);
     });
     for (let count = 0; count < 10; count++) {
-      const more = await transaction(pool, async (client) => {
-        await setTenant(client, orgId);
-        return deliverNextWebhook(client, orgId, notifier);
-      });
+      const more = await deliverNextWebhook(pool, orgId, notifier);
       if (!more) break;
     }
   }
