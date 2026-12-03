@@ -1,0 +1,206 @@
+import { randomUUID } from "node:crypto";
+import { STATUS_CODES } from "node:http";
+import Fastify, { LogController, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from "fastify";
+import Negotiator from "negotiator";
+import type { Pool, PoolClient } from "pg";
+import { authenticate, TokenLimiter, type Scope, type Token } from "./auth.js";
+import { assertRuntimeRole, transaction } from "./db.js";
+import { renderPromises } from "./markdown.js";
+import { invalid, Problem } from "./problem.js";
+import { etag, getPromise, listPromises, projectETag, writePromise } from "./promises.js";
+import { listQuery, ORG_SLUG, PROJECT_SLUG, readRecord } from "./validation.js";
+
+const projectRoute = "/v1/orgs/:org/projects/:project";
+const promiseRoute = `${projectRoute}/promises`;
+const version = "0.1.0";
+type RouteParams = { org: string; project: string; id?: string };
+type RouteRequest = FastifyRequest<{ Params: RouteParams }>;
+const bodyErrors: Record<number, [string, string]> = {
+  400: ["invalid_request", "Malformed request or JSON body"],
+  413: ["body_too_large", "Request body exceeds 64 KiB"],
+  415: ["unsupported_media_type", "Request body must use application/json"],
+};
+
+function cacheHeaders(reply: FastifyReply, validator: string): void {
+  reply.header("etag", validator).header("cache-control", "private, max-age=0, must-revalidate");
+}
+
+function fresh(request: FastifyRequest, validator: string): boolean {
+  return request.headers["if-none-match"]?.split(",").some((tag) => {
+    const value = tag.trim();
+    return value === "*" || value.replace(/^W\//, "") === validator;
+  }) ?? false;
+}
+
+function problemBody(problem: Problem) {
+  return {
+    type: "about:blank",
+    title: STATUS_CODES[problem.status],
+    status: problem.status,
+    code: problem.code,
+    detail: problem.message,
+  };
+}
+
+export async function buildServer(pool: Pool, options: {
+  logger?: FastifyServerOptions["logger"];
+  requestsPerMinute?: number;
+} = {}) {
+  await assertRuntimeRole(pool);
+  const app = Fastify({
+    logger: options.logger ?? true,
+    logController: new LogController({ disableRequestLogging: true }),
+    requestIdHeader: false,
+    genReqId: () => randomUUID(),
+    bodyLimit: 64 * 1024,
+    requestTimeout: 15_000,
+    clientErrorHandler(error, socket) {
+      if (!socket.writable || error.code === "ECONNRESET") return socket.destroy();
+      let problem = new Problem(400, "invalid_request", "Malformed HTTP request");
+      if (error.code === "ERR_HTTP_REQUEST_TIMEOUT") {
+        problem = new Problem(408, "request_timeout", "Request timed out");
+      } else if (error.code === "HPE_HEADER_OVERFLOW") {
+        problem = new Problem(431, "header_too_large", "Request headers are too large");
+      }
+      const body = JSON.stringify(problemBody(problem));
+      socket.end([
+        `HTTP/1.1 ${problem.status} ${STATUS_CODES[problem.status]}`,
+        "Connection: close",
+        "Cache-Control: no-store",
+        "Content-Type: application/problem+json",
+        `Content-Length: ${Buffer.byteLength(body)}`,
+        "\r\n" + body,
+      ].join("\r\n"));
+    },
+    routerOptions: {
+      maxParamLength: 400,
+      onBadUrl(_path, _request, response) {
+        response.writeHead(400, { "content-type": "application/problem+json", "cache-control": "no-store" });
+        response.end(JSON.stringify(problemBody(new Problem(400, "invalid_request", "Malformed URL encoding"))));
+      },
+    },
+  });
+  app.removeContentTypeParser("text/plain");
+  app.addHook("onRequest", async (_request, reply) => {
+    reply.header("x-divina-format", "0").header("x-divina-server-version", version);
+  });
+  app.addHook("onResponse", async (request, reply) => {
+    app.log.info({ requestId: request.id, status: reply.statusCode }, "request");
+  });
+  app.setErrorHandler((error, _request, reply) => {
+    let problem: Problem;
+    if (error instanceof Problem) {
+      problem = error;
+    } else {
+      const status = (error as { statusCode?: number }).statusCode ?? 500;
+      const known = bodyErrors[status];
+      problem = known ? new Problem(status, ...known) : new Problem(500, "internal_error", "Internal server error");
+    }
+    return reply.headers(problem.headers).header("cache-control", "no-store")
+      .code(problem.status).type("application/problem+json").send(problemBody(problem));
+  });
+  app.setNotFoundHandler(() => {
+    throw new Problem(404, "not_found", "Route not found");
+  });
+  const limiter = new TokenLimiter(options.requestsPerMinute ?? 600);
+  const timer = setInterval(() => limiter.sweep(), 60_000).unref();
+  app.addHook("onClose", async () => clearInterval(timer));
+
+  async function withProject<T>(
+    request: RouteRequest, scopes: Scope[],
+    work: (client: PoolClient, token: Token, project: string) => Promise<T>,
+  ): Promise<T> {
+    return transaction(pool, async (client) => {
+      const token = await authenticate(client, request.headers.authorization);
+      limiter.check(token.id);
+      if (scopes.some((scope) => !token.scopes.includes(scope))) {
+        throw new Problem(403, "insufficient_scope", "Bearer token lacks the required scope");
+      }
+      const { org, project, id } = request.params;
+      if (!ORG_SLUG.test(org)) invalid("org must be a valid organization slug");
+      if (!PROJECT_SLUG.test(project)) invalid("project must be a valid project slug");
+      if (id !== undefined && !PROJECT_SLUG.test(id)) invalid("id must be a valid promise slug");
+      const orgRow = await client.query("select id from orgs where id = $1 and slug = $2", [token.org_id, org]);
+      if (!orgRow.rowCount) throw new Problem(403, "tenant_forbidden", "Bearer token cannot access this organization");
+      const found = await client.query<{ id: string }>(
+        "select id from projects where org_id = $1 and slug = $2", [token.org_id, project],
+      );
+      const projectId = found.rows[0]?.id;
+      if (token.project_ids && (!projectId || !token.project_ids.includes(projectId))) {
+        throw new Problem(403, "project_forbidden", "Bearer token cannot access this project");
+      }
+      if (!projectId) throw new Problem(404, "project_not_found", "Project not found");
+      return work(client, token, projectId);
+    }, request.method === "GET" || request.method === "HEAD");
+  }
+
+  app.get("/healthz", async () => {
+    try {
+      await pool.query("select 1");
+    } catch {
+      throw new Problem(503, "database_unavailable", "Database unavailable");
+    }
+    return { status: "ok" };
+  });
+
+  app.get<{ Params: RouteParams }>(promiseRoute, async (request, reply) => {
+    const result = await withProject(request, ["promises:read"], async (client, _token, project) => {
+      const { filters, limit, after } = listQuery(request.query);
+      const validator = await projectETag(client, project, filters, limit);
+      if (fresh(request, validator)) return { validator };
+      const records = await listPromises(client, project, filters, after, limit + 1);
+      const items = records.slice(0, limit);
+      const nextCursor = records.length > limit ? Buffer.from(items.at(-1)!.id).toString("base64url") : null;
+      return { validator, body: { items, nextCursor } };
+    });
+    cacheHeaders(reply, result.validator);
+    return result.body ?? reply.code(304).send();
+  });
+
+  app.get<{ Params: RouteParams }>(`${promiseRoute}/:id`, async (request, reply) => {
+    const body = await withProject(request, ["promises:read"], (client, _token, project) =>
+      getPromise(client, project, request.params.id!));
+    const validator = etag(JSON.stringify(body));
+    cacheHeaders(reply, validator);
+    return fresh(request, validator) ? reply.code(304).send() : body;
+  });
+
+  app.get<{ Params: RouteParams }>(`${projectRoute}/export`, async (request, reply) => {
+    const result = await withProject(request, ["promises:read"], async (client, _token, project) => {
+      const type = new Negotiator(request).mediaType(["application/json", "text/markdown"]);
+      if (!type) throw new Problem(406, "not_acceptable", "Export supports application/json and text/markdown");
+      const items = await listPromises(client, project);
+      const body = type === "text/markdown" ? renderPromises(items) : JSON.stringify({ items });
+      return { body, type, validator: etag(body) };
+    });
+    cacheHeaders(reply, result.validator);
+    reply.header("vary", "accept");
+    if (fresh(request, result.validator)) return reply.code(304).send();
+    return reply.type(`${result.type}; charset=utf-8`).send(result.body);
+  });
+
+  app.post<{ Params: RouteParams }>(promiseRoute, async (request, reply) => {
+    const body = await withProject(request, ["admin", "promises:write"], (client, token, project) => {
+      const record = readRecord(request.body);
+      const key = request.headers["idempotency-key"];
+      if (key !== undefined && (typeof key !== "string" || !/^[!-~]{1,128}$/.test(key))) {
+        invalid("Idempotency-Key must have 1 to 128 visible ASCII characters");
+      }
+      return writePromise(client, token, project, record, true, key);
+    });
+    return reply.code(201).header("cache-control", "no-store")
+      .header("location", `/v1/orgs/${request.params.org}/projects/${request.params.project}/promises/${body.id}`)
+      .send(body);
+  });
+
+  app.put<{ Params: RouteParams }>(`${promiseRoute}/:id`, async (request, reply) => {
+    const body = await withProject(request, ["admin", "promises:write"], (client, token, project) => {
+      const record = readRecord(request.body);
+      if (record.id !== request.params.id) invalid("body id must match the promise id in the path");
+      return writePromise(client, token, project, record, false);
+    });
+    return reply.header("cache-control", "no-store").send(body);
+  });
+
+  return app;
+}
