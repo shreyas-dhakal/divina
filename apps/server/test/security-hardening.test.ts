@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { HostedClient } from "@divina/remote-store";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runApprovalMaintenance } from "../src/approvals.js";
@@ -319,5 +320,55 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
       subject_id: candidates[index], data: expect.objectContaining({ projectId: tenant.projectId }),
     })));
     expect(JSON.stringify(events.rows)).not.toContain("A reviewer declined");
+  });
+
+  it("decodes suppressed project and org impact counts through HostedClient", async () => {
+    const id = "impact-floor";
+    const headers = auth(tenant.token);
+    expect((await app.inject({ method: "POST", url: project + "/promises", headers, payload: validRecord(id) })).statusCode).toBe(201);
+    await owner.query("update projects set impact_exposure = 'counts' where id = $1", [tenant.projectId]);
+    await owner.query(`insert into accounts (org_id, external_ref, attributes)
+      values ($1, 'impact-fixture', '{"contract_terms":{"days":7}}')`, [tenant.orgId]);
+    const token = await issueToken(owner, tenant.orgId, null, ["impact:read"]);
+    const url = await app.listen({ host: "127.0.0.1", port: 0 });
+    const client = new HostedClient({ url, org: "acme", project: "web", token });
+    const suppressed = (floor: number) => ({ mode: "counts", promises: [{
+      id, accounts: { inScope: `<${floor}` }, conflicting: { count: `<${floor}` }, warnings: [],
+    }] });
+    expect(await client.getImpact([id])).toEqual(suppressed(5));
+    expect(await client.getOrgImpact([id])).toEqual(suppressed(5));
+    await owner.query("update projects set impact_count_floor = 2 where id = $1", [tenant.projectId]);
+    expect(await client.previewOrgImpact({ promiseIds: [id], proposed: { [id]: { days: 14 } } })).toEqual(suppressed(2));
+  });
+
+  it("validates proposed value keys and meters each token and promise independently across server instances", async () => {
+    const ids = ["impact-budget", "separate-budget"];
+    for (const id of ids) {
+      expect((await app.inject({ method: "POST", url: project + "/promises",
+        headers: auth(tenant.token), payload: validRecord(id) })).statusCode).toBe(201);
+    }
+    const token = await issueToken(owner, tenant.orgId, null, ["impact:read"]);
+    const otherToken = await issueToken(owner, tenant.orgId, null, ["impact:read"]);
+    const preview = (id: string, credential = token, key = "days", server = app) => server.inject({
+      method: "POST", url: "/v1/orgs/acme/impact", headers: auth(credential),
+      payload: { promiseIds: [id], proposed: { [id]: { [key]: 14 } } },
+    });
+    const [first, second] = ids as [string, string];
+    expect((await preview(first, token, "undeclared")).statusCode).toBe(400);
+    for (let attempt = 0; attempt < 20; attempt++) expect((await preview(first)).statusCode).toBe(200);
+    const sibling = await buildServer(runtime, { logger: false });
+    try {
+      const limited = await preview(first, token, "days", sibling);
+      expect(limited.statusCode).toBe(429);
+      expect(Number(limited.headers["retry-after"])).toBeGreaterThan(0);
+    } finally {
+      await sibling.close();
+    }
+    expect((await preview(second)).statusCode).toBe(200);
+    expect((await preview(first, otherToken)).statusCode).toBe(200);
+    await db.transaction(runtime, async (tx) => {
+      await db.setTenant(tx, randomUUID());
+      expect((await tx.query("select from impact_preview_budget")).rowCount).toBe(0);
+    }, true);
   });
 });

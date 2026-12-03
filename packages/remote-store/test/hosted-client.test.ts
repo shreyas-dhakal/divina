@@ -164,6 +164,14 @@ describe("HostedClient over HTTP", () => {
     expect(requests).toHaveLength(3);
   });
 
+  it("decodes suppression thresholds for both impact count fields", async () => {
+    const suppressed = { ...counts, promises: [{
+      ...counts.promises[0], accounts: { inScope: "<5" }, conflicting: { count: "<5" },
+    }] };
+    responses.push({ body: suppressed });
+    expect(await client.getImpact(["refund"])).toEqual(suppressed);
+  });
+
   it("rejects malformed bodies, format changes and redirects without replaying requests", async () => {
     responses.push(
       { body: { ...counts, promises: [{ accounts: { inScope: "2" } }] } },
