@@ -20,8 +20,23 @@ inputs:
     description: Divina project slug, for store remote.
     default: ""
   token:
-    description: Divina API token with promises:read. Pass a secret, never a literal value.
+    description: "Divina API token. Needs promises:read; add findings:write to report checks, impact:read for account counts, and findings:read plus approvals:request to show approvals. For mode export-pr it needs promises:read only. Pass a secret, never a literal value."
     default: ""
+  mode:
+    description: "review (default): check a pull request. export-pr: open or update one pull request that syncs PROMISES.md from the server; runs on schedule or workflow_dispatch."
+    default: review
+  report-findings:
+    description: With a remote store and a token, report the check result (promise ids, reasons, severity, PR) to the Divina server. Never sends a diff or source text. Failures only warn.
+    default: "true"
+  report-required:
+    description: Fail the check when reporting the finding fails.
+    default: "false"
+  impact:
+    description: With a remote store and a token, add account-impact counts (or a link) to the comment.
+    default: "true"
+  public-impact-counts:
+    description: Print account counts in a public repository when the server returns them. Off by default; public repositories get a link or nothing.
+    default: "false"
   fail-on-enforced:
     description: Fail when a touched promise has block severity and enforcement enabled.
     default: "true"
@@ -29,6 +44,8 @@ inputs:
     description: Publish or update a comment when the pull request touches no promises.
     default: "false"
 outputs:
+  export-status:
+    description: "For mode export-pr: unchanged, created or updated."
   touched-count:
     description: Number of distinct touched promises.
   blocking-count:

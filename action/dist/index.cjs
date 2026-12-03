@@ -1361,9 +1361,9 @@ var require_timers = __commonJS({
       }
     }
     var Timeout = class {
-      constructor(callback, delay, opaque) {
+      constructor(callback, delay2, opaque) {
         this.callback = callback;
-        this.delay = delay;
+        this.delay = delay2;
         this.opaque = opaque;
         this.state = -2;
         this.refresh();
@@ -1382,8 +1382,8 @@ var require_timers = __commonJS({
       }
     };
     module2.exports = {
-      setTimeout(callback, delay, opaque) {
-        return delay < 1e3 ? setTimeout(callback, delay, opaque) : new Timeout(callback, delay, opaque);
+      setTimeout(callback, delay2, opaque) {
+        return delay2 < 1e3 ? setTimeout(callback, delay2, opaque) : new Timeout(callback, delay2, opaque);
       },
       clearTimeout(timeout) {
         if (timeout instanceof Timeout) {
@@ -2004,11 +2004,11 @@ var require_decodeText = __commonJS({
         return typeof data === "string" ? data : data.toString();
       }
     };
-    function decodeText(text, sourceEncoding, destEncoding) {
-      if (text) {
-        return getDecoder(destEncoding)(text, sourceEncoding);
+    function decodeText(text2, sourceEncoding, destEncoding) {
+      if (text2) {
+        return getDecoder(destEncoding)(text2, sourceEncoding);
       }
-      return text;
+      return text2;
     }
     module2.exports = decodeText;
   }
@@ -4022,8 +4022,8 @@ var require_util2 = __commonJS({
     function createDeferredPromise() {
       let res;
       let rej;
-      const promise = new Promise((resolve2, reject) => {
-        res = resolve2;
+      const promise = new Promise((resolve3, reject) => {
+        res = resolve3;
         rej = reject;
       });
       return { promise, resolve: res, reject: rej };
@@ -5527,8 +5527,8 @@ Content-Type: ${value.type || "application/octet-stream"}\r
                 });
               }
             });
-            const busboyResolve = new Promise((resolve2, reject) => {
-              busboy.on("finish", resolve2);
+            const busboyResolve = new Promise((resolve3, reject) => {
+              busboy.on("finish", resolve3);
               busboy.on("error", (err) => reject(new TypeError(err)));
             });
             if (this.body !== null) for await (const chunk of consumeBody(this[kState].body)) busboy.write(chunk);
@@ -5538,16 +5538,16 @@ Content-Type: ${value.type || "application/octet-stream"}\r
           } else if (/application\/x-www-form-urlencoded/.test(contentType)) {
             let entries;
             try {
-              let text = "";
+              let text2 = "";
               const streamingDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
               for await (const chunk of consumeBody(this[kState].body)) {
                 if (!isUint8Array(chunk)) {
                   throw new TypeError("Expected Uint8Array chunk");
                 }
-                text += streamingDecoder.decode(chunk, { stream: true });
+                text2 += streamingDecoder.decode(chunk, { stream: true });
               }
-              text += streamingDecoder.decode();
-              entries = new URLSearchParams(text);
+              text2 += streamingDecoder.decode();
+              entries = new URLSearchParams(text2);
             } catch (err) {
               throw Object.assign(new TypeError(), { cause: err });
             }
@@ -5663,7 +5663,7 @@ var require_request = __commonJS({
         method,
         body,
         headers,
-        query,
+        query: query2,
         idempotent,
         blocking,
         upgrade,
@@ -5740,7 +5740,7 @@ var require_request = __commonJS({
         this.completed = false;
         this.aborted = false;
         this.upgrade = upgrade || null;
-        this.path = query ? util.buildURL(path, query) : path;
+        this.path = query2 ? util.buildURL(path, query2) : path;
         this.origin = origin;
         this.idempotent = idempotent == null ? method === "HEAD" || method === "GET" : idempotent;
         this.blocking = blocking == null ? false : blocking;
@@ -6062,9 +6062,9 @@ var require_dispatcher_base = __commonJS({
       }
       close(callback) {
         if (callback === void 0) {
-          return new Promise((resolve2, reject) => {
+          return new Promise((resolve3, reject) => {
             this.close((err, data) => {
-              return err ? reject(err) : resolve2(data);
+              return err ? reject(err) : resolve3(data);
             });
           });
         }
@@ -6102,12 +6102,12 @@ var require_dispatcher_base = __commonJS({
           err = null;
         }
         if (callback === void 0) {
-          return new Promise((resolve2, reject) => {
+          return new Promise((resolve3, reject) => {
             this.destroy(err, (err2, data) => {
               return err2 ? (
                 /* istanbul ignore next: should never error */
                 reject(err2)
-              ) : resolve2(data);
+              ) : resolve3(data);
             });
           });
         }
@@ -7167,16 +7167,16 @@ var require_client = __commonJS({
         return this[kNeedDrain] < 2;
       }
       async [kClose]() {
-        return new Promise((resolve2) => {
+        return new Promise((resolve3) => {
           if (!this[kSize]) {
-            resolve2(null);
+            resolve3(null);
           } else {
-            this[kClosedResolve] = resolve2;
+            this[kClosedResolve] = resolve3;
           }
         });
       }
       async [kDestroy](err) {
-        return new Promise((resolve2) => {
+        return new Promise((resolve3) => {
           const requests = this[kQueue].splice(this[kPendingIdx]);
           for (let i = 0; i < requests.length; i++) {
             const request = requests[i];
@@ -7187,7 +7187,7 @@ var require_client = __commonJS({
               this[kClosedResolve]();
               this[kClosedResolve] = null;
             }
-            resolve2();
+            resolve3();
           };
           if (this[kHTTP2Session] != null) {
             util.destroy(this[kHTTP2Session], err);
@@ -7767,7 +7767,7 @@ var require_client = __commonJS({
         });
       }
       try {
-        const socket = await new Promise((resolve2, reject) => {
+        const socket = await new Promise((resolve3, reject) => {
           client[kConnector]({
             host,
             hostname,
@@ -7779,7 +7779,7 @@ var require_client = __commonJS({
             if (err) {
               reject(err);
             } else {
-              resolve2(socket2);
+              resolve3(socket2);
             }
           });
         });
@@ -8403,12 +8403,12 @@ upgrade: ${upgrade}\r
           cb();
         }
       }
-      const waitForDrain = () => new Promise((resolve2, reject) => {
+      const waitForDrain = () => new Promise((resolve3, reject) => {
         assert(callback === null);
         if (socket[kError]) {
           reject(socket[kError]);
         } else {
-          callback = resolve2;
+          callback = resolve3;
         }
       });
       if (client[kHTTPConnVersion] === "h2") {
@@ -8753,8 +8753,8 @@ var require_pool_base = __commonJS({
         if (this[kQueue].isEmpty()) {
           return Promise.all(this[kClients].map((c) => c.close()));
         } else {
-          return new Promise((resolve2) => {
-            this[kClosedResolve] = resolve2;
+          return new Promise((resolve3) => {
+            this[kClosedResolve] = resolve3;
           });
         }
       }
@@ -9332,7 +9332,7 @@ var require_readable = __commonJS({
         if (this.closed) {
           return Promise.resolve(null);
         }
-        return new Promise((resolve2, reject) => {
+        return new Promise((resolve3, reject) => {
           const signalListenerCleanup = signal ? util.addAbortListener(signal, () => {
             this.destroy();
           }) : noop;
@@ -9341,7 +9341,7 @@ var require_readable = __commonJS({
             if (signal && signal.aborted) {
               reject(signal.reason || Object.assign(new Error("The operation was aborted"), { name: "AbortError" }));
             } else {
-              resolve2(null);
+              resolve3(null);
             }
           }).on("error", noop).on("data", function(chunk) {
             limit -= chunk.length;
@@ -9363,11 +9363,11 @@ var require_readable = __commonJS({
         throw new TypeError("unusable");
       }
       assert(!stream[kConsume]);
-      return new Promise((resolve2, reject) => {
+      return new Promise((resolve3, reject) => {
         stream[kConsume] = {
           type,
           stream,
-          resolve: resolve2,
+          resolve: resolve3,
           reject,
           length: 0,
           body: []
@@ -9402,12 +9402,12 @@ var require_readable = __commonJS({
       }
     }
     function consumeEnd(consume2) {
-      const { type, body, resolve: resolve2, stream, length } = consume2;
+      const { type, body, resolve: resolve3, stream, length } = consume2;
       try {
         if (type === "text") {
-          resolve2(toUSVString(Buffer.concat(body)));
+          resolve3(toUSVString(Buffer.concat(body)));
         } else if (type === "json") {
-          resolve2(JSON.parse(Buffer.concat(body)));
+          resolve3(JSON.parse(Buffer.concat(body)));
         } else if (type === "arrayBuffer") {
           const dst = new Uint8Array(length);
           let pos = 0;
@@ -9415,12 +9415,12 @@ var require_readable = __commonJS({
             dst.set(buf, pos);
             pos += buf.byteLength;
           }
-          resolve2(dst.buffer);
+          resolve3(dst.buffer);
         } else if (type === "blob") {
           if (!Blob2) {
             Blob2 = require("buffer").Blob;
           }
-          resolve2(new Blob2(body, { type: stream[kContentType] }));
+          resolve3(new Blob2(body, { type: stream[kContentType] }));
         }
         consumeFinish(consume2);
       } catch (err) {
@@ -9675,9 +9675,9 @@ var require_api_request = __commonJS({
     };
     function request(opts, callback) {
       if (callback === void 0) {
-        return new Promise((resolve2, reject) => {
+        return new Promise((resolve3, reject) => {
           request.call(this, opts, (err, data) => {
-            return err ? reject(err) : resolve2(data);
+            return err ? reject(err) : resolve3(data);
           });
         });
       }
@@ -9850,9 +9850,9 @@ var require_api_stream = __commonJS({
     };
     function stream(opts, factory, callback) {
       if (callback === void 0) {
-        return new Promise((resolve2, reject) => {
+        return new Promise((resolve3, reject) => {
           stream.call(this, opts, factory, (err, data) => {
-            return err ? reject(err) : resolve2(data);
+            return err ? reject(err) : resolve3(data);
           });
         });
       }
@@ -10133,9 +10133,9 @@ var require_api_upgrade = __commonJS({
     };
     function upgrade(opts, callback) {
       if (callback === void 0) {
-        return new Promise((resolve2, reject) => {
+        return new Promise((resolve3, reject) => {
           upgrade.call(this, opts, (err, data) => {
-            return err ? reject(err) : resolve2(data);
+            return err ? reject(err) : resolve3(data);
           });
         });
       }
@@ -10224,9 +10224,9 @@ var require_api_connect = __commonJS({
     };
     function connect(opts, callback) {
       if (callback === void 0) {
-        return new Promise((resolve2, reject) => {
+        return new Promise((resolve3, reject) => {
           connect.call(this, opts, (err, data) => {
-            return err ? reject(err) : resolve2(data);
+            return err ? reject(err) : resolve3(data);
           });
         });
       }
@@ -10454,13 +10454,13 @@ var require_mock_utils = __commonJS({
       }
     }
     function buildKey(opts) {
-      const { path, method, body, headers, query } = opts;
+      const { path, method, body, headers, query: query2 } = opts;
       return {
         path,
         method,
         body,
         headers,
-        query
+        query: query2
       };
     }
     function generateKeyValues(data) {
@@ -10487,7 +10487,7 @@ var require_mock_utils = __commonJS({
       if (mockDispatch2.data.callback) {
         mockDispatch2.data = { ...mockDispatch2.data, ...mockDispatch2.data.callback(opts) };
       }
-      const { data: { statusCode, data, headers, trailers, error }, delay, persist } = mockDispatch2;
+      const { data: { statusCode, data, headers, trailers, error }, delay: delay2, persist } = mockDispatch2;
       const { timesInvoked, times } = mockDispatch2;
       mockDispatch2.consumed = !persist && timesInvoked >= times;
       mockDispatch2.pending = timesInvoked < times;
@@ -10496,10 +10496,10 @@ var require_mock_utils = __commonJS({
         handler.onError(error);
         return true;
       }
-      if (typeof delay === "number" && delay > 0) {
+      if (typeof delay2 === "number" && delay2 > 0) {
         setTimeout(() => {
           handleReply(this[kDispatches]);
-        }, delay);
+        }, delay2);
       } else {
         handleReply(this[kDispatches]);
       }
@@ -11220,9 +11220,9 @@ var require_RetryHandler = __commonJS({
     var { kRetryHandlerDefaultRetry } = require_symbols();
     var { RequestRetryError } = require_errors();
     var { isDisturbed, parseHeaders, parseRangeHeader } = require_util();
-    function calculateRetryAfterHeader(retryAfter) {
+    function calculateRetryAfterHeader(retryAfter2) {
       const current = Date.now();
-      const diff = new Date(retryAfter).getTime() - current;
+      const diff = new Date(retryAfter2).getTime() - current;
       return diff;
     }
     var RetryHandler = class _RetryHandler {
@@ -11238,7 +11238,7 @@ var require_RetryHandler = __commonJS({
           // Response scoped
           methods,
           errorCodes,
-          retryAfter,
+          retryAfter: retryAfter2,
           statusCodes
         } = retryOptions ?? {};
         this.dispatch = handlers.dispatch;
@@ -11248,7 +11248,7 @@ var require_RetryHandler = __commonJS({
         this.aborted = false;
         this.retryOpts = {
           retry: retryFn ?? _RetryHandler[kRetryHandlerDefaultRetry],
-          retryAfter: retryAfter ?? true,
+          retryAfter: retryAfter2 ?? true,
           maxTimeout: maxTimeout ?? 30 * 1e3,
           // 30s,
           timeout: minTimeout ?? 500,
@@ -13848,7 +13848,7 @@ var require_fetch = __commonJS({
       async function dispatch({ body }) {
         const url = requestCurrentURL(request);
         const agent = fetchParams.controller.dispatcher;
-        return new Promise((resolve2, reject) => agent.dispatch(
+        return new Promise((resolve3, reject) => agent.dispatch(
           {
             path: url.pathname + url.search,
             origin: url.origin,
@@ -13862,12 +13862,12 @@ var require_fetch = __commonJS({
             body: null,
             abort: null,
             onConnect(abort) {
-              const { connection } = fetchParams.controller;
-              if (connection.destroyed) {
+              const { connection: connection2 } = fetchParams.controller;
+              if (connection2.destroyed) {
                 abort(new DOMException2("The operation was aborted.", "AbortError"));
               } else {
                 fetchParams.controller.on("terminated", abort);
-                this.abort = connection.abort = abort;
+                this.abort = connection2.abort = abort;
               }
             },
             onHeaders(status, headersList, resume, statusText) {
@@ -13924,7 +13924,7 @@ var require_fetch = __commonJS({
                   }
                 }
               }
-              resolve2({
+              resolve3({
                 status,
                 statusText,
                 headersList: headers[kHeadersList],
@@ -13967,7 +13967,7 @@ var require_fetch = __commonJS({
                 const val = headersList[n + 1].toString("latin1");
                 headers[kHeadersList].append(key, val);
               }
-              resolve2({
+              resolve3({
                 status,
                 statusText: STATUS_CODES[status],
                 headersList: headers[kHeadersList],
@@ -17321,11 +17321,11 @@ var require_lib = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve2) {
-          resolve2(value);
+        return value instanceof P ? value : new P(function(resolve3) {
+          resolve3(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve2, reject) {
+      return new (P || (P = Promise))(function(resolve3, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -17341,7 +17341,7 @@ var require_lib = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve3(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -17427,26 +17427,26 @@ var require_lib = __commonJS({
       }
       readBody() {
         return __awaiter(this, void 0, void 0, function* () {
-          return new Promise((resolve2) => __awaiter(this, void 0, void 0, function* () {
+          return new Promise((resolve3) => __awaiter(this, void 0, void 0, function* () {
             let output = Buffer.alloc(0);
             this.message.on("data", (chunk) => {
               output = Buffer.concat([output, chunk]);
             });
             this.message.on("end", () => {
-              resolve2(output.toString());
+              resolve3(output.toString());
             });
           }));
         });
       }
       readBodyBuffer() {
         return __awaiter(this, void 0, void 0, function* () {
-          return new Promise((resolve2) => __awaiter(this, void 0, void 0, function* () {
+          return new Promise((resolve3) => __awaiter(this, void 0, void 0, function* () {
             const chunks = [];
             this.message.on("data", (chunk) => {
               chunks.push(chunk);
             });
             this.message.on("end", () => {
-              resolve2(Buffer.concat(chunks));
+              resolve3(Buffer.concat(chunks));
             });
           }));
         });
@@ -17655,14 +17655,14 @@ var require_lib = __commonJS({
        */
       requestRaw(info2, data) {
         return __awaiter(this, void 0, void 0, function* () {
-          return new Promise((resolve2, reject) => {
+          return new Promise((resolve3, reject) => {
             function callbackForResult(err, res) {
               if (err) {
                 reject(err);
               } else if (!res) {
                 reject(new Error("Unknown error"));
               } else {
-                resolve2(res);
+                resolve3(res);
               }
             }
             this.requestRawWithCallback(info2, data, callbackForResult);
@@ -17844,12 +17844,12 @@ var require_lib = __commonJS({
         return __awaiter(this, void 0, void 0, function* () {
           retryNumber = Math.min(ExponentialBackoffCeiling, retryNumber);
           const ms = ExponentialBackoffTimeSlice * Math.pow(2, retryNumber);
-          return new Promise((resolve2) => setTimeout(() => resolve2(), ms));
+          return new Promise((resolve3) => setTimeout(() => resolve3(), ms));
         });
       }
       _processResponse(res, options) {
         return __awaiter(this, void 0, void 0, function* () {
-          return new Promise((resolve2, reject) => __awaiter(this, void 0, void 0, function* () {
+          return new Promise((resolve3, reject) => __awaiter(this, void 0, void 0, function* () {
             const statusCode = res.message.statusCode || 0;
             const response = {
               statusCode,
@@ -17857,7 +17857,7 @@ var require_lib = __commonJS({
               headers: {}
             };
             if (statusCode === HttpCodes.NotFound) {
-              resolve2(response);
+              resolve3(response);
             }
             function dateTimeDeserializer(key, value) {
               if (typeof value === "string") {
@@ -17896,7 +17896,7 @@ var require_lib = __commonJS({
               err.result = response.result;
               reject(err);
             } else {
-              resolve2(response);
+              resolve3(response);
             }
           }));
         });
@@ -17913,11 +17913,11 @@ var require_auth = __commonJS({
     "use strict";
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve2) {
-          resolve2(value);
+        return value instanceof P ? value : new P(function(resolve3) {
+          resolve3(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve2, reject) {
+      return new (P || (P = Promise))(function(resolve3, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -17933,7 +17933,7 @@ var require_auth = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve3(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -18017,11 +18017,11 @@ var require_oidc_utils = __commonJS({
     "use strict";
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve2) {
-          resolve2(value);
+        return value instanceof P ? value : new P(function(resolve3) {
+          resolve3(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve2, reject) {
+      return new (P || (P = Promise))(function(resolve3, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -18037,7 +18037,7 @@ var require_oidc_utils = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve3(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -18115,11 +18115,11 @@ var require_summary = __commonJS({
     "use strict";
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve2) {
-          resolve2(value);
+        return value instanceof P ? value : new P(function(resolve3) {
+          resolve3(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve2, reject) {
+      return new (P || (P = Promise))(function(resolve3, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -18135,7 +18135,7 @@ var require_summary = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve3(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -18250,8 +18250,8 @@ var require_summary = __commonJS({
        *
        * @returns {Summary} summary instance
        */
-      addRaw(text, addEOL = false) {
-        this._buffer += text;
+      addRaw(text2, addEOL = false) {
+        this._buffer += text2;
         return addEOL ? this.addEOL() : this;
       }
       /**
@@ -18347,10 +18347,10 @@ var require_summary = __commonJS({
        *
        * @returns {Summary} summary instance
        */
-      addHeading(text, level) {
+      addHeading(text2, level) {
         const tag = `h${level}`;
         const allowedTag = ["h1", "h2", "h3", "h4", "h5", "h6"].includes(tag) ? tag : "h1";
-        const element = this.wrap(allowedTag, text);
+        const element = this.wrap(allowedTag, text2);
         return this.addRaw(element).addEOL();
       }
       /**
@@ -18379,9 +18379,9 @@ var require_summary = __commonJS({
        *
        * @returns {Summary} summary instance
        */
-      addQuote(text, cite) {
+      addQuote(text2, cite) {
         const attrs = Object.assign({}, cite && { cite });
-        const element = this.wrap("blockquote", text, attrs);
+        const element = this.wrap("blockquote", text2, attrs);
         return this.addRaw(element).addEOL();
       }
       /**
@@ -18392,8 +18392,8 @@ var require_summary = __commonJS({
        *
        * @returns {Summary} summary instance
        */
-      addLink(text, href) {
-        const element = this.wrap("a", text, { href });
+      addLink(text2, href) {
+        const element = this.wrap("a", text2, { href });
         return this.addRaw(element).addEOL();
       }
     };
@@ -18481,11 +18481,11 @@ var require_io_util = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve2) {
-          resolve2(value);
+        return value instanceof P ? value : new P(function(resolve3) {
+          resolve3(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve2, reject) {
+      return new (P || (P = Promise))(function(resolve3, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -18501,7 +18501,7 @@ var require_io_util = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve3(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -18654,11 +18654,11 @@ var require_io = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve2) {
-          resolve2(value);
+        return value instanceof P ? value : new P(function(resolve3) {
+          resolve3(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve2, reject) {
+      return new (P || (P = Promise))(function(resolve3, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -18674,7 +18674,7 @@ var require_io = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve3(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -18902,11 +18902,11 @@ var require_toolrunner = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve2) {
-          resolve2(value);
+        return value instanceof P ? value : new P(function(resolve3) {
+          resolve3(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve2, reject) {
+      return new (P || (P = Promise))(function(resolve3, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -18922,7 +18922,7 @@ var require_toolrunner = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve3(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -19150,7 +19150,7 @@ var require_toolrunner = __commonJS({
             this.toolPath = path.resolve(process.cwd(), this.options.cwd || process.cwd(), this.toolPath);
           }
           this.toolPath = yield io.which(this.toolPath, true);
-          return new Promise((resolve2, reject) => __awaiter(this, void 0, void 0, function* () {
+          return new Promise((resolve3, reject) => __awaiter(this, void 0, void 0, function* () {
             this._debug(`exec tool: ${this.toolPath}`);
             this._debug("arguments:");
             for (const arg of this.args) {
@@ -19233,7 +19233,7 @@ var require_toolrunner = __commonJS({
               if (error) {
                 reject(error);
               } else {
-                resolve2(exitCode);
+                resolve3(exitCode);
               }
             });
             if (this.options.input) {
@@ -19386,11 +19386,11 @@ var require_exec = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve2) {
-          resolve2(value);
+        return value instanceof P ? value : new P(function(resolve3) {
+          resolve3(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve2, reject) {
+      return new (P || (P = Promise))(function(resolve3, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -19406,7 +19406,7 @@ var require_exec = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve3(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -19497,11 +19497,11 @@ var require_platform = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve2) {
-          resolve2(value);
+        return value instanceof P ? value : new P(function(resolve3) {
+          resolve3(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve2, reject) {
+      return new (P || (P = Promise))(function(resolve3, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -19517,7 +19517,7 @@ var require_platform = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve3(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -19616,11 +19616,11 @@ var require_core = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve2) {
-          resolve2(value);
+        return value instanceof P ? value : new P(function(resolve3) {
+          resolve3(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve2, reject) {
+      return new (P || (P = Promise))(function(resolve3, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -19636,7 +19636,7 @@ var require_core = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve3(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -21589,7 +21589,7 @@ var require_picomatch2 = __commonJS({
 });
 
 // src/index.ts
-var import_promises3 = require("node:fs/promises");
+var import_promises4 = require("node:fs/promises");
 var import_core3 = __toESM(require_core(), 1);
 
 // ../packages/spec/dist/literal.js
@@ -21766,12 +21766,12 @@ function parseMap(f, name, typed, err) {
   }
   return out;
 }
-function parsePromisesMarkdown(text) {
+function parsePromisesMarkdown(text2) {
   const errors = [];
   const err = (line, message) => errors.push({ line, message });
   const promises = [];
   const seen = /* @__PURE__ */ new Map();
-  const cleaned = text.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ""));
+  const cleaned = text2.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ""));
   const lines = cleaned.split(/\r?\n/);
   let sec;
   const finish = () => {
@@ -22326,19 +22326,19 @@ var decoder = new TextDecoder("utf-8", { fatal: true });
 var import_promises = require("node:fs/promises");
 var DEFAULT_PROMISES_PATH = "PROMISES.md";
 async function readPromisesFile(path = DEFAULT_PROMISES_PATH) {
-  let text;
+  let text2;
   try {
-    text = await (0, import_promises.readFile)(path, "utf8");
+    text2 = await (0, import_promises.readFile)(path, "utf8");
   } catch (e) {
     throw new Error(`Cannot read promises file "${path}": ${e.message}`);
   }
   if (/\.(md|markdown)$/i.test(path)) {
-    const { promises: promises2, errors: errors2 } = parsePromisesMarkdown(text);
+    const { promises: promises2, errors: errors2 } = parsePromisesMarkdown(text2);
     return { promises: promises2, errors: errors2.map((e) => `${path}:${e.line}: ${e.message}`) };
   }
   let data;
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(text2);
   } catch (e) {
     return { promises: [], errors: [`${path}: invalid JSON: ${e.message}`] };
   }
@@ -22382,145 +22382,6 @@ function createLocalStore(path) {
   return new LocalStore(path);
 }
 
-// src/report.ts
-var COMMENT_MARKER = "<!-- divina:promise-review -->";
-function createReport(promises, matches, failOnEnforced) {
-  const reasonsById = /* @__PURE__ */ new Map();
-  for (const match of matches) {
-    const reasons = reasonsById.get(match.promiseId) ?? [];
-    for (const reason of match.reasons) {
-      reasons.push(reason);
-    }
-    reasonsById.set(match.promiseId, reasons);
-  }
-  const touched = promises.flatMap((promise) => {
-    const reasons = reasonsById.get(promise.id);
-    return reasons ? [{ promise, reasons }] : [];
-  });
-  const blockingCount = touched.filter(
-    ({ promise }) => promise.severity === "block" && promise.enforce === true
-  ).length;
-  return {
-    touched,
-    touchedCount: touched.length,
-    blockingCount,
-    shouldFail: failOnEnforced && blockingCount > 0
-  };
-}
-function escapeMarkdown(value) {
-  return value.replace(/\s+/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[\\`*_{}[\]()#+!|~]/g, "\\$&").replace(/@/g, "&#64;").replace(/^-(?= )/, "\\-").replace(/^(\d+)\.(?= )/, "$1\\.");
-}
-function sourceNotes(report) {
-  if (!report.source) return [];
-  const notes = [`Promise source \xB7 hosted project ${escapeMarkdown(report.source.project)}`];
-  if (report.source.offlineSnapshot) {
-    notes.push(
-      "> **Warning: the Divina server was unreachable.** This review used an offline snapshot (the last cached copy or the exported promises file), which may be out of date. Promises changed on the server since then were not checked."
-    );
-  }
-  return notes;
-}
-function renderComment(report) {
-  const heading = [`${COMMENT_MARKER}
-## Divina promise review`, ...sourceNotes(report)].join("\n\n");
-  if (report.touchedCount === 0) {
-    return `${heading}
-
-No promises were touched.`;
-  }
-  const entries = report.touched.map(({ promise, reasons }) => {
-    const matchDetails = reasons.map(({ kind, anchor, path, line }) => {
-      const location = line === void 0 ? "" : ` \xB7 ${escapeMarkdown(line)}`;
-      return `  - ${kind} \xB7 ${escapeMarkdown(anchor)} \xB7 ${escapeMarkdown(path)}${location}`;
-    });
-    return [
-      `### ${escapeMarkdown(promise.id)}`,
-      escapeMarkdown(promise.promise),
-      `- **Source** \xB7 ${escapeMarkdown(promise.source)}`,
-      `- **Severity** \xB7 ${promise.severity}`,
-      `- **Owner** \xB7 ${escapeMarkdown(promise.owner || "Unassigned")}`,
-      "- **Match reasons**",
-      ...matchDetails
-    ].join("\n");
-  });
-  return [
-    heading,
-    `Touched promises \xB7 ${report.touchedCount}
-Enforced blocking promises \xB7 ${report.blockingCount}`,
-    ...entries
-  ].join("\n\n");
-}
-
-// src/github.ts
-var JSON_MEDIA_TYPE = "application/vnd.github+json";
-function createGitHubReview(config, fetcher = fetch) {
-  const repoUrl = `${config.apiUrl.replace(/\/$/, "")}/repos/${config.repository}`;
-  const commentsPath = `/issues/${config.pullNumber}/comments`;
-  async function request(path, method = "GET", accept = JSON_MEDIA_TYPE, body) {
-    return fetcher(repoUrl + path, {
-      method,
-      headers: {
-        Accept: accept,
-        Authorization: `Bearer ${config.token}`,
-        ...body === void 0 ? {} : { "Content-Type": "application/json" }
-      },
-      body,
-      signal: AbortSignal.timeout(6e4)
-    });
-  }
-  function checkResponse(response, operation) {
-    if (!response.ok) {
-      throw new Error(`GitHub could not ${operation} (HTTP ${response.status}).`);
-    }
-  }
-  return {
-    async getDiff() {
-      const response = await request(`/pulls/${config.pullNumber}`, "GET", "application/vnd.github.diff");
-      checkResponse(response, "read the pull request diff");
-      return response.text();
-    },
-    async upsertComment(body) {
-      let existing;
-      for (let page2 = 1; ; page2++) {
-        const response2 = await request(`${commentsPath}?per_page=100&page=${page2}`);
-        checkResponse(response2, "list pull request comments");
-        const comments = await response2.json();
-        existing = comments.find((comment) => comment.body?.startsWith(`${COMMENT_MARKER}
-`));
-        if (existing || !response2.headers.get("link")?.includes('rel="next"')) {
-          break;
-        }
-      }
-      const path = existing ? `/issues/comments/${existing.id}` : commentsPath;
-      const response = await request(path, existing ? "PATCH" : "POST", JSON_MEDIA_TYPE, JSON.stringify({ body }));
-      if (response.status === 403 && config.allowReadOnlyComments) {
-        const error = await response.text();
-        if (error.includes("Resource not accessible by integration")) {
-          return false;
-        }
-      }
-      checkResponse(response, existing ? "update the Divina comment" : "create the Divina comment");
-      return true;
-    }
-  };
-}
-
-// src/review.ts
-async function reviewPullRequest(options, ports) {
-  const patch = await ports.getDiff();
-  const handle = ports.openStore();
-  const promises = await handle.store.list();
-  const matches = ports.detect(promises, ports.parseUnifiedDiff(patch));
-  const report = createReport(promises, matches, options.failOnEnforced);
-  if (handle.remote) {
-    report.source = { project: handle.remote.project, offlineSnapshot: handle.remote.fellBack() !== void 0 };
-  }
-  if (report.touchedCount > 0 || options.commentWhenClean || report.source?.offlineSnapshot) {
-    await ports.upsertComment(renderComment(report));
-  }
-  return report;
-}
-
 // ../packages/remote-store/dist/config.js
 var import_node_fs = require("node:fs");
 var import_node_os2 = require("node:os");
@@ -22542,8 +22403,8 @@ function orgUrl(options) {
   if (base.username || base.password || base.search || base.hash) {
     throw new Error("Divina remote URL cannot contain credentials, a query or a fragment");
   }
-  for (const slug of [options.org, options.project]) {
-    if (!slug.trim() || slug === "." || slug === "..")
+  for (const slug2 of [options.org, options.project]) {
+    if (!slug2.trim() || slug2 === "." || slug2 === "..")
       throw new Error("Divina org and project must be valid slugs");
   }
   if (!options.token.trim())
@@ -22854,10 +22715,133 @@ function createStore(config) {
   return new RemoteStore({ ...config.remote, snapshotPath: config.local.path });
 }
 
+// ../packages/remote-store/dist/hosted-client.js
+var import_node_crypto3 = require("node:crypto");
+
 // ../packages/remote-store/dist/hosted-http.js
+var import_node_crypto2 = require("node:crypto");
+var import_promises3 = require("node:timers/promises");
+var HostedError = class extends Error {
+  status;
+  code;
+  retryAfterMs;
+  baseHash;
+  anchorRevision;
+  constructor(status, code, message, retryAfterMs, baseHash, anchorRevision) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.retryAfterMs = retryAfterMs;
+    this.baseHash = baseHash;
+    this.anchorRevision = anchorRevision;
+    this.name = "HostedError";
+  }
+};
+function invalidRequest(message) {
+  throw new HostedError(0, "invalid_request", message);
+}
+function baseHashHeader(headers) {
+  const hash2 = headers.get("X-Divina-Base-Hash");
+  return hash2 && /^[0-9a-f]{64}$/.test(hash2) ? hash2 : void 0;
+}
+function anchorRevisionHeader(header) {
+  if (header === null || !/^[1-9]\d{0,9}$/.test(header))
+    return;
+  const revision = Number(header);
+  return revision <= 2147483647 ? revision : void 0;
+}
+function retryAfter(headers) {
+  const value = headers.get("Retry-After");
+  if (value === null)
+    return;
+  if (/^\d+$/.test(value))
+    return Number(value) * 1e3;
+  const date = Date.parse(value);
+  if (Number.isFinite(date))
+    return Math.max(0, date - Date.now());
+}
 function isObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+function mediaType(headers) {
+  return headers.get("Content-Type")?.split(";", 1)[0]?.trim().toLowerCase();
+}
+function redact(value, token) {
+  const replacement = "[redacted]".includes(token) ? "" : "[redacted]";
+  const redacted = value.replaceAll(token, replacement);
+  return redacted.includes(token) ? "" : redacted;
+}
+function problem(response, text2, token) {
+  let body;
+  try {
+    body = JSON.parse(text2);
+  } catch {
+  }
+  const details = isObject2(body) && body.status === response.status ? body : void 0;
+  const code = typeof details?.code === "string" && /^[a-z0-9_]{1,128}$/.test(details.code) ? redact(details.code, token) : "http_error";
+  const fallback = `Divina request failed (HTTP ${response.status})`;
+  const message = typeof details?.detail === "string" && details.detail.trim() ? details.detail : fallback;
+  const quotedRevision = response.headers.get("ETag")?.match(/^"(\d+)"$/)?.[1];
+  return new HostedError(response.status, code || "http_error", redact(message, token), retryAfter(response.headers), baseHashHeader(response.headers), anchorRevisionHeader(quotedRevision ?? null));
+}
+var transient = /* @__PURE__ */ new Set([408, 429, 500, 502, 503, 504]);
+var maxRetryDelayMs = 5e3;
+var HostedHttp = class {
+  token;
+  timeoutMs;
+  constructor(token, timeoutMs) {
+    this.token = token;
+    this.timeoutMs = timeoutMs;
+  }
+  async request(url, request, decode) {
+    const { method = "GET", accept, contentType, body, write } = request;
+    const headers = bearerHeaders(this.token, { Accept: accept, ...request.headers });
+    if (contentType)
+      headers.set("Content-Type", contentType);
+    if (body !== void 0 && Buffer.byteLength(body) > 65536)
+      invalidRequest("Request body exceeds 64 KiB");
+    if (write) {
+      const key = write.idempotencyKey ?? (0, import_node_crypto2.randomUUID)();
+      if (!/^[!-~]{1,128}$/.test(key))
+        invalidRequest("Idempotency-Key must contain 1 to 128 visible ASCII characters");
+      headers.set("Idempotency-Key", key);
+    }
+    const retryable = method === "GET" || request.readOnly || write !== void 0;
+    for (let attempt = 0; ; attempt++) {
+      const signal = AbortSignal.timeout(this.timeoutMs);
+      let failure;
+      let response;
+      let text2;
+      try {
+        response = await hostedFetch(url, { method, headers, body, signal });
+        text2 = await response.text();
+      } catch {
+        failure = signal.aborted ? new HostedError(0, "timeout", `Divina request timed out after ${this.timeoutMs} ms`) : new HostedError(0, "network_error", "Divina network request failed");
+        if (response && !response.ok)
+          failure = problem(response, "", this.token);
+      }
+      if (response && text2 !== void 0) {
+        if (response.ok) {
+          try {
+            const format = response.headers.get("X-Divina-Format");
+            if (format !== null && format !== "0")
+              throw new Error("Unsupported format");
+            return decode(text2, response.headers);
+          } catch {
+            throw new HostedError(response.status, "invalid_response", "Divina returned an incompatible response");
+          }
+        }
+        failure = problem(response, text2, this.token);
+      }
+      if (!failure)
+        throw new HostedError(0, "network_error", "Divina response was unavailable");
+      const wait = Math.max(100 * 2 ** attempt, failure.retryAfterMs ?? 0);
+      if (!retryable || attempt >= 2 || wait > maxRetryDelayMs || failure.status !== 0 && !transient.has(failure.status))
+        throw failure;
+      await (0, import_promises3.setTimeout)(wait);
+    }
+  }
+};
 
 // ../packages/remote-store/dist/hosted-responses.js
 function invalid() {
@@ -22888,6 +22872,7 @@ var shape = (fields) => (value) => {
   }));
   return result;
 };
+var page = (item) => shape({ items: array(item), nextCursor: nullable(string) });
 var severity = choice("info", "review", "block");
 var promiseFields = {
   promise: string,
@@ -22914,6 +22899,27 @@ var decodeAnchors = shape({
   ignore: optional(array(string)),
   confirmed: optional(boolean)
 });
+function decodeHostedPromise(value) {
+  const fields = shape({
+    id: string,
+    promise: string,
+    source: string,
+    severity,
+    anchors: optional(decodeAnchors),
+    value: optional(promiseFields.value),
+    scope: optional(promiseFields.scope),
+    enforce: optional(boolean),
+    owner: optional(string),
+    meta: shape({
+      rev: positive,
+      updatedAt: datetime,
+      origin: choice("web", "repo", "import", "api"),
+      sources: array(shape({ documentId: uuid, locator: string }))
+    })
+  })(value);
+  const { meta, ...record } = fields;
+  return { ...validatePromiseRecord(record), meta };
+}
 var counts = shape({
   mode: choice("counts"),
   promises: array(shape({
@@ -22927,6 +22933,7 @@ var link = shape({
   mode: choice("link-only"),
   url: checked((value) => typeof value === "string" && /^\/v1\/orgs\/[a-z0-9-]+\/impact\?promises=[a-z0-9.,_%-]+$/.test(value))
 });
+var decodeCounts = counts;
 var decodeImpact = (value) => object(value).mode === "counts" ? counts(value) : link(value);
 var findingSeverity = choice("ok", "info", "review", "block");
 var findingVia = choice("action", "agent", "cli");
@@ -23050,9 +23057,883 @@ var auditEvent = shape({
   hash,
   canonical: string
 });
+function decodeAudit(text2, headers) {
+  if (mediaType(headers) !== "application/x-ndjson")
+    invalid();
+  return text2 === "" ? [] : text2.replace(/\r?\n$/, "").split(/\r?\n/).map((line) => auditEvent(JSON.parse(line)));
+}
+function decodeMarkdown(text2, headers) {
+  if (mediaType(headers) !== "text/markdown" || !text2.startsWith("# Promises") || parsePromisesMarkdown(text2).errors.length)
+    invalid();
+  return text2;
+}
+
+// ../packages/remote-store/dist/hosted-client.js
+var slugPattern = /^[a-z0-9][a-z0-9._-]{0,127}$/;
+var uuidPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+var hashPattern = /^[a-f0-9]{64}$/;
+function slug(value) {
+  if (typeof value !== "string" || !slugPattern.test(value))
+    invalidRequest("Expected a promise slug of at most 128 characters");
+  return value;
+}
+function uuid2(value) {
+  if (typeof value !== "string" || !uuidPattern.test(value))
+    invalidRequest("Expected a UUID");
+  return value;
+}
+function promiseIds(ids, allowEmpty = false) {
+  if (!allowEmpty && ids.length === 0 || ids.length > 100 || new Set(ids).size !== ids.length) {
+    invalidRequest("Provide up to 100 distinct promise slugs");
+  }
+  return ids.map(slug);
+}
+function text(value, field, max, bytes = false) {
+  if (value !== void 0 && (typeof value !== "string" || (bytes ? Buffer.byteLength(value) : value.length) > max)) {
+    invalidRequest(field + " must be at most " + max + (bytes ? " UTF-8 bytes" : " characters"));
+  }
+  return value;
+}
+function businessText(value, field, max, singleLine = false) {
+  const bounded = text(value, field, max, singleLine);
+  if (bounded !== void 0 && (singleLine && /[\r\n]/.test(bounded) || /^[ \t]*(?:diff --git |@@ [-+]|(?:---|\+\+\+) [ab]\/)/m.test(bounded))) {
+    invalidRequest(field + " must contain business text");
+  }
+  return bounded;
+}
+function json(value) {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return invalidRequest("Request body must be JSON-serializable");
+  }
+}
+function query(path, params) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== void 0)
+      search.set(key, String(value));
+  }
+  return search.size ? path + "?" + search : path;
+}
+function serializeAnchors(anchors) {
+  if (anchors == null)
+    return anchors;
+  const { files, symbols, keys, literals, ignore, confirmed, comments, headings } = anchors;
+  return { files, symbols, keys, literals, ignore, confirmed, comments, headings };
+}
+function serializeRecord(record) {
+  const { id, promise, source, severity: severity2, value, scope, owner: owner2, enforce, anchors } = record;
+  return { id: slug(id), promise, source, severity: severity2, value, scope, owner: owner2, enforce, anchors: serializeAnchors(anchors) };
+}
+function provenance(options) {
+  return { repoSha: text(options.repoSha, "repoSha", 64), confirmedBy: text(options.confirmedBy, "confirmedBy", 256) };
+}
+function csvRows(csv, visit, invalid2) {
+  const field = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r?\n|$)/y;
+  let row = [];
+  let offset = csv.startsWith("\uFEFF") ? 1 : 0;
+  while (offset < csv.length || row.length > 0) {
+    field.lastIndex = offset;
+    const match = field.exec(csv);
+    if (!match)
+      invalid2();
+    offset = field.lastIndex;
+    row.push(match[1]?.replaceAll('""', '"') ?? match[2]);
+    if (match[3] !== ",") {
+      visit(row);
+      row = [];
+    }
+  }
+}
+function decodeAuditCsv(csv, headers) {
+  const header = "orgId,seq,at,actorKind,actorId,action,subjectKind,subjectId,data,prevHash,hash,canonical";
+  const invalid2 = () => {
+    throw new Error("Invalid audit CSV");
+  };
+  if (mediaType(headers) !== "text/csv" || !csv.startsWith(header + "\r\n"))
+    invalid2();
+  csvRows(csv, (row) => {
+    if (row.length !== 12)
+      invalid2();
+  }, invalid2);
+  return csv;
+}
+var HostedClient = class {
+  #org;
+  #project;
+  #projectPath;
+  #http;
+  constructor(options) {
+    if (!URL.canParse(options.url))
+      invalidRequest("Divina remote URL must use HTTPS");
+    try {
+      this.#org = orgUrl(options);
+    } catch (error) {
+      invalidRequest(error instanceof URIError ? "Invalid org or project encoding" : error.message);
+    }
+    if (!/^[\x21-\x7e]+$/.test(options.token))
+      invalidRequest("Divina bearer token must contain visible ASCII characters");
+    const timeout = options.timeoutMs ?? 1e4;
+    if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 2147483647) {
+      invalidRequest("timeoutMs must be an integer from 1 to 2147483647");
+    }
+    this.#project = options.project;
+    this.#projectPath = projectPath(options.project);
+    this.#http = new HostedHttp(options.token, timeout);
+  }
+  async listPromises(filters = {}) {
+    const { cursor, limit, owner: owner2, severity: severity2, updatedSince } = filters;
+    const path = query(this.#projectPath + "/promises", { limit, cursor: text(cursor, "cursor", 171), owner: owner2, severity: severity2, updated_since: updatedSince });
+    return this.#json(path, page(decodeHostedPromise));
+  }
+  async getPromise(id) {
+    return this.#http.request(this.#url(this.#projectPath + "/promises/" + slug(id)), { accept: "application/json" }, (body, headers) => {
+      const anchorRevision = anchorRevisionHeader(headers.get("X-Divina-Anchor-Revision"));
+      const record = this.#decodeJson(body, headers, decodeHostedPromise);
+      if (anchorRevision === void 0 || record.id !== id)
+        throw new Error("Invalid promise detail");
+      return { ...record, anchorRevision };
+    });
+  }
+  async publishPromise(record, options = {}) {
+    return this.#write(this.#projectPath + "/promises", "POST", serializeRecord(record), decodeHostedPromise, options);
+  }
+  async replacePromise(record) {
+    return this.#json(this.#projectPath + "/promises/" + slug(record.id), decodeHostedPromise, {
+      method: "PUT",
+      contentType: "application/json",
+      body: json(serializeRecord(record)),
+      headers: { "Idempotency-Key": (0, import_node_crypto3.randomUUID)() }
+    });
+  }
+  async reportFinding(request, options = {}) {
+    promiseIds(request.matches.map(({ promiseId }) => promiseId), true);
+    const matches = request.matches.map(({ promiseId, reasons }) => {
+      if (reasons.length > 20)
+        invalidRequest("Provide up to 20 reasons per promise");
+      return { promiseId, reasons: reasons.map(({ kind, path, anchor }) => ({
+        kind,
+        path: text(path, "reason.path", 512, true),
+        anchor: text(anchor, "reason.anchor", 256, true)
+      })) };
+    });
+    return this.#write(this.#projectPath + "/findings", "POST", {
+      repo: text(request.repo, "repo", 256, true),
+      prRef: text(request.prRef, "prRef", 280, true),
+      ref: text(request.ref, "ref", 256, true),
+      headSha: text(request.headSha, "headSha", 64, true),
+      via: request.via,
+      severity: request.severity,
+      verdict: businessText(request.verdict, "verdict", 2048, true),
+      matches
+    }, decodeFinding, options);
+  }
+  async listFindings(filters = {}) {
+    const { cursor, limit, repo, prRef, ref, severity: severity2, promise } = filters;
+    return this.#json(query(this.#projectPath + "/findings", {
+      limit,
+      cursor: text(cursor, "cursor", 48),
+      repo: text(repo, "repo", 256, true),
+      pr_ref: text(prRef, "prRef", 280, true),
+      ref: text(ref, "ref", 256, true),
+      severity: severity2,
+      promise: text(promise, "promise", 128, true)
+    }), page(decodeFinding));
+  }
+  async getFinding(id) {
+    return this.#json(this.#projectPath + "/findings/" + uuid2(id), decodeFinding);
+  }
+  async getImpact(ids) {
+    return this.#json(this.#projectPath + "/impact?promises=" + promiseIds(ids).join(","), decodeImpact);
+  }
+  async getOrgImpact(ids) {
+    return this.#json("/impact?promises=" + promiseIds(ids).join(","), decodeCounts);
+  }
+  async previewOrgImpact(request) {
+    const ids = promiseIds(request.promiseIds);
+    const proposed = request.proposed;
+    for (const [id, values] of Object.entries(proposed ?? {})) {
+      if (!ids.includes(id) || Object.keys(values).length > 64)
+        invalidRequest("Invalid proposed impact values");
+      for (const [key, value] of Object.entries(values)) {
+        if (!/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/.test(key))
+          invalidRequest("Invalid proposed impact field name");
+        if (typeof value === "string")
+          text(value, "proposed impact value", 512, true);
+        else if (typeof value !== "boolean" && !(typeof value === "number" && Number.isFinite(value))) {
+          invalidRequest("Proposed impact values must contain JSON scalars");
+        }
+      }
+    }
+    return this.#json("/impact", decodeCounts, {
+      method: "POST",
+      contentType: "application/json",
+      readOnly: true,
+      body: json({ promiseIds: ids, proposed })
+    });
+  }
+  async exportPromises() {
+    return this.#http.request(this.#url(this.#projectPath + "/export"), { accept: "text/markdown" }, (body, headers) => {
+      const baseHash = baseHashHeader(headers);
+      if (!baseHash)
+        throw new Error("Missing promise export base hash");
+      return { markdown: decodeMarkdown(body, headers), baseHash };
+    });
+  }
+  async syncImport(markdown, baseHash, options = {}) {
+    if (baseHash !== void 0 && !hashPattern.test(baseHash))
+      invalidRequest("baseHash must be a lowercase SHA-256 hash");
+    const { repoSha, confirmedBy } = provenance(options);
+    const path = this.#projectPath + "/sync/import";
+    if (repoSha !== void 0 || confirmedBy !== void 0) {
+      return this.#write(path, "POST", { markdown, baseHash, repoSha, confirmedBy }, decodeSyncImport, options);
+    }
+    return this.#json(path, decodeSyncImport, {
+      method: "POST",
+      body: markdown,
+      contentType: "text/markdown",
+      write: options,
+      headers: baseHash === void 0 ? void 0 : { "X-Divina-Base-Hash": baseHash }
+    });
+  }
+  async putAnchors(id, anchors, revision, options = {}) {
+    if (!Number.isSafeInteger(revision) || revision < 1 || revision > 2147483647)
+      invalidRequest("Invalid anchor revision");
+    return this.#write(this.#projectPath + "/promises/" + slug(id) + "/anchors", "PUT", {
+      anchors: serializeAnchors(anchors),
+      ...provenance(options)
+    }, decodeAnchorUpdate, options, { "If-Match": '"' + revision + '"' });
+  }
+  async importAccounts(csv, options = {}) {
+    if (Buffer.byteLength(csv) > 65536)
+      invalidRequest("Request body exceeds 64 KiB");
+    let rows = 0;
+    csvRows(csv, (row) => {
+      if (++rows > 1001 || row.length > 64)
+        invalidRequest("Account CSV exceeds 1000 data rows or 64 columns");
+      if (row.some((cell) => /[\u0000-\u001f\u007f]/u.test(cell) || Buffer.byteLength(cell) > 512)) {
+        invalidRequest("Account CSV cells must be single-line and at most 512 UTF-8 bytes");
+      }
+    }, () => invalidRequest("Malformed account CSV"));
+    return this.#json("/accounts/import", decodeAccountImport, {
+      method: "POST",
+      contentType: "text/csv",
+      body: csv,
+      write: options
+    });
+  }
+  async requestDecision(request, options = {}) {
+    const { kind, promiseId, findingId, summary, prUrl, proposedChange } = request;
+    const { promise, value, scope, severity: severity2, enforce, owner: owner2 } = proposedChange ?? {};
+    const change = proposedChange && { promise, value, scope, severity: severity2, enforce, owner: owner2 };
+    return this.#write("/approvals", "POST", {
+      project: this.#project,
+      promiseId: slug(promiseId),
+      kind,
+      findingId: findingId === void 0 ? void 0 : uuid2(findingId),
+      summary: businessText(summary, "summary", 2e3),
+      prUrl: text(prUrl, "prUrl", 2048),
+      proposedChange: change
+    }, decodeDecisionStatus, options);
+  }
+  /** Status fields only, even when read with a human credential. */
+  async getDecisionStatus(id) {
+    return this.#json("/approvals/" + uuid2(id), decodeDecisionStatus);
+  }
+  async getDecisionDetail(id) {
+    return this.#json("/approvals/" + uuid2(id), decodeDecisionDetail);
+  }
+  async listDecisions(filters = {}) {
+    const { cursor, status, group } = filters;
+    return this.#json(query("/approvals", {
+      status,
+      group: group === void 0 ? void 0 : uuid2(group),
+      cursor: cursor === void 0 ? void 0 : uuid2(cursor)
+    }), page(decodeApproval));
+  }
+  async decide(id, input, options = {}) {
+    const payload = {
+      decision: input.decision,
+      note: text(input.note, "note", 2e3),
+      source: input.decision === "approve" ? text(input.source, "source", 2e3) : void 0,
+      expiresAt: input.decision === "exception" ? text(input.expiresAt, "expiresAt", 32) : void 0
+    };
+    return this.#write("/approvals/" + uuid2(id) + "/decision", "POST", payload, decodeDecisionStatus, options);
+  }
+  async withdrawDecision(id, options = {}) {
+    return this.#write("/approvals/" + uuid2(id) + "/withdraw", "POST", {}, decodeDecisionStatus, options);
+  }
+  async listApprovalRouting() {
+    return this.#json(this.#projectPath + "/approval-routing", decodeRoutingList);
+  }
+  async putApprovalRouting(input, options = {}) {
+    const { owner: owner2, groupId, requiredDecisions, webhookUrl } = input;
+    return this.#write(this.#projectPath + "/approval-routing", "PUT", {
+      owner: owner2 === null ? null : text(owner2, "owner", 256),
+      groupId,
+      requiredDecisions,
+      webhookUrl: webhookUrl == null ? webhookUrl : text(webhookUrl, "webhookUrl", 2048)
+    }, decodeRouting, options);
+  }
+  async deleteApprovalRouting(owner2, options = {}) {
+    return this.#write(this.#projectPath + "/approval-routing", "DELETE", { owner: owner2 === null ? null : text(owner2, "owner", 256) }, decodeRemovedRoute, options);
+  }
+  async setApprovalWebhookSecret(secret, options = {}) {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(secret))
+      invalidRequest("Webhook secret must be 32 bytes encoded as base64url");
+    return this.#write(this.#projectPath + "/approval-routing/webhook-secret", "PUT", { secret }, decodeConfigured, options);
+  }
+  async exportAudit() {
+    return this.#http.request(this.#url("/audit"), { accept: "application/x-ndjson" }, decodeAudit);
+  }
+  async exportAuditCsv() {
+    return this.#http.request(this.#url("/audit?format=csv"), { accept: "text/csv" }, decodeAuditCsv);
+  }
+  async verifyAudit() {
+    return this.#json("/audit/verify", decodeAuditVerification);
+  }
+  #url(path) {
+    return new URL(this.#org.href + path);
+  }
+  #decodeJson(body, headers, decode) {
+    if (mediaType(headers) !== "application/json")
+      throw new Error("Expected a JSON response");
+    return decode(JSON.parse(body));
+  }
+  #json(path, decode, request = {}) {
+    return this.#http.request(this.#url(path), { accept: "application/json", ...request }, (body, headers) => this.#decodeJson(body, headers, decode));
+  }
+  #write(path, method, body, decode, write, headers) {
+    return this.#json(path, decode, { method, write, body: json(body), headers, contentType: "application/json" });
+  }
+};
+
+// src/export.ts
+var SERVER_FIELDS = ["promise", "value", "scope", "source", "severity", "enforce", "owner"];
+function sections(markdown) {
+  const preamble = [];
+  const found = [];
+  let current;
+  let inComment = false;
+  for (const line of markdown.split(/\r?\n/)) {
+    const heading = !inComment && /^##(?!#)\s+(.*?)\s*$/.exec(line);
+    if (heading) {
+      current = { id: heading[1].replace(/`/g, ""), lines: [line] };
+      found.push(current);
+    } else (current ? current.lines : preamble).push(line);
+    const opens = line.lastIndexOf("<!--");
+    const closes = line.lastIndexOf("-->");
+    if (opens > closes) inComment = true;
+    else if (closes > opens) inComment = false;
+  }
+  return { preamble, sections: found };
+}
+function anchorBlock(lines) {
+  const start = lines.findIndex((line) => /^[-*]\s+anchors\s*:\s*$/.test(line));
+  if (start < 0) return void 0;
+  let end = start + 1;
+  while (end < lines.length && /^\s{2,}\S/.test(lines[end])) end++;
+  return { start, end };
+}
+function stripTrailingBlank(lines) {
+  const out = [...lines];
+  while (out.length > 0 && out[out.length - 1].trim() === "") out.pop();
+  return out;
+}
+function mergeExport(serverMarkdown, repoMarkdown) {
+  const server = sections(serverMarkdown);
+  const repo = new Map((repoMarkdown === void 0 ? [] : sections(repoMarkdown).sections).map((s) => [s.id, s]));
+  const merged = server.sections.map((section) => {
+    const own = repo.get(section.id);
+    if (!own) return stripTrailingBlank(section.lines);
+    const lines = stripTrailingBlank(section.lines);
+    const serverAnchors = anchorBlock(lines);
+    if (serverAnchors) lines.splice(serverAnchors.start, serverAnchors.end - serverAnchors.start);
+    const repoLines = stripTrailingBlank(own.lines);
+    const repoAnchors = anchorBlock(repoLines);
+    if (repoAnchors) lines.push(...repoLines.slice(repoAnchors.start, repoAnchors.end));
+    return lines;
+  });
+  return [...stripTrailingBlank(server.preamble), "", ...merged.flatMap((lines) => [...lines, ""])].join("\n").replace(/^\n+/, "").replace(/\n+$/, "\n");
+}
+function serverFields(record) {
+  return JSON.stringify(SERVER_FIELDS.map((field) => record[field] ?? null));
+}
+function differsInServerFields(serverMarkdown, repoMarkdown) {
+  if (repoMarkdown === void 0) return true;
+  const repo = new Map(parsePromisesMarkdown(repoMarkdown).promises.map((record) => [record.id, record]));
+  const server = parsePromisesMarkdown(serverMarkdown).promises;
+  if (repo.size !== server.length) return true;
+  return server.some((record) => {
+    const other = repo.get(record.id);
+    return !other || serverFields(other) !== serverFields(record);
+  });
+}
+function changedIds(serverMarkdown, repoMarkdown) {
+  const repo = new Map((repoMarkdown === void 0 ? [] : parsePromisesMarkdown(repoMarkdown).promises).map((record) => [record.id, record]));
+  const server = new Map(parsePromisesMarkdown(serverMarkdown).promises.map((record) => [record.id, record]));
+  const ids = /* @__PURE__ */ new Set([...repo.keys(), ...server.keys()]);
+  return [...ids].filter((id) => {
+    const a = repo.get(id);
+    const b = server.get(id);
+    return !a || !b || serverFields(a) !== serverFields(b);
+  }).sort();
+}
+
+// src/report.ts
+var COMMENT_MARKER = "<!-- divina:promise-review -->";
+function createReport(promises, matches, failOnEnforced) {
+  const reasonsById = /* @__PURE__ */ new Map();
+  for (const match of matches) {
+    const reasons = reasonsById.get(match.promiseId) ?? [];
+    for (const reason of match.reasons) {
+      reasons.push(reason);
+    }
+    reasonsById.set(match.promiseId, reasons);
+  }
+  const touched = promises.flatMap((promise) => {
+    const reasons = reasonsById.get(promise.id);
+    return reasons ? [{ promise, reasons }] : [];
+  });
+  const blockingCount = touched.filter(
+    ({ promise }) => promise.severity === "block" && promise.enforce === true
+  ).length;
+  return {
+    touched,
+    touchedCount: touched.length,
+    blockingCount,
+    shouldFail: failOnEnforced && blockingCount > 0
+  };
+}
+function escapeMarkdown(value) {
+  return value.replace(/\s+/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[\\`*_{}[\]()#+!|~]/g, "\\$&").replace(/@/g, "&#64;").replace(/^-(?= )/, "\\-").replace(/^(\d+)\.(?= )/, "$1\\.");
+}
+var SUPPRESSED = /^<\d{1,6}$/;
+function countText(value) {
+  if (typeof value === "number") return Number.isSafeInteger(value) && value >= 0 ? String(value) : void 0;
+  return SUPPRESSED.test(value) ? escapeMarkdown(value) : void 0;
+}
+function renderImpactLine(accounts, conflicting) {
+  const affected = countText(accounts);
+  const conflict = countText(conflicting);
+  if (affected === void 0 || conflict === void 0) return void 0;
+  const noun = affected === "1" ? "account" : "accounts";
+  return `Affects ${affected} ${noun}; ${conflict} with a conflicting contract term`;
+}
+function impactSummary(report) {
+  const impact = report.hosted?.impact;
+  if (!impact || report.touchedCount === 0) return [];
+  if (impact.mode === "link") {
+    return [`Account impact \xB7 [View in Divina](${impact.url})`];
+  }
+  if (impact.mode === "hidden") {
+    return ["Account impact \xB7 counts are not shown in public repositories."];
+  }
+  return [];
+}
+function approvalSummary(approvals) {
+  if (!approvals || approvals.length === 0) return [];
+  const lines = approvals.map((approval) => {
+    const exception = approval.exceptionActive && approval.exceptionExpiresAt ? ` \xB7 exception active until ${escapeMarkdown(approval.exceptionExpiresAt.slice(0, 10))}` : "";
+    return `- ${approval.state}${approval.decision ? ` (${approval.decision})` : ""}${exception}`;
+  });
+  return ["**Approval requests for this pull request**", ...lines];
+}
+function sourceNotes(report) {
+  if (!report.source) return [];
+  const notes = [`Promise source \xB7 hosted project ${escapeMarkdown(report.source.project)}`];
+  if (report.source.offlineSnapshot) {
+    notes.push(
+      "> **Warning: the Divina server was unreachable.** This review used an offline snapshot (the last cached copy or the exported promises file), which may be out of date. Promises changed on the server since then were not checked."
+    );
+  }
+  return notes;
+}
+function renderComment(report) {
+  const heading = [`${COMMENT_MARKER}
+## Divina promise review`, ...sourceNotes(report)].join("\n\n");
+  if (report.touchedCount === 0) {
+    return `${heading}
+
+No promises were touched.`;
+  }
+  const entries = report.touched.map(({ promise, reasons }) => {
+    const matchDetails = reasons.map(({ kind, anchor, path, line }) => {
+      const location = line === void 0 ? "" : ` \xB7 ${escapeMarkdown(line)}`;
+      return `  - ${kind} \xB7 ${escapeMarkdown(anchor)} \xB7 ${escapeMarkdown(path)}${location}`;
+    });
+    const impact = report.hosted?.impact;
+    const counts2 = impact?.mode === "counts" ? impact.byId.get(promise.id) : void 0;
+    const impactLine = counts2 && renderImpactLine(counts2.accounts, counts2.conflicting);
+    return [
+      `### ${escapeMarkdown(promise.id)}`,
+      escapeMarkdown(promise.promise),
+      `- **Source** \xB7 ${escapeMarkdown(promise.source)}`,
+      `- **Severity** \xB7 ${promise.severity}`,
+      `- **Owner** \xB7 ${escapeMarkdown(promise.owner || "Unassigned")}`,
+      ...impactLine ? [`- **Account impact** \xB7 ${impactLine}`] : [],
+      "- **Match reasons**",
+      ...matchDetails
+    ].join("\n");
+  });
+  return [
+    heading,
+    `Touched promises \xB7 ${report.touchedCount}
+Enforced blocking promises \xB7 ${report.blockingCount}`,
+    ...impactSummary(report),
+    ...report.blockingCount > 0 ? approvalSummary(report.hosted?.approvals) : [],
+    ...entries
+  ].join("\n\n");
+}
+
+// src/github.ts
+var JSON_MEDIA_TYPE = "application/vnd.github+json";
+function createGitHubReview(config, fetcher = fetch) {
+  const repoUrl = `${config.apiUrl.replace(/\/$/, "")}/repos/${config.repository}`;
+  const commentsPath = `/issues/${config.pullNumber}/comments`;
+  async function request(path, method = "GET", accept = JSON_MEDIA_TYPE, body) {
+    return fetcher(repoUrl + path, {
+      method,
+      headers: {
+        Accept: accept,
+        Authorization: `Bearer ${config.token}`,
+        ...body === void 0 ? {} : { "Content-Type": "application/json" }
+      },
+      body,
+      signal: AbortSignal.timeout(6e4)
+    });
+  }
+  function checkResponse(response, operation) {
+    if (!response.ok) {
+      throw new Error(`GitHub could not ${operation} (HTTP ${response.status}).`);
+    }
+  }
+  return {
+    async getDiff() {
+      const response = await request(`/pulls/${config.pullNumber}`, "GET", "application/vnd.github.diff");
+      checkResponse(response, "read the pull request diff");
+      return response.text();
+    },
+    async upsertComment(body) {
+      let existing;
+      for (let page2 = 1; ; page2++) {
+        const response2 = await request(`${commentsPath}?per_page=100&page=${page2}`);
+        checkResponse(response2, "list pull request comments");
+        const comments = await response2.json();
+        existing = comments.find((comment) => comment.body?.startsWith(`${COMMENT_MARKER}
+`));
+        if (existing || !response2.headers.get("link")?.includes('rel="next"')) {
+          break;
+        }
+      }
+      const path = existing ? `/issues/comments/${existing.id}` : commentsPath;
+      const response = await request(path, existing ? "PATCH" : "POST", JSON_MEDIA_TYPE, JSON.stringify({ body }));
+      if (response.status === 403 && config.allowReadOnlyComments) {
+        const error = await response.text();
+        if (error.includes("Resource not accessible by integration")) {
+          return false;
+        }
+      }
+      checkResponse(response, existing ? "update the Divina comment" : "create the Divina comment");
+      return true;
+    }
+  };
+}
+var SYNC_BRANCH = "divina/promises-sync";
+function createGitHubRepo(config, fetcher = fetch) {
+  const repoUrl = `${config.apiUrl.replace(/\/$/, "")}/repos/${config.repository}`;
+  const owner2 = config.repository.split("/")[0];
+  async function call(path, method = "GET", body) {
+    return fetcher(repoUrl + path, {
+      method,
+      headers: {
+        Accept: JSON_MEDIA_TYPE,
+        Authorization: `Bearer ${config.token}`,
+        ...body === void 0 ? {} : { "Content-Type": "application/json" }
+      },
+      body: body === void 0 ? void 0 : JSON.stringify(body),
+      signal: AbortSignal.timeout(6e4)
+    });
+  }
+  function ok(response, operation) {
+    if (!response.ok) throw new Error(`GitHub could not ${operation} (HTTP ${response.status}).`);
+  }
+  const ref = (name) => name.split("/").map(encodeURIComponent).join("/");
+  return {
+    async defaultBranch() {
+      const repo = await call("");
+      ok(repo, "read the repository");
+      const name = (await repo.json()).default_branch;
+      if (typeof name !== "string" || name === "") throw new Error("GitHub did not name the default branch.");
+      const head = await call(`/git/ref/heads/${ref(name)}`);
+      ok(head, "read the default branch");
+      const sha = (await head.json()).object?.sha;
+      if (typeof sha !== "string") throw new Error("GitHub did not return the default branch commit.");
+      return { name, sha };
+    },
+    /** File text and blob sha on a branch, or undefined if absent. */
+    async readFile(path, branch) {
+      const response = await call(`/contents/${ref(path)}?ref=${encodeURIComponent(branch)}`);
+      if (response.status === 404) return void 0;
+      ok(response, "read the promises file");
+      const body = await response.json();
+      if (typeof body.content !== "string" || body.encoding !== "base64" || typeof body.sha !== "string") {
+        throw new Error("GitHub returned an unexpected promises file.");
+      }
+      return { text: Buffer.from(body.content, "base64").toString("utf8"), sha: body.sha };
+    },
+    /** Point the sync branch at `sha`, creating it if needed. Refuses to touch the default branch. */
+    async resetBranch(branch, sha, defaultBranch) {
+      if (branch === defaultBranch) throw new Error("Refusing to write to the default branch.");
+      const existing = await call(`/git/ref/heads/${ref(branch)}`);
+      if (existing.status === 404) {
+        ok(await call("/git/refs", "POST", { ref: `refs/heads/${branch}`, sha }), "create the sync branch");
+        return;
+      }
+      ok(existing, "read the sync branch");
+      ok(await call(`/git/refs/heads/${ref(branch)}`, "PATCH", { sha, force: true }), "update the sync branch");
+    },
+    async commitFile(path, branch, text2, message, sha) {
+      ok(await call(`/contents/${ref(path)}`, "PUT", {
+        message,
+        content: Buffer.from(text2, "utf8").toString("base64"),
+        branch,
+        ...sha ? { sha } : {}
+      }), "commit the promises file");
+    },
+    async findOpenPull(branch) {
+      const response = await call(`/pulls?state=open&head=${encodeURIComponent(`${owner2}:${branch}`)}&per_page=2`);
+      ok(response, "list pull requests");
+      const pulls = await response.json();
+      return pulls[0];
+    },
+    async createPull(branch, base, title, body) {
+      const response = await call("/pulls", "POST", { title, body, head: branch, base });
+      ok(response, "open the sync pull request");
+      return await response.json();
+    },
+    async updatePull(number, title, body) {
+      ok(await call(`/pulls/${number}`, "PATCH", { title, body }), "update the sync pull request");
+    }
+  };
+}
+
+// src/export-run.ts
+var TITLE = "Sync PROMISES.md from Divina";
+function idList(ids) {
+  const shown = ids.slice(0, 20).map((id) => `\`${id.replace(/[^a-z0-9._-]/g, "")}\``).join(", ");
+  return ids.length > 20 ? `${shown} and ${ids.length - 20} more` : shown;
+}
+function describeBody(ids) {
+  return [
+    "This pull request was opened by the Divina Action (`mode: export-pr`). It updates the promises the Divina server owns.",
+    "",
+    `Promises changed on the server: ${ids.length === 0 ? "none listed" : idList(ids)}.`,
+    "",
+    "Anchors are owned by this repository and were kept as they are. The server wins on every other field. Merging this pull request is how the repository copy updates. Re-running the Action updates this same pull request."
+  ].join("\n");
+}
+async function exportPullRequest(path, ports) {
+  const { github } = ports;
+  const { markdown: serverMarkdown } = await ports.exportPromises();
+  const base = await github.defaultBranch();
+  const baseFile = await github.readFile(path, base.name);
+  if (!differsInServerFields(serverMarkdown, baseFile?.text)) {
+    return { status: "unchanged" };
+  }
+  const desired = mergeExport(serverMarkdown, baseFile?.text);
+  const ids = changedIds(serverMarkdown, baseFile?.text);
+  const branchFile = await github.readFile(path, SYNC_BRANCH);
+  if (branchFile?.text !== desired) {
+    await github.resetBranch(SYNC_BRANCH, base.sha, base.name);
+    await github.commitFile(path, SYNC_BRANCH, desired, "Sync PROMISES.md from Divina", baseFile?.sha);
+  }
+  const open = await github.findOpenPull(SYNC_BRANCH);
+  const body = describeBody(ids);
+  if (open) {
+    await github.updatePull(open.number, TITLE, body);
+    return { status: "updated", pullUrl: open.html_url };
+  }
+  const created = await github.createPull(SYNC_BRANCH, base.name, TITLE, body);
+  return { status: "created", pullUrl: created.html_url };
+}
+
+// src/hosted.ts
+var import_node_crypto4 = require("node:crypto");
+function createHostedContext(connection2, event) {
+  if (!connection2.token) return void 0;
+  const base = new URL(connection2.url);
+  return {
+    api: new HostedClient(connection2),
+    ...event,
+    serverBase: base.origin + base.pathname.replace(/\/+$/, "")
+  };
+}
+var SEVERITY_ORDER = { info: 1, review: 2, block: 3 };
+var TEXT_MAX = { path: 512, anchor: 256 };
+function clip(value, maxBytes) {
+  let out = value;
+  while (Buffer.byteLength(out) > maxBytes) out = out.slice(0, -1);
+  return out;
+}
+function findingSeverity2(report) {
+  let worst = "ok";
+  let rank = 0;
+  for (const { promise } of report.touched) {
+    if (SEVERITY_ORDER[promise.severity] > rank) {
+      rank = SEVERITY_ORDER[promise.severity];
+      worst = promise.severity;
+    }
+  }
+  return worst;
+}
+function buildFinding(report, context) {
+  const touched = report.touched.slice(0, 100);
+  const verdict = report.touchedCount === 0 ? "No promises were touched." : `${report.touchedCount} promise${report.touchedCount === 1 ? "" : "s"} touched, ${report.blockingCount} enforced and blocking.`;
+  return {
+    repo: context.repo,
+    prRef: `${context.repo}#${context.pullNumber}`,
+    ...context.headSha && /^[0-9a-f]{40}$/i.test(context.headSha) ? { headSha: context.headSha } : {},
+    via: "action",
+    severity: findingSeverity2(report),
+    verdict,
+    matches: touched.map(({ promise, reasons }) => ({
+      promiseId: promise.id,
+      reasons: reasons.slice(0, 20).map(({ kind, path, anchor }) => ({
+        kind,
+        path: clip(path, TEXT_MAX.path),
+        anchor: clip(anchor, TEXT_MAX.anchor)
+      }))
+    }))
+  };
+}
+function idempotencyKey(request) {
+  return "action-" + (0, import_node_crypto4.createHash)("sha256").update(JSON.stringify(request)).digest("hex").slice(0, 48);
+}
+function absoluteLink(base, relative) {
+  return base + relative;
+}
+function toImpactView(impact, context) {
+  if (impact.mode === "link-only") {
+    return { mode: "link", url: absoluteLink(context.serverBase, impact.url) };
+  }
+  if (context.isPublicRepo && !context.publicImpactCounts) return { mode: "hidden" };
+  return {
+    mode: "counts",
+    byId: new Map(impact.promises.map((entry) => [entry.id, {
+      accounts: entry.accounts.inScope,
+      conflicting: entry.conflicting.count
+    }]))
+  };
+}
+function describe(error) {
+  const status = error.status;
+  if (typeof status === "number" && status > 0) return `the server answered HTTP ${status}`;
+  return "the request failed";
+}
+async function enrich(report, options, context, warn) {
+  const outcome2 = {};
+  const ids = [...new Set(report.touched.map(({ promise }) => promise.id))].slice(0, 100);
+  if (options.reportFindings) {
+    try {
+      const request = buildFinding(report, context);
+      await context.api.reportFinding(request, { idempotencyKey: idempotencyKey(request) });
+    } catch (error) {
+      outcome2.reportError = describe(error);
+      warn(`Divina could not report this check to the server (${outcome2.reportError}). The token needs the findings:write scope.`);
+    }
+  }
+  if (options.impact && ids.length > 0) {
+    try {
+      outcome2.impact = toImpactView(await context.api.getImpact(ids), context);
+    } catch (error) {
+      warn(`Divina could not read account impact (${describe(error)}). The token needs the impact:read scope.`);
+    }
+  }
+  const blocking = report.touched.filter(({ promise }) => promise.severity === "block" && promise.enforce === true);
+  if (blocking.length > 0) {
+    try {
+      outcome2.approvals = await lookupApprovals(
+        context,
+        new Set(blocking.map(({ promise }) => promise.id))
+      );
+    } catch (error) {
+      warn(`Divina could not look up approvals for this pull request (${describe(error)}). The token needs findings:read and approvals:request.`);
+    }
+  }
+  return outcome2;
+}
+async function lookupApprovals(context, wanted) {
+  const ids = [];
+  const page2 = await context.api.listFindings({
+    repo: context.repo,
+    prRef: `${context.repo}#${context.pullNumber}`,
+    limit: 100
+  });
+  for (const finding of page2.items) {
+    if (!finding.matches.some(({ promiseId }) => wanted.has(promiseId))) continue;
+    for (const { id } of finding.approvalState) if (!ids.includes(id)) ids.push(id);
+  }
+  const views = [];
+  for (const id of ids.slice(0, 20)) {
+    const status = await context.api.getDecisionStatus(id);
+    views.push({
+      state: status.state,
+      decision: status.decision,
+      exceptionActive: status.exceptionActive,
+      exceptionExpiresAt: status.exceptionExpiresAt
+    });
+  }
+  return views;
+}
+function requiredReportFailure(report, required2) {
+  return required2 && report.hosted?.reportError ? "Divina could not report this check to the server and report-required is true." : void 0;
+}
+
+// src/review.ts
+async function reviewPullRequest(options, ports) {
+  const patch = await ports.getDiff();
+  const handle = ports.openStore();
+  const promises = await handle.store.list();
+  const matches = ports.detect(promises, ports.parseUnifiedDiff(patch));
+  const report = createReport(promises, matches, options.failOnEnforced);
+  if (handle.remote) {
+    report.source = { project: handle.remote.project, offlineSnapshot: handle.remote.fellBack() !== void 0 };
+  }
+  const context = handle.remote && options.hosted ? ports.hostedContext?.(handle.remote.connection) : void 0;
+  if (context && options.hosted) {
+    report.hosted = await enrich(report, options.hosted, context, ports.warn ?? (() => {
+    }));
+  }
+  if (report.touchedCount > 0 || options.commentWhenClean || report.source?.offlineSnapshot) {
+    await ports.upsertComment(renderComment(report));
+  }
+  return report;
+}
 
 // src/store.ts
 function openStore(inputs, env, cwd) {
+  const { config, store } = resolve2(inputs, env, cwd);
+  if (config.store === "local" || !(store instanceof RemoteStore)) return { store };
+  return {
+    store,
+    remote: {
+      project: `${config.remote.org}/${config.remote.project}`,
+      fellBack: () => store.fellBack,
+      connection: connection(config.remote)
+    }
+  };
+}
+function resolveRemoteConnection(inputs, env, cwd) {
+  const { config } = resolve2({ ...inputs, store: "remote" }, env, cwd);
+  if (config.store !== "remote") throw new Error('mode "export-pr" needs a remote store.');
+  return connection(config.remote);
+}
+function connection(remote) {
+  return { url: remote.url, org: remote.org, project: remote.project, token: remote.token };
+}
+function resolve2(inputs, env, cwd) {
   if (inputs.store !== "" && inputs.store !== "local" && inputs.store !== "remote") {
     throw new Error('Input "store" must be "local" or "remote".');
   }
@@ -23065,16 +23946,44 @@ function openStore(inputs, env, cwd) {
   };
   const withToken = inputs.token ? { ...env, DIVINA_TOKEN: inputs.token } : env;
   const config = resolveConfig(withToken, cwd, flags);
-  const store = createStore(config);
-  if (config.store === "local" || !(store instanceof RemoteStore)) return { store };
-  return {
-    store,
-    remote: { project: `${config.remote.org}/${config.remote.project}`, fellBack: () => store.fellBack }
-  };
+  return { config, store: createStore(config) };
 }
 
 // src/index.ts
+function storeInputs(token) {
+  return {
+    store: (0, import_core3.getInput)("store"),
+    serverUrl: (0, import_core3.getInput)("server-url"),
+    org: (0, import_core3.getInput)("org"),
+    project: (0, import_core3.getInput)("project"),
+    token,
+    promisesPath: (0, import_core3.getInput)("promises-path")
+  };
+}
+async function exportMain() {
+  const event = process.env.GITHUB_EVENT_NAME;
+  if (event !== "schedule" && event !== "workflow_dispatch") {
+    (0, import_core3.info)('mode "export-pr" runs on schedule or workflow_dispatch events. Skipping.');
+    return;
+  }
+  const repository = process.env.GITHUB_REPOSITORY;
+  const apiUrl = process.env.GITHUB_API_URL;
+  if (!repository || !apiUrl) throw new Error("GitHub did not provide the repository environment.");
+  const token = (0, import_core3.getInput)("token");
+  if (token) (0, import_core3.setSecret)(token);
+  const client = new HostedClient(resolveRemoteConnection(storeInputs(token), process.env, process.cwd()));
+  const result = await exportPullRequest((0, import_core3.getInput)("promises-path") || "PROMISES.md", {
+    exportPromises: () => client.exportPromises(),
+    github: createGitHubRepo({ apiUrl, repository, token: (0, import_core3.getInput)("github-token", { required: true }) })
+  });
+  (0, import_core3.setOutput)("export-status", result.status);
+  if (result.status === "unchanged") (0, import_core3.info)("PROMISES.md already matches the Divina server. No pull request needed.");
+  else (0, import_core3.info)(`Divina sync pull request ${result.status}: ${result.pullUrl}`);
+}
 async function main() {
+  const mode = (0, import_core3.getInput)("mode") || "review";
+  if (mode === "export-pr") return exportMain();
+  if (mode !== "review") throw new Error('Input "mode" must be "review" or "export-pr".');
   if (process.env.GITHUB_EVENT_NAME !== "pull_request") {
     (0, import_core3.info)("Divina runs on pull_request events. Skipping.");
     return;
@@ -23085,7 +23994,7 @@ async function main() {
   if (!eventPath || !repository || !apiUrl) {
     throw new Error("GitHub did not provide the pull request environment.");
   }
-  const event = JSON.parse(await (0, import_promises3.readFile)(eventPath, "utf8"));
+  const event = JSON.parse(await (0, import_promises4.readFile)(eventPath, "utf8"));
   if (!event.pull_request || !Number.isSafeInteger(event.number) || event.number <= 0) {
     throw new Error("GitHub did not provide a pull request number.");
   }
@@ -23103,19 +24012,28 @@ async function main() {
   if (token) (0, import_core3.setSecret)(token);
   const report = await reviewPullRequest({
     failOnEnforced: (0, import_core3.getBooleanInput)("fail-on-enforced"),
-    commentWhenClean: (0, import_core3.getBooleanInput)("comment-when-clean")
+    commentWhenClean: (0, import_core3.getBooleanInput)("comment-when-clean"),
+    hosted: {
+      reportFindings: (0, import_core3.getBooleanInput)("report-findings"),
+      impact: (0, import_core3.getBooleanInput)("impact")
+    }
   }, {
-    openStore: () => openStore({
-      store: (0, import_core3.getInput)("store"),
-      serverUrl: (0, import_core3.getInput)("server-url"),
-      org: (0, import_core3.getInput)("org"),
-      project: (0, import_core3.getInput)("project"),
-      token,
-      promisesPath: (0, import_core3.getInput)("promises-path")
-    }, process.env, process.cwd()),
+    openStore: () => openStore(storeInputs(token), process.env, process.cwd()),
     detect,
     parseUnifiedDiff,
     getDiff: github.getDiff,
+    warn: import_core3.warning,
+    hostedContext: (connection2) => {
+      if (connection2.token) (0, import_core3.setSecret)(connection2.token);
+      return createHostedContext(connection2, {
+        repo: repository,
+        pullNumber: event.number,
+        headSha: event.pull_request?.head?.sha,
+        // Unknown visibility counts as public: the safe side for account numbers.
+        isPublicRepo: event.repository?.private !== true,
+        publicImpactCounts: (0, import_core3.getBooleanInput)("public-impact-counts")
+      });
+    },
     async upsertComment(body) {
       if (!await github.upsertComment(body)) {
         (0, import_core3.warning)("GitHub's read-only token could not publish the Divina comment.");
@@ -23128,6 +24046,8 @@ async function main() {
   (0, import_core3.setOutput)("touched-count", report.touchedCount);
   (0, import_core3.setOutput)("blocking-count", report.blockingCount);
   (0, import_core3.info)(`Divina found ${report.touchedCount} touched promise(s), including ${report.blockingCount} enforced blocking promise(s).`);
+  const reportFailure = requiredReportFailure(report, (0, import_core3.getBooleanInput)("report-required"));
+  if (reportFailure) (0, import_core3.setFailed)(reportFailure);
   if (report.shouldFail) {
     (0, import_core3.setFailed)(`This pull request touches ${report.blockingCount} enforced blocking promise(s).`);
   }

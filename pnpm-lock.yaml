@@ -206,6 +206,9 @@ importers:
       '@divina/remote-store':
         specifier: workspace:*
         version: link:../packages/remote-store
+      '@divina/spec':
+        specifier: workspace:*
+        version: link:../packages/spec
     devDependencies:
       esbuild:
         specifier: ^0.28.2
