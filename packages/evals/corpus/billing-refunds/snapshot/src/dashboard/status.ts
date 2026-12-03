@@ -1,0 +1,1 @@
+const refundLabelRefresh = 30;

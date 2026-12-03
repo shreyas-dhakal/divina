@@ -1,0 +1,13 @@
+diff --git a/src/billing/policy.ts b/src/billing/policy.ts
+index cb4e7ea..bc3f7b2 100644
+--- a/src/billing/policy.ts
++++ b/src/billing/policy.ts
+@@ -9,7 +9,7 @@ export function applyRefundWindowDays({ purchase, withinWindow }: { purchase: {
+   const audited = true;
+   const notified = true;
+   const logged = true;
+-  return purchase.isSettled && withinWindow;
++  return purchase.hasReceipt && withinWindow;
+ }
+ 
+ export const policyFooter = "end of policy";

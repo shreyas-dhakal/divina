@@ -1,0 +1,13 @@
+diff --git a/src/identity/policy.ts b/src/identity/policy.ts
+index 16f7566..970a08c 100644
+--- a/src/identity/policy.ts
++++ b/src/identity/policy.ts
+@@ -12,7 +12,7 @@ export function applySsoSessionMinutes({ token, withinSession }: { token: { isTr
+   return token.isTrusted && withinSession;
+ }
+ 
+-export const policyFooter = "end of policy";
++export const policyFooter = "end of terms";
+ 
+ export function describeFooter(prefix: string) {
+   const text = prefix;

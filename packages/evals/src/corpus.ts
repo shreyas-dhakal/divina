@@ -46,7 +46,12 @@ function isFixture(value: unknown): value is Fixture {
       && Object.values(value["known-gap"]).every((id) => typeof id === "string" && /^[a-z0-9-]+$/.test(id))));
 }
 
-export async function evaluateCorpus(root: string): Promise<{ repoCount: number; fixtureCount: number; decisions: Decision[] }> {
+export interface EvaluateOptions {
+  /** Run every promise with `anchors.headings: "include"`, to measure the opt-in. Not what the corpus declares. */
+  forceHeadings?: boolean;
+}
+
+export async function evaluateCorpus(root: string, options: EvaluateOptions = {}): Promise<{ repoCount: number; fixtureCount: number; decisions: Decision[] }> {
   const repos = (await readdir(root, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
   const decisions: Decision[] = [];
@@ -54,7 +59,10 @@ export async function evaluateCorpus(root: string): Promise<{ repoCount: number;
 
   for (const repo of repos) {
     const dir = join(root, repo);
-    const promises = await new LocalStore(join(dir, "PROMISES.md")).list();
+    const declared = await new LocalStore(join(dir, "PROMISES.md")).list();
+    const promises = options.forceHeadings
+      ? declared.map((promise) => ({ ...promise, anchors: { ...promise.anchors, headings: "include" as const } }))
+      : declared;
     const promiseIds = new Set(promises.map((promise) => promise.id));
     const fixtures: unknown = JSON.parse(await readFile(join(dir, "labels.json"), "utf8"));
     if (!Array.isArray(fixtures) || !fixtures.every(isFixture) || fixtures.length < 6 || promises.length === 0) {

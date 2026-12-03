@@ -1674,7 +1674,7 @@ var require_Dicer = __commonJS({
     var StreamSearch = require_sbmh();
     var PartStream = require_PartStream();
     var HeaderParser = require_HeaderParser();
-    var DASH = 45;
+    var DASH2 = 45;
     var B_ONEDASH = Buffer.from("-");
     var B_CRLF = Buffer.from("\r\n");
     var EMPTY_FN = function() {
@@ -1798,7 +1798,7 @@ var require_Dicer = __commonJS({
       let shouldWriteMore = true;
       if (!this._part && this._justMatched && data) {
         while (this._dashes < 2 && start + i < end) {
-          if (data[start + i] === DASH) {
+          if (data[start + i] === DASH2) {
             ++i;
             ++this._dashes;
           } else {
@@ -14464,11 +14464,11 @@ var require_util4 = __commonJS({
             dataURL += serializeAMimeType(parsed);
           }
           dataURL += ";base64,";
-          const decoder = new StringDecoder("latin1");
+          const decoder2 = new StringDecoder("latin1");
           for (const chunk of bytes) {
-            dataURL += btoa(decoder.write(chunk));
+            dataURL += btoa(decoder2.write(chunk));
           }
-          dataURL += btoa(decoder.end());
+          dataURL += btoa(decoder2.end());
           return dataURL;
         }
         case "Text": {
@@ -14493,11 +14493,11 @@ var require_util4 = __commonJS({
         }
         case "BinaryString": {
           let binaryString = "";
-          const decoder = new StringDecoder("latin1");
+          const decoder2 = new StringDecoder("latin1");
           for (const chunk of bytes) {
-            binaryString += decoder.write(chunk);
+            binaryString += decoder2.write(chunk);
           }
-          binaryString += decoder.end();
+          binaryString += decoder2.end();
           return binaryString;
         }
       }
@@ -18570,8 +18570,8 @@ var require_io_util = __commonJS({
           }
         }
         const originalFilePath = filePath;
-        for (const extension of extensions) {
-          filePath = originalFilePath + extension;
+        for (const extension2 of extensions) {
+          filePath = originalFilePath + extension2;
           stats = void 0;
           try {
             stats = yield exports2.stat(filePath);
@@ -18790,9 +18790,9 @@ var require_io = __commonJS({
         }
         const extensions = [];
         if (ioUtil.IS_WINDOWS && process.env["PATHEXT"]) {
-          for (const extension of process.env["PATHEXT"].split(path.delimiter)) {
-            if (extension) {
-              extensions.push(extension);
+          for (const extension2 of process.env["PATHEXT"].split(path.delimiter)) {
+            if (extension2) {
+              extensions.push(extension2);
             }
           }
         }
@@ -21440,9 +21440,9 @@ var require_picomatch = __commonJS({
     var utils = require_utils3();
     var constants = require_constants6();
     var isObject2 = (val) => val && typeof val === "object" && !Array.isArray(val);
-    var picomatch2 = (glob, options, returnState = false) => {
+    var picomatch3 = (glob, options, returnState = false) => {
       if (Array.isArray(glob)) {
-        const fns = glob.map((input) => picomatch2(input, options, returnState));
+        const fns = glob.map((input) => picomatch3(input, options, returnState));
         const arrayMatcher = (str) => {
           for (const isMatch of fns) {
             const state2 = isMatch(str);
@@ -21458,16 +21458,16 @@ var require_picomatch = __commonJS({
       }
       const opts = options || {};
       const posix = opts.windows;
-      const regex = isState ? picomatch2.compileRe(glob, options) : picomatch2.makeRe(glob, options, false, true);
+      const regex = isState ? picomatch3.compileRe(glob, options) : picomatch3.makeRe(glob, options, false, true);
       const state = regex.state;
       delete regex.state;
       let isIgnored = () => false;
       if (opts.ignore) {
         const ignoreOpts = { ...options, ignore: null, onMatch: null, onResult: null };
-        isIgnored = picomatch2(opts.ignore, ignoreOpts, returnState);
+        isIgnored = picomatch3(opts.ignore, ignoreOpts, returnState);
       }
       const matcher = (input, returnObject = false) => {
-        const { isMatch, match, output } = picomatch2.test(input, regex, options, { glob, posix });
+        const { isMatch, match, output } = picomatch3.test(input, regex, options, { glob, posix });
         const result = { glob, state, regex, posix, input, output, match, isMatch };
         if (typeof opts.onResult === "function") {
           opts.onResult(result);
@@ -21493,7 +21493,7 @@ var require_picomatch = __commonJS({
       }
       return matcher;
     };
-    picomatch2.test = (input, regex, options, { glob, posix } = {}) => {
+    picomatch3.test = (input, regex, options, { glob, posix } = {}) => {
       if (typeof input !== "string") {
         throw new TypeError("Expected input to be a string");
       }
@@ -21510,24 +21510,24 @@ var require_picomatch = __commonJS({
       }
       if (match === false || opts.capture === true) {
         if (opts.matchBase === true || opts.basename === true) {
-          match = picomatch2.matchBase(input, regex, options, posix);
+          match = picomatch3.matchBase(input, regex, options, posix);
         } else {
           match = regex.exec(output);
         }
       }
       return { isMatch: Boolean(match), match, output };
     };
-    picomatch2.matchBase = (input, glob, options, posix = options && options.windows) => {
-      const regex = glob instanceof RegExp ? glob : picomatch2.makeRe(glob, options);
+    picomatch3.matchBase = (input, glob, options, posix = options && options.windows) => {
+      const regex = glob instanceof RegExp ? glob : picomatch3.makeRe(glob, options);
       return regex.test(utils.basename(input, { windows: posix }));
     };
-    picomatch2.isMatch = (str, patterns, options) => picomatch2(patterns, options)(str);
-    picomatch2.parse = (pattern, options) => {
-      if (Array.isArray(pattern)) return pattern.map((p) => picomatch2.parse(p, options));
+    picomatch3.isMatch = (str, patterns, options) => picomatch3(patterns, options)(str);
+    picomatch3.parse = (pattern, options) => {
+      if (Array.isArray(pattern)) return pattern.map((p) => picomatch3.parse(p, options));
       return parse(pattern, { ...options, fastpaths: false });
     };
-    picomatch2.scan = (input, options) => scan(input, options);
-    picomatch2.compileRe = (state, options, returnOutput = false, returnState = false) => {
+    picomatch3.scan = (input, options) => scan(input, options);
+    picomatch3.compileRe = (state, options, returnOutput = false, returnState = false) => {
       if (returnOutput === true) {
         return state.output;
       }
@@ -21538,13 +21538,13 @@ var require_picomatch = __commonJS({
       if (state && state.negated === true) {
         source = `^(?!${source}).*$`;
       }
-      const regex = picomatch2.toRegex(source, options);
+      const regex = picomatch3.toRegex(source, options);
       if (returnState === true) {
         regex.state = state;
       }
       return regex;
     };
-    picomatch2.makeRe = (input, options = {}, returnOutput = false, returnState = false) => {
+    picomatch3.makeRe = (input, options = {}, returnOutput = false, returnState = false) => {
       if (!input || typeof input !== "string") {
         throw new TypeError("Expected a non-empty string");
       }
@@ -21555,9 +21555,9 @@ var require_picomatch = __commonJS({
       if (!parsed.output) {
         parsed = parse(input, options);
       }
-      return picomatch2.compileRe(parsed, options, returnOutput, returnState);
+      return picomatch3.compileRe(parsed, options, returnOutput, returnState);
     };
-    picomatch2.toRegex = (source, options) => {
+    picomatch3.toRegex = (source, options) => {
       try {
         const opts = options || {};
         return new RegExp(source, opts.flags || (opts.nocase ? "i" : ""));
@@ -21566,8 +21566,8 @@ var require_picomatch = __commonJS({
         return /$^/;
       }
     };
-    picomatch2.constants = constants;
-    module2.exports = picomatch2;
+    picomatch3.constants = constants;
+    module2.exports = picomatch3;
   }
 });
 
@@ -21577,14 +21577,14 @@ var require_picomatch2 = __commonJS({
     "use strict";
     var pico = require_picomatch();
     var utils = require_utils3();
-    function picomatch2(glob, options, returnState = false) {
+    function picomatch3(glob, options, returnState = false) {
       if (options && (options.windows === null || options.windows === void 0)) {
         options = { ...options, windows: utils.isWindows() };
       }
       return pico(glob, options, returnState);
     }
-    Object.assign(picomatch2, pico);
-    module2.exports = picomatch2;
+    Object.assign(picomatch3, pico);
+    module2.exports = picomatch3;
   }
 });
 
@@ -21696,6 +21696,10 @@ function validatePromiseRecord(raw, where = "record") {
         bad(`"anchors.literals": ${e.message}`);
       }
     }
+    for (const k of ["comments", "headings"]) {
+      if (a[k] !== void 0 && a[k] !== "include")
+        bad(`"anchors.${k}" must be "include"`);
+    }
     if (a.confirmed !== void 0 && typeof a.confirmed !== "boolean")
       bad(`"anchors.confirmed" must be a boolean`);
   }
@@ -21706,7 +21710,7 @@ function validatePromiseRecord(raw, where = "record") {
 var ID = /^[a-z0-9][a-z0-9._-]*$/;
 var KEY = /^[A-Za-z_][\w.-]*$/;
 var TOP_FIELDS = ["promise", "source", "severity", "owner", "enforce", "value", "scope", "anchors"];
-var ANCHOR_FIELDS = ["files", "symbols", "keys", "literals", "ignore", "confirmed"];
+var ANCHOR_FIELDS = ["files", "symbols", "keys", "literals", "ignore", "comments", "headings", "confirmed"];
 function splitList(value) {
   const out = [];
   let cur = "";
@@ -21814,7 +21818,12 @@ function parsePromisesMarkdown(text) {
     if (s.anchors.size > 0) {
       const a = {};
       for (const [k, f] of s.anchors) {
-        if (k === "confirmed") {
+        if (k === "comments" || k === "headings") {
+          if (f.value !== "include")
+            err(f.line, `"${k}" must be include (got "${f.value}")`);
+          else
+            a[k] = "include";
+        } else if (k === "confirmed") {
           if (f.value !== "true" && f.value !== "false")
             err(f.line, `"confirmed" must be true or false (got "${f.value}")`);
           else
@@ -21882,6 +21891,178 @@ function parsePromisesMarkdown(text) {
 
 // ../packages/core/dist/detect.js
 var import_picomatch = __toESM(require_picomatch2(), 1);
+
+// ../packages/core/dist/lines.js
+var INDENT_SENSITIVE_EXT = /* @__PURE__ */ new Set(["yml", "yaml", "py", "pyi", "mk", "haml", "slim", "pug", "coffee", "nim"]);
+var INDENT_SENSITIVE_NAME = /^(?:gnu)?makefile$/i;
+function baseName(path) {
+  return path.replace(/\\/g, "/").split("/").pop() ?? path;
+}
+function extension(path) {
+  const name = baseName(path);
+  const dot = name.lastIndexOf(".");
+  return dot <= 0 ? "" : name.slice(dot + 1).toLowerCase();
+}
+function indentSensitive(path) {
+  return INDENT_SENSITIVE_EXT.has(extension(path)) || INDENT_SENSITIVE_NAME.test(baseName(path));
+}
+function normalizeWhitespace(line, path = "") {
+  const keepIndent = indentSensitive(path);
+  const lead = keepIndent ? /^[ \t]*/.exec(line)?.[0] ?? "" : "";
+  const body = line.slice(lead.length);
+  let out = "";
+  let quote;
+  let pendingSpace = false;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quote) {
+      out += ch;
+      if (ch === "\\" && i + 1 < body.length)
+        out += body[++i];
+      else if (ch === quote)
+        quote = void 0;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      pendingSpace = true;
+      continue;
+    }
+    if (pendingSpace && out.length > 0)
+      out += " ";
+    pendingSpace = false;
+    out += ch;
+    if (ch === '"' || ch === "'" || ch === "`")
+      quote = ch;
+  }
+  if (quote)
+    return lead + out + (pendingSpace ? body.slice(body.search(/\s*$/)) : "");
+  return lead + out;
+}
+var C_LIKE = /* @__PURE__ */ new Set(["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "java", "kt", "kts", "scala", "go", "rs", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "cs", "swift", "dart", "groovy", "gradle", "proto", "sol", "scss", "less"]);
+var HASH = /* @__PURE__ */ new Set(["py", "pyi", "rb", "sh", "bash", "zsh", "fish", "yml", "yaml", "toml", "conf", "cfg", "ini", "env", "properties", "pl", "pm", "r", "ps1", "tf", "tfvars", "hcl", "mk", "cmake", "nim", "ex", "exs", "jl", "coffee", "gitignore", "dockerignore"]);
+var HASH_NAME = /^(?:(?:gnu)?makefile|dockerfile|\.env(?:\..*)?|\.gitignore|\.dockerignore)$/i;
+var SEMI = /* @__PURE__ */ new Set(["ini", "cfg", "lisp", "clj", "cljs", "el", "scm", "asm"]);
+var DASH = /* @__PURE__ */ new Set(["sql", "lua", "hs", "elm"]);
+var HTML = /* @__PURE__ */ new Set(["html", "htm", "xhtml", "xml", "svg", "vue", "md", "markdown"]);
+function commentStyle(path) {
+  const ext = extension(path);
+  const name = baseName(path);
+  const line = [];
+  let block = false;
+  let html = false;
+  if (C_LIKE.has(ext)) {
+    line.push("//");
+    block = true;
+  } else if (ext === "php") {
+    line.push("//", "#");
+    block = true;
+  } else if (ext === "css")
+    block = true;
+  if (HASH.has(ext) || HASH_NAME.test(name))
+    line.push("#");
+  if (SEMI.has(ext))
+    line.push(";");
+  if (DASH.has(ext))
+    line.push("--");
+  if (HTML.has(ext))
+    html = true;
+  return line.length || block || html ? { line, block, html } : void 0;
+}
+var DIRECTIVE = /^(?:#!|\/\/\s*(?:go:|@ts-|eslint|prettier-ignore|\+build|nolint|istanbul|c8\b)|\/\/[#@]|#\s*(?:-\*-|type:|noqa|pylint|pragma|frozen_string_literal|rubocop|shellcheck|nosec)|\/\*[#@]|<!--\s*(?:#|\[if))/i;
+function commentFlags(path, lines, track) {
+  const style = commentStyle(path);
+  if (!style)
+    return lines.map(() => false);
+  let inBlock = false;
+  return lines.map((raw) => {
+    const t = raw.trim();
+    if (t === "")
+      return false;
+    if (inBlock) {
+      const end = t.indexOf("*/");
+      if (end === -1)
+        return true;
+      inBlock = false;
+      return end + 2 === t.length;
+    }
+    if (DIRECTIVE.test(t))
+      return false;
+    if (style.line.some((m) => t.startsWith(m)))
+      return true;
+    if (style.html && t.startsWith("<!--")) {
+      const end = t.indexOf("-->");
+      return end === -1 || end + 3 === t.length;
+    }
+    if (style.block) {
+      if (t.startsWith("/*")) {
+        const end = t.indexOf("*/", 2);
+        if (end === -1) {
+          inBlock = track;
+          return true;
+        }
+        return end + 2 === t.length;
+      }
+      if (t === "*" || t === "*/" || /^\* @\w/.test(t))
+        return true;
+    }
+    return false;
+  });
+}
+function cancelWhitespaceOnly(file, skipComments) {
+  if (!file.hunks) {
+    const keep = (lines) => {
+      const flags = skipComments ? commentFlags(file.path, lines, false) : [];
+      return lines.filter((_, i) => !flags[i]);
+    };
+    return { added: keep(file.added), removed: keep(file.removed), headings: [] };
+  }
+  const added = [];
+  const removed = [];
+  const headings = [];
+  for (const hunk of file.hunks) {
+    const before = added.length + removed.length;
+    for (const block of hunk.blocks) {
+      const addedFlags = skipComments ? commentFlags(file.path, block.added, true) : [];
+      const removedFlags = skipComments ? commentFlags(file.path, block.removed, true) : [];
+      const keys = block.added.map((l) => normalizeWhitespace(l, file.path));
+      const used = new Array(block.added.length).fill(false);
+      const paired = new Array(block.removed.length).fill(false);
+      let from = 0;
+      block.removed.forEach((line, r) => {
+        const key = normalizeWhitespace(line, file.path);
+        for (let j = from; j < keys.length; j++) {
+          if (keys[j] === key) {
+            used[j] = paired[r] = true;
+            from = j + 1;
+            return;
+          }
+        }
+      });
+      const leftAdded = new Set(keys.filter((_, j) => !used[j]));
+      const reordered = block.removed.some((l, r) => !paired[r] && leftAdded.has(normalizeWhitespace(l, file.path)));
+      if (reordered) {
+        paired.fill(false);
+        used.fill(false);
+      }
+      block.removed.forEach((l, r) => {
+        if (!paired[r] && !removedFlags[r])
+          removed.push(l);
+      });
+      block.added.forEach((l, j) => {
+        if (!used[j] && !addedFlags[j])
+          added.push(l);
+      });
+    }
+    if (hunk.heading && added.length + removed.length > before)
+      headings.push(hunk.heading);
+  }
+  return { added, removed, headings };
+}
+function effectiveChangedLines(file, comments) {
+  return cancelWhitespaceOnly(file, comments !== "include");
+}
+
+// ../packages/core/dist/detect.js
 var WORD = /[A-Za-z0-9_]/;
 var DIGIT = /[0-9]/;
 function normalizePath(p) {
@@ -21950,6 +22131,16 @@ function fileReasons(globs, paths) {
   }
   return out;
 }
+function changedLines(file, comments) {
+  const { added, removed } = effectiveChangedLines(file, comments);
+  return [...added, ...removed];
+}
+function headingReasons(file, anchor, comments) {
+  const direct = changedLines(file, comments).some((line) => containsWord(line, anchor));
+  if (direct)
+    return [];
+  return effectiveChangedLines(file, comments).headings.filter((heading) => containsWord(heading, anchor)).map((heading) => ({ kind: "symbol", anchor, path: file.path, line: heading, via: "hunk-heading" }));
+}
 var detect = (promises, diff) => {
   const matches = [];
   for (const p of promises) {
@@ -21966,17 +22157,19 @@ var detect = (promises, diff) => {
     for (const [kind, anchors] of plain) {
       for (const anchor of anchors ?? []) {
         for (const file of files) {
-          for (const line of [...file.added, ...file.removed]) {
+          for (const line of changedLines(file, a.comments)) {
             if (containsWord(line, anchor))
               reasons.push({ kind, anchor, path: file.path, line });
           }
+          if (kind === "symbol" && a.headings === "include")
+            reasons.push(...headingReasons(file, anchor, a.comments));
         }
       }
     }
     for (const anchor of a.literals ?? []) {
       const matches2 = literalMatcher(anchor);
       for (const file of files) {
-        for (const line of [...file.added, ...file.removed]) {
+        for (const line of changedLines(file, a.comments)) {
           if (matches2(file.path, line))
             reasons.push({ kind: "literal", anchor, path: file.path, line });
         }
@@ -22024,7 +22217,12 @@ function pathsFromGitHeader(rest) {
     return cleanPath(rest.slice(i + 1), true);
   return q ? cleanPath(q[2], true) : void 0;
 }
-var HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
+var HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@(?: (.*))?/;
+function newBlock(hunk) {
+  const block = { removed: [], added: [] };
+  hunk.blocks.push(block);
+  return block;
+}
 var parseUnifiedDiff = (patch) => {
   const lines = patch.split("\n");
   const files = [];
@@ -22072,6 +22270,14 @@ var parseUnifiedDiff = (patch) => {
         let rem = m[1] === void 0 ? 1 : Number(m[1]);
         let add = m[2] === void 0 ? 1 : Number(m[2]);
         i++;
+        const hunk = { blocks: [] };
+        const heading = m[3]?.trim();
+        if (heading) {
+          hunk.heading = heading;
+          (f.hunkHeadings ??= []).push(heading);
+        }
+        let block;
+        (f.hunks ??= []).push(hunk);
         while (i < lines.length && (rem > 0 || add > 0)) {
           const l = lines[i].replace(/\r$/, "");
           if (l.startsWith("\\")) {
@@ -22081,11 +22287,14 @@ var parseUnifiedDiff = (patch) => {
           const c = l[0];
           if (c === "+") {
             f.added.push(l.slice(1));
+            (block ??= newBlock(hunk)).added.push(l.slice(1));
             add--;
           } else if (c === "-") {
             f.removed.push(l.slice(1));
+            (block ??= newBlock(hunk)).removed.push(l.slice(1));
             rem--;
           } else if (c === " " || l === "") {
+            block = void 0;
             rem--;
             add--;
           } else
@@ -22099,6 +22308,19 @@ var parseUnifiedDiff = (patch) => {
   }
   return { files: files.filter((f) => f.path !== "") };
 };
+
+// ../packages/core/dist/suggest.js
+var import_picomatch2 = __toESM(require_picomatch2(), 1);
+var ignoreGlobs = [
+  ...["test", "tests", "__tests__", "specs", "fixture", "fixtures", "__fixtures__"].map((dir) => `**/${dir}/**`),
+  "**/*.test.*",
+  "**/*.spec.*",
+  "**/test_*",
+  "**/*_test.*"
+].map((glob) => ({ glob, matches: (0, import_picomatch2.default)(glob, { dot: true }) }));
+
+// ../packages/core/dist/suggest-fs.js
+var decoder = new TextDecoder("utf-8", { fatal: true });
 
 // ../packages/core/dist/local-store.js
 var import_promises = require("node:fs/promises");
