@@ -64,6 +64,8 @@ The detector decides which promises a change *touches*. Your agent then decides 
 | `headings` | `include` lets `symbols` also match the function heading git prints after a hunk's `@@`. Off by default; see below. |
 | `confirmed` | `true` once a human has reviewed anchors an agent proposed. Informational. |
 
+**Glob limits.** Globs (`files`, `ignore`, and the `in` of a literal) are checked when the file is parsed, because a PROMISES.md edit can arrive in a pull request and a pathological glob makes matching take unbounded time. A glob is rejected, with an error naming the line, if it is longer than 512 characters, has more than 3 `*` in one path segment, more than 2 `**` segments, more than 8 `{}` or `()` groups in all, or a `*` or nested group inside `( )` (an extglob such as `+(a*)`). Ordinary globs like `src/**/*.test.*` are far inside these limits. Changed paths with a segment over 255 characters, or over 4096 characters in all, are never matched by a glob.
+
 Changed lines means both added and removed lines, so deleting `30` counts as touching a promise about 30.
 
 Two kinds of change are ignored by `symbols`, `keys` and `literals` (never by `files`):

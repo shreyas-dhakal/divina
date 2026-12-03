@@ -10,6 +10,8 @@ const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl && process.env.CI) throw new Error("DATABASE_URL is required for server tests in CI");
 if (!databaseUrl) console.warn("Skipping token management tests because DATABASE_URL is unset");
 
+// Dropping the throwaway database in teardown terminates connected clients; without an
+// error listener pg re-throws that as an unhandled error (flaky on CI, see PR #25).
 const ignorePoolError = (): void => {};
 
 describe.skipIf(!databaseUrl)("token management with PostgreSQL", () => {

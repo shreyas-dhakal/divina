@@ -39,17 +39,99 @@ function unwrap(s: string): string {
 }
 
 function distance(a: string, b: string): number {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)] as number[]);
-  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
-  for (let i = 1; i <= a.length; i++)
+  // Two rolling rows instead of a full (a.length+1) x (b.length+1) table.
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
     for (let j = 1; j <= b.length; j++)
-      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
-  return d[a.length]![b.length]!;
+      row[j] = Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length]!;
 }
 
+const suggestions = new Map<string, string>();
+
 function suggest(name: string, known: string[]): string {
-  const best = known.map((k) => [k, distance(name.toLowerCase(), k)] as const).sort((x, y) => x[1] - y[1])[0];
+  // Repeated unknown names (a file full of the same typo) cost one edit-distance pass, not one per line.
+  const memoKey = known === TOP_FIELDS ? "t:" + name : "a:" + name;
+  const cached = suggestions.get(memoKey);
+  if (cached !== undefined) return cached;
+  const result = suggestUncached(name, known);
+  if (suggestions.size >= 2000) suggestions.clear();
+  if (name.length <= 64) suggestions.set(memoKey, result);
+  return result;
+}
+
+function suggestUncached(name: string, known: string[]): string {
+  const lower = name.toLowerCase();
+  // The edit distance is at least the length difference, so names more than two
+  // characters away from `lower` can never be suggested. Skipping them keeps a
+  // megabyte-long key from allocating a megabyte-tall distance table.
+  const best = known
+    .filter((k) => Math.abs(k.length - lower.length) <= 2)
+    .map((k) => [k, distance(lower, k)] as const)
+    .sort((x, y) => x[1] - y[1])[0];
   return best && best[1] <= 2 ? ` Did you mean "${best[0]}"?` : "";
+}
+
+/** Characters `.` does not match in a (non-dotAll) regular expression. */
+const LINE_TERMINATOR = /[\r\u2028\u2029]/;
+
+/**
+ * Linear replacement for the regex tail `\s*(.*?)\s*$` applied at `from`:
+ * the text between the leading and trailing whitespace, or undefined when that
+ * text contains a character `.` would refuse (the regex then fails to match).
+ * The lazy `(.*?)\s*$` form is quadratic on long whitespace runs.
+ */
+function trimmedTail(s: string, from: number): string | undefined {
+  const rest = from === 0 ? s : s.slice(from);
+  const body = rest.trimStart().trimEnd();
+  return LINE_TERMINATOR.test(body) ? undefined : body;
+}
+
+/** Blank out `<!-- ... -->` comments, keeping only their newlines so line numbers survive. */
+function blankComments(text: string): string {
+  let out = "";
+  let pos = 0;
+  for (;;) {
+    const open = text.indexOf("<!--", pos);
+    if (open === -1) break;
+    const close = text.indexOf("-->", open + 4);
+    if (close === -1) break; // no later comment can close either
+    out += text.slice(pos, open);
+    for (let k = open; k < close + 3; k++) if (text.charCodeAt(k) === 10) out += "\n";
+    pos = close + 3;
+  }
+  return out + text.slice(pos);
+}
+
+const WS = /\s/;
+const KEY_START = /[A-Za-z_]/;
+const KEY_CHAR = /[\w-]/;
+
+/** `^##(?!#)\s+(.*?)\s*$` without backtracking: the heading text, or undefined. */
+function matchHeading(raw: string): string | undefined {
+  if (!raw.startsWith("##") || raw.length < 3 || !WS.test(raw[2]!)) return undefined;
+  return trimmedTail(raw, 2);
+}
+
+/** `^(\s*)[-*]\s+([A-Za-z_][\w-]*)\s*:\s*(.*?)\s*$` without backtracking. */
+function matchField(raw: string): { indent: number; key: string; value: string } | undefined {
+  const indent = raw.length - raw.trimStart().length;
+  const mark = raw[indent];
+  if (mark !== "-" && mark !== "*") return undefined;
+  let i = indent + 1;
+  if (i >= raw.length || !WS.test(raw[i]!)) return undefined;
+  while (i < raw.length && WS.test(raw[i]!)) i++;
+  const keyStart = i;
+  if (i >= raw.length || !KEY_START.test(raw[i]!)) return undefined;
+  while (i < raw.length && KEY_CHAR.test(raw[i]!)) i++;
+  const key = raw.slice(keyStart, i);
+  while (i < raw.length && WS.test(raw[i]!)) i++;
+  if (raw[i] !== ":") return undefined;
+  const value = trimmedTail(raw, i + 1);
+  return value === undefined ? undefined : { indent, key, value };
 }
 
 interface Field {
@@ -101,7 +183,7 @@ export function parsePromisesMarkdown(text: string): ParseResult {
   const seen = new Map<string, number>();
 
   // Blank out HTML comments but keep line numbers.
-  const cleaned = text.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ""));
+  const cleaned = blankComments(text);
   const lines = cleaned.split(/\r?\n/);
 
   let sec: Section | undefined;
@@ -159,10 +241,10 @@ export function parsePromisesMarkdown(text: string): ParseResult {
 
   lines.forEach((raw, idx) => {
     const n = idx + 1;
-    const h = /^##(?!#)\s+(.*?)\s*$/.exec(raw);
-    if (h) {
+    const heading = matchHeading(raw);
+    if (heading !== undefined) {
       finish();
-      const id = h[1]!.replace(/`/g, "");
+      const id = heading.replace(/`/g, "");
       if (!ID.test(id)) {
         err(n, `invalid promise id "${id}": use lowercase letters, digits, "-", "_" or "." (e.g. refund-window-annual)`);
         sec = undefined;
@@ -174,11 +256,9 @@ export function parsePromisesMarkdown(text: string): ParseResult {
       return;
     }
     if (!sec) return;
-    const m = /^(\s*)[-*]\s+([A-Za-z_][\w-]*)\s*:\s*(.*?)\s*$/.exec(raw);
+    const m = matchField(raw);
     if (!m) return; // prose
-    const indent = m[1]!.length;
-    const key = m[2]!;
-    const value = m[3]!;
+    const { indent, key, value } = m;
     if (indent < 2) {
       if (!TOP_FIELDS.includes(key)) return err(n, `unknown field "${key}" in "${sec.id}".${suggest(key, TOP_FIELDS)}`);
       if (sec.fields.has(key)) return err(n, `duplicate field "${key}" in "${sec.id}"`);

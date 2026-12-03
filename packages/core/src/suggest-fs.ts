@@ -1,6 +1,6 @@
 import { closeSync, constants, fstatSync, openSync, readSync, readdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
-import picomatch from "picomatch";
+import { tryCompileGlob } from "./glob.js";
 import type { RepoReader } from "./suggest.js";
 
 export interface FsRepoReaderOptions {
@@ -20,10 +20,21 @@ const decoder = new TextDecoder("utf-8", { fatal: true });
 const binaryControls = /[\x00-\x08\x0e-\x1f]/;
 const unavailable = new Set(["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"]);
 
+/**
+ * Same result as `raw.replace(/(?<!\\) +$/, "")` (drop trailing spaces unless escaped with a
+ * backslash, which keeps one), without the regex: it is quadratic on a long run of spaces.
+ */
+function trimTrailingSpaces(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && raw.charCodeAt(end - 1) === 32) end--;
+  if (end === raw.length) return raw;
+  return end > 0 && raw.charCodeAt(end - 1) === 92 ? raw.slice(0, end + 1) : raw.slice(0, end);
+}
+
 function ignoreRules(text: string, base: string): IgnoreRule[] {
   const rules: IgnoreRule[] = [];
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/(?<!\\) +$/, "");
+    const line = trimTrailingSpaces(raw);
     if (!line || line.startsWith("#") || line === "!") continue;
     const ignored = !line.startsWith("!");
     const pattern = ignored ? line : line.slice(1);
@@ -33,9 +44,12 @@ function ignoreRules(text: string, base: string): IgnoreRule[] {
     const unanchored = !glob.includes("/");
     // Git's trailing /** applies to descendants, including immediate children.
     const patternPath = glob.endsWith("/**") ? glob + "/*" : glob;
-    const matcher = picomatch(patternPath.replace(/^\//, ""), {
+    const matcher = tryCompileGlob(patternPath.replace(/^\//, ""), {
       dot: true, nonegate: true, nobrace: true, noext: true, posix: true,
     });
+    // A pattern that would make matching super-linear (see globProblem) is skipped, like a line git
+    // could not parse: the file is then scanned, which only adds suggestions candidates.
+    if (!matcher) continue;
     rules.push({
       base, ignored, directoryOnly,
       matches: (path) => matcher(unanchored ? path.slice(path.lastIndexOf("/") + 1) : path),

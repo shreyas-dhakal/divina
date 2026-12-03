@@ -65,8 +65,35 @@ Finds the promises a diff touches, and why. By default it checks your uncommitte
 | `--file <path>` | `PROMISES.md` | Local promises file. |
 | `--format text\|json` | `text` | Output format. |
 | `--fail-on-enforced` | off | Exit 1 if a touched promise has `severity: block` **and** `enforce: true`. |
+| `--report` | off | Report the finding to the selected remote project after the local check. |
+| `--report-required` | off | Report the finding and exit 2 if reporting fails. |
 
 `check` also takes the store options below. `--diff` takes precedence over `--base`. If the promises file has any error, `check` fails with all of them (exit 2) rather than skipping the bad promise.
+
+Reporting requires `findings:write` in addition to `promises:read`. The report uses an `owner/name` Git origin or `GITHUB_REPOSITORY` and sends the ref, commit SHA when available, highest touched severity, promise IDs, and matching anchor and path metadata. Diffs and matched source lines stay local. The typed hosted client currently omits optional redacted excerpts. Successful reports print a finding ID to stderr so JSON check output stays machine-readable. Reporting errors print to stderr and preserve the check result unless `--report-required` is set.
+
+### `divina sync status|pull|push`
+
+Run sync from a Git worktree with an explicitly configured remote project. `status` and `pull` need `promises:read`. `push` needs `sync:write`.
+
+- `divina sync status` compares the current server base to the one saved with the local file. It lists added, changed, and retired server promises and distinguishes local anchor edits from changes to business fields. With no saved base it compares local records against the current export.
+- `divina sync pull` takes business fields and promise membership from the server and keeps repository anchors for matching IDs, including anchor removals. It takes server anchors for new IDs and removes promises retired on the server. Pull refuses staged, unstaged, ignored, and untracked changes to the promises file unless you use `--force`. `--diff` previews the merge without writing the file or the base. Review and push any intended business-field edits before pulling, since pull replaces them with the server values.
+- `divina sync push` sends the local Markdown and its saved base, if present. It prints `unchanged`, `updated`, `unknown`, or `conflict` for each promise. A conflict names the edited fields and the approval ID. A known stale base can still be pushed and the response lists which promises changed on the server. An unknown base exits 2. Use `sync pull --diff` to review the current export before re-establishing the base.
+
+Pull records the project base and field fingerprints in `.divina/sync.json` at the worktree root. Push refreshes anchor fingerprints and keeps the business base associated with the local file. The metadata contains no token or promise text and is safe to commit alongside `PROMISES.md` or to ignore if each checkout will maintain its own base. `divina init` creates only `PROMISES.md`.
+
+Output captured from a hosted fixture after pulling and editing only the refund anchors:
+
+```text
+$ divina sync status
+Server base: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Local base:  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Server changes: none
+Local edits:
+  refund: anchors-only
+$ divina sync push
+refund: updated
+```
 
 ## Choosing the store
 
@@ -118,8 +145,8 @@ $ echo $?
 | Code | When |
 | --- | --- |
 | 0 | Success. This is also the code for `check` when promises are touched, unless `--fail-on-enforced` applies. |
-| 1 | `check --fail-on-enforced` and a touched promise is `block` + `enforce`; or `validate` found errors. |
-| 2 | Error: unknown command, bad `--format` or `--store`, missing remote settings or token, server unreachable with `onUnavailable: fail` or no snapshot, unreadable file or diff, invalid promises file, `git` failure. |
+| 1 | An enforced check matched, `validate` found errors, or `sync push` returned one or more conflicts. |
+| 2 | A usage or runtime error, including a failed required finding report, a refused sync pull, or an unknown sync base. |
 
 Flag-only by default: without `--fail-on-enforced`, `check` never fails because of what it finds.
 

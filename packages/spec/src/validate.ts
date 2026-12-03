@@ -1,3 +1,4 @@
+import { globProblem } from "./glob.js";
 import { parseLiteralAnchor } from "./literal.js";
 import type { PromiseRecord } from "./index.js";
 
@@ -41,6 +42,12 @@ export function validatePromiseRecord(raw: unknown, where = "record"): PromiseRe
       const v = a[k];
       if (v !== undefined && !(Array.isArray(v) && v.every((x) => typeof x === "string")))
         bad(`"anchors.${k}" must be an array of strings`);
+    }
+    for (const k of ["files", "ignore"] as const) {
+      for (const glob of (a[k] as string[] | undefined) ?? []) {
+        const problem = globProblem(glob);
+        if (problem) bad(`"anchors.${k}": ${problem}`);
+      }
     }
     for (const lit of (a.literals as string[] | undefined) ?? []) {
       try {
