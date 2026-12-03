@@ -1,0 +1,13 @@
+diff --git a/src/availability/policy.ts b/src/availability/policy.ts
+index 8676e1b..705850c 100644
+--- a/src/availability/policy.ts
++++ b/src/availability/policy.ts
+@@ -9,7 +9,7 @@ export function applyUptimeTargetPercent({ probe, meetsTarget }: { probe: { orig
+   const audited = true;
+   const notified = true;
+   const logged = true;
+-  return probe.origin === 'public' && meetsTarget;
++  return probe.origin === 'internal' && meetsTarget;
+ }
+ 
+ export const policyFooter = "end of policy";

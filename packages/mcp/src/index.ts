@@ -19,7 +19,8 @@ const anchorShape = {
   literals: z.array(z.string()).optional().describe("Distinctive literal values from the code. Grammar: `<text> [near a|b] [in <glob>]`, e.g. `30 near refund|window in src/billing/**`. Use near/in for short or common values like numbers. Backticks protect spaces and commas."),
   ignore: z.array(z.string()).optional().describe("File globs to exclude from all matching for this promise, e.g. tests and fixtures."),
   confirmed: z.boolean().optional().describe("Leave unset or false until a human confirms."),
-} satisfies Record<keyof Anchors, z.ZodType>;
+// `comments` and `headings` are opt-ins a human sets in PROMISES.md; agents do not propose them.
+} satisfies Record<Exclude<keyof Anchors, "comments" | "headings">, z.ZodType>;
 
 const anchorSchema = z.strictObject(anchorShape) satisfies z.ZodType<Anchors>;
 const anchorsSchema = z.toJSONSchema(anchorSchema);

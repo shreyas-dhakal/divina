@@ -2,8 +2,8 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { evaluateCorpus } from "./corpus.js";
 import type { Decision } from "./corpus.js";
-import { countOutcomes, score, thresholdFailures } from "./metrics.js";
-import type { Thresholds } from "./metrics.js";
+import { allPairsFailures, countOutcomes, score, thresholdFailures } from "./metrics.js";
+import type { AllPairsThresholds, Thresholds } from "./metrics.js";
 
 const packageRoot = new URL("../", import.meta.url);
 const total = (decisions: Decision[]) => {
@@ -61,19 +61,33 @@ function diagnostic(decision: Decision) {
   return lines.join("\n");
 }
 
+/** `DIVINA_EVAL_HEADINGS=include`: print all-pairs scores with hunk-heading matching forced on. Writes nothing. */
+async function headingsVariant() {
+  const { decisions } = await evaluateCorpus(fileURLToPath(new URL("corpus/", packageRoot)), { forceHeadings: true });
+  console.log(["Hunk-heading opt-in forced on for every promise (not gated, nothing written)", "", ...tableHeader, row("Overall (all pairs)", total(decisions))].join("\n"));
+}
+
 async function main() {
+  if (process.env.DIVINA_EVAL_HEADINGS === "include") return headingsVariant();
   const raw: unknown = JSON.parse(await readFile(new URL("thresholds.json", packageRoot), "utf8"));
+  const ratio = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+  const rawAll = raw && typeof raw === "object" && "allPairs" in raw ? raw.allPairs : undefined;
   if (!raw || typeof raw !== "object" || !("precision" in raw) || !("recall" in raw)
-    || typeof raw.precision !== "number" || typeof raw.recall !== "number"
-    || ![raw.precision, raw.recall].every((value) => Number.isFinite(value) && value >= 0 && value <= 1)) {
+    || !ratio(raw.precision) || !ratio(raw.recall)) {
     throw new Error("thresholds.json requires precision and recall between 0 and 1");
   }
+  if (!rawAll || typeof rawAll !== "object" || !("precision" in rawAll) || !("recall" in rawAll) || !("falseAlarmRate" in rawAll)
+    || !ratio(rawAll.precision) || !ratio(rawAll.recall) || !ratio(rawAll.falseAlarmRate)) {
+    throw new Error("thresholds.json requires allPairs.precision, allPairs.recall and allPairs.falseAlarmRate between 0 and 1");
+  }
   const thresholds: Thresholds = { precision: raw.precision, recall: raw.recall };
+  const allThresholds: AllPairsThresholds = { precision: rawAll.precision, recall: rawAll.recall, falseAlarmRate: rawAll.falseAlarmRate };
   const { repoCount, fixtureCount, decisions } = await evaluateCorpus(fileURLToPath(new URL("corpus/", packageRoot)));
   const gatedDecisions = decisions.filter((item) => item.knownGap === undefined);
   const all = summarize(decisions);
   const gated = summarize(gatedDecisions);
   const failures = thresholdFailures(gated.overall.scores, thresholds);
+  const allFailures = allPairsFailures(all.overall.scores, allThresholds);
   const mismatches = decisions.filter((item) => item.outcome === "fp" || item.outcome === "fn");
   const resolved = decisions.filter((item) => item.knownGap && (item.outcome === "tp" || item.outcome === "tn"));
   const knownGapCount = decisions.length - gatedDecisions.length;
@@ -88,6 +102,8 @@ async function main() {
     "",
     `**Threshold gate ${failures.length ? "failed" : "passed"}** · minimum precision ${percent(thresholds.precision)} · minimum recall ${percent(thresholds.recall)}`,
     ...(failures.length ? [`Metrics below threshold or undefined · ${failures.join(", ")}`] : []),
+    `**All-pairs gate ${allFailures.length ? "failed" : "passed"}** · minimum precision ${percent(allThresholds.precision)} · minimum recall ${percent(allThresholds.recall)} · maximum false-alarm rate ${percent(allThresholds.falseAlarmRate)}`,
+    ...(allFailures.length ? [`All-pairs metrics outside threshold or undefined · ${allFailures.join(", ")}`] : []),
     "",
     `${knownGapCount} marked pairs excluded from the gate · ${resolved.length} now correct · ${gated.overall.counts.fp + gated.overall.counts.fn} mismatches in thresholded pairs`,
   ];
@@ -114,7 +130,9 @@ async function main() {
     repoCount,
     fixtureCount,
     thresholds,
+    allThresholds,
     failures,
+    allFailures,
     all,
     gated,
     decisions,
@@ -124,7 +142,7 @@ async function main() {
   const jobSummary = process.env.GITHUB_STEP_SUMMARY;
   if (jobSummary) await appendFile(jobSummary, summary.join("\n") + "\n");
   console.log(summary.join("\n"));
-  if (failures.length) process.exitCode = 1;
+  if (failures.length || allFailures.length) process.exitCode = 1;
 }
 
 await main();
