@@ -1,0 +1,95 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { afterAll, beforeAll, describe, it } from "vitest";
+import { bootstrap, issueToken } from "../src/bootstrap.js";
+import { migrate } from "../src/migrate.js";
+import { buildServer } from "../src/server.js";
+import { SCOPES, type Scope } from "../src/auth.js";
+
+const databaseUrl = process.env.DATABASE_URL;
+const ignore = (): void => {};
+const say = (...a: unknown[]) => console.log("MATRIX", ...a);
+
+describe.skipIf(!databaseUrl)("scope matrix", () => {
+  const suffix = randomBytes(6).toString("hex");
+  const db = `divina_matrix_${suffix}`; const role = db;
+  let control: Pool, owner: Pool, pool: Pool, app: Awaited<ReturnType<typeof buildServer>>;
+  beforeAll(async () => {
+    const url = new URL(databaseUrl!); const password = randomBytes(15).toString("hex");
+    control = new Pool({ connectionString: url.href }); control.on("error", ignore);
+    await control.query(`create database ${db}`); await control.query(`create role ${role} login password '${password}'`);
+    url.pathname = `/${db}`; owner = new Pool({ connectionString: url.href }); owner.on("error", ignore);
+    await migrate(owner);
+    await owner.query(`grant usage on schema public to ${role}; grant select, insert, update, delete on all tables in schema public to ${role}; grant usage, select on all sequences in schema public to ${role}`);
+    url.username = role; url.password = password; pool = new Pool({ connectionString: url.href, max: 3 }); pool.on("error", ignore);
+    app = await buildServer(pool, { logger: false });
+  }, 30_000);
+  afterAll(async () => {
+    await app?.close(); await pool?.end(); await owner?.end();
+    await control?.query(`drop database ${db} with (force)`); await control?.query(`drop role ${role}`); await control?.end();
+  });
+
+  it("route by route", async () => {
+    const a = await bootstrap(owner, "acme", "web", ["promises:read"]);
+    const b = await bootstrap(owner, "other", "web", ["promises:read"]);
+    const id = randomUUID();
+    const routes: [string, string, string, Scope[]][] = [
+      ["GET", "/v1/orgs/acme/projects/web/promises", "", []],
+      ["GET", "/v1/orgs/acme/projects/web/promises/x", "", []],
+      ["GET", "/v1/orgs/acme/projects/web/export", "", []],
+      ["POST", "/v1/orgs/acme/projects/web/promises", "{}", []],
+      ["PUT", "/v1/orgs/acme/projects/web/promises/x", "{}", []],
+      ["POST", "/v1/orgs/acme/projects/web/sync/import", "{}", []],
+      ["PUT", "/v1/orgs/acme/projects/web/promises/x/anchors", "{}", []],
+      ["POST", "/v1/orgs/acme/projects/web/findings", "{}", []],
+      ["GET", "/v1/orgs/acme/projects/web/findings", "", []],
+      ["GET", `/v1/orgs/acme/projects/web/findings/${id}`, "", []],
+      ["GET", "/v1/orgs/acme/projects/web/impact?promises=x", "", []],
+      ["GET", "/v1/orgs/acme/impact?promises=x", "", []],
+      ["POST", "/v1/orgs/acme/impact", "{}", []],
+      ["POST", "/v1/orgs/acme/accounts/import", "a", []],
+      ["POST", "/v1/orgs/acme/approvals", "{}", []],
+      ["GET", `/v1/orgs/acme/approvals/${id}`, "", []],
+      ["POST", `/v1/orgs/acme/approvals/${id}/withdraw`, "{}", []],
+      ["GET", "/v1/orgs/acme/approvals", "", []],
+      ["POST", `/v1/orgs/acme/approvals/${id}/decision`, "{}", []],
+      ["GET", "/v1/orgs/acme/projects/web/approval-routing", "", []],
+      ["PUT", "/v1/orgs/acme/projects/web/approval-routing", "{}", []],
+      ["GET", "/v1/orgs/acme/audit", "", []],
+      ["GET", "/v1/orgs/acme/audit/verify", "", []],
+    ];
+    const call = (m: string, u: string, body: string, token: string) => app.inject({ method: m as any, url: u, payload: body || undefined,
+      headers: { authorization: `Bearer ${token}`, ...(u.includes("accounts") ? { "content-type": "text/csv" } : body ? { "content-type": "application/json" } : {}) } });
+    for (const [m, u, body] of routes) {
+      const have: string[] = []; // scopes whose single-scope token is NOT rejected for scope
+      for (const s of SCOPES) {
+        const t = await issueToken(owner, a.orgId, null, [s]);
+        const r = await call(m, u, body, t);
+        if (!(r.statusCode === 403 && ["insufficient_scope", "human_required"].includes(r.json().code))) have.push(`${s}(${r.statusCode})`);
+      }
+      const none = await call(m, u, body, "dvn_bad"); 
+      say(m, u.replace("/v1/orgs/acme", ""), "=> passes scope gate with single scope:", have.join(" ") || "none");
+    }
+    // cross-tenant and revoked/expired
+    const x = await call("GET", "/v1/orgs/other/projects/web/promises", "", a.token);
+    say("org-A token on org-B route", x.statusCode, x.json().code);
+    const mobile = (await owner.query("insert into projects (org_id, slug) values ($1,'mobile') returning id", [a.orgId])).rows[0].id;
+    const y = await call("GET", "/v1/orgs/acme/projects/mobile/promises", "", a.token);
+    say("web-restricted token on project mobile", y.statusCode, y.json().code);
+    const z = await call("GET", "/v1/orgs/acme/projects/nope/promises", "", a.token);
+    say("web-restricted token on nonexistent project", z.statusCode, z.json().code);
+    const wide = await issueToken(owner, a.orgId, null, ["promises:read"]);
+    const z2 = await call("GET", "/v1/orgs/acme/projects/nope/promises", "", wide);
+    say("org-wide token on nonexistent project", z2.statusCode, z2.json().code);
+    await owner.query("update api_tokens set revoked_at = now() where id = $1", [wide.slice(4, 40)]);
+    say("revoked", (await call("GET", "/v1/orgs/acme/projects/web/promises", "", wide)).statusCode);
+    const exp = await issueToken(owner, a.orgId, null, ["promises:read"]);
+    await owner.query("update api_tokens set expires_at = now() - interval '1 second' where id = $1", [exp.slice(4, 40)]);
+    say("expired", (await call("GET", "/v1/orgs/acme/projects/web/promises", "", exp)).statusCode);
+    const forged = `dvn_${randomUUID()}.${b.orgId}.${a.token.split(".")[2]}`;
+    say("token secret re-bound to other org/id", (await call("GET", "/v1/orgs/other/projects/web/promises", "", forged)).statusCode);
+    const upper = a.token.replace("dvn_", "DVN_");
+    say("uppercase prefix", (await call("GET", "/v1/orgs/acme/projects/web/promises", "", upper)).statusCode);
+    void mobile;
+  }, 120_000);
+});
