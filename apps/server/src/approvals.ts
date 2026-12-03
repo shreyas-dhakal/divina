@@ -1,13 +1,14 @@
 import type { PromiseRecord } from "@divina/spec";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
-import { authenticateHuman, checkOrg, registerAudit, requireAdmin, setAuditActor, UUID, type Human } from "./audit.js";
-import { authenticate, sha256, type Token, type TokenLimiter } from "./auth.js";
+import { authenticateHuman, registerAudit, requireAdmin, setAuditActor, UUID, type Human } from "./audit.js";
+import { sha256, type Token, type TokenLimiter } from "./auth.js";
 import { setTenant, transaction } from "./db.js";
 import { renderSection } from "./markdown.js";
 import { deliverNextWebhook, WebhookNotifier, webhookTarget, type Notifier } from "./notify.js";
 import { invalid, Problem } from "./problem.js";
 import { getPromise } from "./promises.js";
+import type { WithOrg } from "./server.js";
 import { PROJECT_SLUG, readRecord } from "./validation.js";
 
 const base = "/v1/orgs/:org/approvals";
@@ -124,16 +125,6 @@ async function idempotent<T>(
     update approval_idempotency_keys set response = $5 where org_id = $1 and actor = $2 and operation = $3 and key = $4`,
   [...fields, JSON.stringify(response)]);
   return response;
-}
-
-async function withToken(client: PoolClient, request: Request, limiter: TokenLimiter) {
-  const token = await authenticate(client, request.headers.authorization);
-  limiter.check(token.id);
-  if (!token.scopes.includes("approvals:request")) {
-    throw new Problem(403, "insufficient_scope", "Bearer token lacks the required scope");
-  }
-  await checkOrg(client, token.org_id, request.params.org);
-  return token;
 }
 
 async function findProject(client: PoolClient, orgId: string, projectSlug: string | null, allowed: string[] | null = null) {
@@ -389,7 +380,7 @@ export async function runApprovalMaintenance(pool: Pool, notifier: Notifier) {
   }
 }
 
-export function registerApprovals(app: FastifyInstance, pool: Pool, limiter: TokenLimiter) {
+export async function registerApprovals(app: FastifyInstance, pool: Pool, limiter: TokenLimiter, withOrg: WithOrg) {
   const notifier = new WebhookNotifier();
   let timer: NodeJS.Timeout | undefined;
   let maintenance: Promise<void> | undefined;
@@ -412,8 +403,7 @@ export function registerApprovals(app: FastifyInstance, pool: Pool, limiter: Tok
   registerAudit(app, pool, limiter);
 
   app.post<{ Params: Params }>(base, async (request, reply) => {
-    const result = await transaction(pool, async (client) => {
-      const token = await withToken(client, request, limiter);
+    const result = await withOrg(request, ["approvals:request"], async (client, token) => {
       const data = parseRequest(request.body, token);
       return idempotent(client, request, token.org_id, `token:${token.id}`, "request", data,
         () => requestApproval(client, token, data));
@@ -423,8 +413,8 @@ export function registerApprovals(app: FastifyInstance, pool: Pool, limiter: Tok
   });
 
   app.get<{ Params: Params }>(`${base}/:id`, async (request, reply) => {
-    const result = await transaction(pool, async (client) => {
-      if (/^Bearer dvs_/i.test(request.headers.authorization ?? "")) {
+    if (/^Bearer dvs_/i.test(request.headers.authorization ?? "")) {
+      const result = await transaction(pool, async (client) => {
         const human = await authenticateHuman(client, request, request.params.org, limiter);
         const id = uuid(request.params.id, "id");
         const approval = await getApproval(client, human.orgId, id);
@@ -434,13 +424,15 @@ export function registerApprovals(app: FastifyInstance, pool: Pool, limiter: Tok
             exception_expires_at as "exceptionExpiresAt"
           from approval_decisions where org_id = $1 and approval_id = $2 order by decided_at, user_id`, [human.orgId, id]);
         return { ...humanDetail(approval), decisions };
-      }
-      const token = await withToken(client, request, limiter);
+      }, true);
+      return reply.header("cache-control", "no-store").send(result);
+    }
+    const result = await withOrg(request, ["approvals:request"], async (client, token) => {
       const id = uuid(request.params.id, "id");
       const approval = await getApproval(client, token.org_id, id, token.project_ids);
       if (approval.expired) await expireApprovals(client, token.org_id, id);
       return status(approval);
-    });
+    }, false);
     return reply.header("cache-control", "no-store").send(result);
   });
 
@@ -482,8 +474,7 @@ export function registerApprovals(app: FastifyInstance, pool: Pool, limiter: Tok
   app.post<{ Params: Params }>(`${base}/:id/decisions`, decide);
 
   app.post<{ Params: Params }>(`${base}/:id/withdraw`, async (request, reply) => {
-    const result = await transaction(pool, async (client) => {
-      const token = await withToken(client, request, limiter);
+    const result = await withOrg(request, ["approvals:request"], async (client, token) => {
       const id = uuid(request.params.id, "id");
       if (request.body !== undefined) object(request.body, []);
       const approval = await getApproval(client, token.org_id, id, token.project_ids, true);
