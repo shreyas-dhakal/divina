@@ -41,6 +41,16 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # action/dist is committed because GitHub runs it directly. It bundles core, spec and
+      # remote-store, so it silently goes stale when they change (it did after the impact-count
+      # decoder change). A clean build must reproduce the committed file exactly.
+      - name: Committed Action bundle is up to date
+        if: matrix.node == 22
+        run: |
+          if ! git diff --exit-code --stat -- action/dist; then
+            echo "::error title=action/dist is stale::Run 'pnpm build' and commit action/dist/index.cjs"
+            exit 1
+          fi
       - run: pnpm typecheck
       - run: pnpm test
         env:
