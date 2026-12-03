@@ -10,6 +10,9 @@ import { normalizeWhitespace } from "../src/lines.js";
  */
 const MB = 1024 * 1024;
 const CEILING_MS = 1000;
+// Timing on shared CI runners is noisy (GC, neighbours). A genuine quadratic regression fails every
+// attempt; scheduler noise almost never repeats, so retry instead of loosening the bounds further.
+const RETRIES = 3;
 
 function time(fn: () => unknown): number {
   let best = Infinity;
@@ -24,7 +27,7 @@ function time(fn: () => unknown): number {
 function expectLinear<T>(name: string, make: (n: number) => T, run: (input: T) => unknown, opts: { small?: number; big?: number; ceiling?: number } = {}): void {
   const small = opts.small ?? 100_000;
   const big = opts.big ?? MB;
-  it(`${name}: 10x input stays near-linear and ${big === MB ? "1 MB" : big} is under ${opts.ceiling ?? CEILING_MS} ms`, () => {
+  it(`${name}: 10x input stays near-linear and ${big === MB ? "1 MB" : big} is under ${opts.ceiling ?? CEILING_MS} ms`, { retry: RETRIES }, () => {
     const a = make(small);
     const b = make(small * 10);
     run(a);

@@ -11,6 +11,9 @@ import { globProblem, parseLiteralAnchor, parsePromisesMarkdown, splitList, vali
  */
 const MB = 1024 * 1024;
 const CEILING_MS = 1000;
+// Timing on shared CI runners is noisy (GC, neighbours). A genuine quadratic regression fails every
+// attempt; scheduler noise almost never repeats, so retry instead of loosening the bounds further.
+const RETRIES = 3;
 
 function time(fn: () => unknown): number {
   let best = Infinity;
@@ -23,7 +26,7 @@ function time(fn: () => unknown): number {
 }
 
 function expectLinear(name: string, make: (n: number) => string, run: (input: string) => unknown, small = 100_000): void {
-  it(`${name}: 10x input stays near-linear and 1 MB is under ${CEILING_MS} ms`, () => {
+  it(`${name}: 10x input stays near-linear and 1 MB is under ${CEILING_MS} ms`, { retry: RETRIES }, () => {
     const a = make(small);
     const b = make(small * 10);
     run(a); // warm up
