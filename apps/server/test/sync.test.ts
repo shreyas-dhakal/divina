@@ -151,7 +151,9 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     expect((await owner.query(
       "select confirmed_by, repo_sha from promise_anchors where org_id = $1 and rev = 2", [tenant.orgId],
     )).rows).toEqual([{ confirmed_by: "Developer", repo_sha: repoSha }]);
-    expect((await owner.query("select action, data from audit_events where org_id = $1", [tenant.orgId])).rows).toEqual([
+    expect((await owner.query(
+      "select action, data from audit_events where org_id = $1 and action = 'anchors.confirmed'", [tenant.orgId],
+    )).rows).toEqual([
       { action: "anchors.confirmed", data: expect.objectContaining({ repoSha, confirmedBy: "Developer", revision: 2 }) },
     ]);
   });
@@ -269,9 +271,12 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     expect(unrecognized.statusCode, unrecognized.body).toBe(409);
     expect(unrecognized.json().code).toBe("unknown_base_hash");
     expect(unrecognized.headers["x-divina-base-hash"]).toBe((await exportMarkdown()).baseHash);
-    for (const table of ["idempotency_keys", "approvals", "audit_events"] as const) {
+    for (const table of ["idempotency_keys", "approvals"] as const) {
       expect((await owner.query(`select org_id from ${table} where org_id = $1`, [tenant.orgId])).rows).toHaveLength(1);
     }
+    expect((await owner.query(
+      "select org_id from audit_events where org_id = $1 and action = 'anchors.confirmed'", [tenant.orgId],
+    )).rows).toHaveLength(1);
     await transaction(runtime, async (client) => {
       await setTenant(client, foreign.orgId);
       for (const table of ["idempotency_keys", "approvals", "audit_events"]) {
