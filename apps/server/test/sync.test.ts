@@ -1,6 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { parsePromisesMarkdown, type PromiseRecord } from "@divina/spec";
 import { Pool } from "pg";
+// Dropping the throwaway database in teardown terminates connected clients; without an
+// error listener pg re-throws that as an unhandled error (flaky on CI, see PR #25).
+const ignorePoolError = (): void => {};
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { setTenant, transaction } from "../src/db.js";
@@ -36,11 +40,13 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
   beforeAll(async () => {
     const url = new URL(databaseUrl!);
     control = new Pool({ connectionString: url.href });
+    control.on("error", ignorePoolError);
     const password = randomBytes(32).toString("hex");
     await control.query(`create database ${database}`);
     await control.query(`create role ${role} login password '${password}'`);
     url.pathname = `/${database}`;
     owner = new Pool({ connectionString: url.href });
+    owner.on("error", ignorePoolError);
     await migrate(owner);
     await owner.query(`grant usage on schema public to ${role};
       grant select on orgs, projects, api_tokens, promise_sources, promises, promise_revisions,
@@ -53,6 +59,7 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     url.username = role;
     url.password = password;
     runtime = new Pool({ connectionString: url.href });
+    runtime.on("error", ignorePoolError);
     server = await buildServer(runtime, { logger: false });
   }, 20_000);
 

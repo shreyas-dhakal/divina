@@ -43,14 +43,15 @@ Rules: every line cites the promise `source`. Always include "Agent fix" (what y
 
 Anchors link a promise to code. A promise without anchors never matches a diff. When one has none, or `confirmed` is not `true`, and it plainly relates to your task:
 
-1. Call `suggest_anchors` for that promise, then search the repo for where it is implemented.
-2. Propose anchors to the human once, in one short list. Prefer `files` plus `symbols` or `keys`. Constrain numeric literals: `30 near refund|window in src/billing/**`, never a bare `30`. Add `ignore` for tests and fixtures (`**/*.test.ts, fixtures/**`).
-3. Only after they confirm, write them under that promise's `anchors:` in `PROMISES.md` with `confirmed: true`. Never write unconfirmed anchors; do not ask again for the same promise.
+1. Call `suggest_anchors` with the promise ID and the project root if needed.
+2. Review the ranked candidates, their evidence lines, and any warnings or truncation. Check the cited code against the promise. Prefer `files` plus `symbols` or `keys`. Use a scoped literal such as `30 near refund|window in src/billing/**` for common values. Check that `ignore` covers relevant tests and fixtures.
+3. Run `divina anchors apply <id> --root <project>` to regenerate the suggestions from the local `PROMISES.md` and preview the merge. Review the diff and use `--yes` only with authorization to apply it.
+4. Ask the human to review the resulting anchors and set `confirmed: true`.
 
 Literal grammar: `<text> [near a|b] [in <glob>]`. `near` needs one of the words on the same changed line (case-insensitive substring); `in` limits the files. Wrap multi-word text or text with commas in backticks: `` `grace period` ``. Anchors match whole words on added and removed lines, and `promises_for_files` uses only `files` anchors, so keep a `files` anchor on promises you want surfaced before editing. Format: `docs/promises-format.md`.
 
 ## Don'ts
 
-- Don't edit or delete promises to make a check pass. The only edit you may make is adding human-confirmed anchors.
+- Don't edit or delete promises to make a check pass. Use `divina anchors apply` for anchor proposals and leave confirmation to the human.
 - Don't skip the before-edit call because the change looks small.
 - Don't guess a promise's meaning; cite it or ask.
