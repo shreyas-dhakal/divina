@@ -1,0 +1,6 @@
+diff --git a/src/flags/policy.yml b/src/flags/policy.yml
+--- a/src/flags/policy.yml
++++ b/src/flags/policy.yml
+@@ -1 +1 @@
+-preview_rollout_percent: 25
++preview_rollout_percent: 50

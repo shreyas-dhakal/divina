@@ -1,0 +1,27 @@
+name: Detector accuracy benchmark
+
+on:
+  pull_request:
+    paths:
+      - 'packages/core/**'
+      - 'packages/spec/**'
+      - 'packages/evals/**'
+      - '.github/workflows/evals.yml'
+      - 'pnpm-lock.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  accuracy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @divina/evals... run build
+      - run: pnpm --filter @divina/evals run eval

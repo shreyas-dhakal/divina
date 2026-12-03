@@ -1,0 +1,6 @@
+diff --git a/src/marketing/secondary-policy.yml b/src/marketing/secondary-policy.yml
+--- a/src/marketing/secondary-policy.yml
++++ b/src/marketing/secondary-policy.yml
+@@ -1 +1 @@
+-unsubscribe_processing_hours: 24
++unsubscribe_processing_hours: 48

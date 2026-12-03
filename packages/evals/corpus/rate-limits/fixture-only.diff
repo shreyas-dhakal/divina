@@ -1,0 +1,8 @@
+diff --git a/src/gateway/fixtures/sample.yml b/src/gateway/fixtures/sample.yml
+--- a/src/gateway/fixtures/sample.yml
++++ b/src/gateway/fixtures/sample.yml
+@@ -1,2 +1,2 @@
+-workspace_requests_per_minute: 600
+-workspace_burst_requests: 120
++workspace_requests_per_minute: 300
++workspace_burst_requests: 80

@@ -1,0 +1,6 @@
+diff --git a/src/availability/probe-client.ts b/src/availability/probe-client.ts
+--- a/src/availability/probe-client.ts
++++ b/src/availability/probe-client.ts
+@@ -1 +1 @@
+-const probeTimeoutMs = 99.9;
++const probeTimeoutMs = 99.5;

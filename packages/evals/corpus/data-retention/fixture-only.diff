@@ -1,0 +1,8 @@
+diff --git a/src/retention/fixtures/sample.yml b/src/retention/fixtures/sample.yml
+--- a/src/retention/fixtures/sample.yml
++++ b/src/retention/fixtures/sample.yml
+@@ -1,2 +1,2 @@
+-event_retention_days: 90
+-backup_expiry_days: 30
++event_retention_days: 120
++backup_expiry_days: 45

@@ -1,0 +1,8 @@
+diff --git a/src/retention/policy.ts b/src/retention/policy.ts
+--- a/src/retention/policy.ts
++++ b/src/retention/policy.ts
+@@ -1,3 +1,3 @@
+ export function applyEventRetentionDays({ event, eligibleForPurge }: { event: { isExpired: boolean; hasExports: boolean }; eligibleForPurge: boolean }) {
+-  return event.isExpired && eligibleForPurge;
++  return event.isExpired && eligibleForPurge && !event.hasExports;
+ }

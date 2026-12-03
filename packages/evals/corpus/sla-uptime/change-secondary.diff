@@ -1,0 +1,6 @@
+diff --git a/src/availability/secondary-policy.yml b/src/availability/secondary-policy.yml
+--- a/src/availability/secondary-policy.yml
++++ b/src/availability/secondary-policy.yml
+@@ -1 +1 @@
+-status_update_minutes: 15
++status_update_minutes: 25

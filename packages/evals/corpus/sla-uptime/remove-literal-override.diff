@@ -1,0 +1,6 @@
+diff --git a/src/availability/legacy.ts b/src/availability/legacy.ts
+deleted file mode 100644
+--- a/src/availability/legacy.ts
++++ /dev/null
+@@ -1 +0,0 @@
+-export const policyOverride = 99.9;

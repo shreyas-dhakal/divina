@@ -1,0 +1,6 @@
+diff --git a/src/identity/secondary-policy.yml b/src/identity/secondary-policy.yml
+--- a/src/identity/secondary-policy.yml
++++ b/src/identity/secondary-policy.yml
+@@ -1 +1 @@
+-sso_auth_retry_limit: 4
++sso_auth_retry_limit: 2

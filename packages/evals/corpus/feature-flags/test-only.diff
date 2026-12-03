@@ -1,0 +1,6 @@
+diff --git a/src/flags/policy.test.ts b/src/flags/policy.test.ts
+--- a/src/flags/policy.test.ts
++++ b/src/flags/policy.test.ts
+@@ -1 +1 @@
+-const stub = { preview_rollout_percent: 25, preview_grace_days: 7 };
++const stub = { preview_rollout_percent: 50, preview_grace_days: 3 };

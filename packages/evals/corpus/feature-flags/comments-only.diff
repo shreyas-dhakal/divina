@@ -1,0 +1,6 @@
+diff --git a/src/flags/policy.ts b/src/flags/policy.ts
+--- a/src/flags/policy.ts
++++ b/src/flags/policy.ts
+@@ -1 +1 @@
+-// preview_rollout_percent: 25 used by the polciy loader.
++// preview_rollout_percent: 25 used by the policy loader.

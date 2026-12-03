@@ -1,0 +1,6 @@
+diff --git a/src/flags/illustration.ts b/src/flags/illustration.ts
+--- a/src/flags/illustration.ts
++++ b/src/flags/illustration.ts
+@@ -1 +1 @@
+-const previewIconWidth = 25;
++const previewIconWidth = 50;
