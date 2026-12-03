@@ -1,16 +1,16 @@
 # Detector accuracy benchmark
 
-8 synthetic repositories · 144 diffs · 288 promise/diff pairs
+8 synthetic repositories · 168 diffs · 336 promise/diff pairs
 
 | Scope | TP | FP | FN | TN | Precision | Recall | False-alarm rate |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Overall (all pairs) | 72 | 16 | 8 | 192 | 81.82% | 90.00% | 7.69% |
-| Overall (thresholded pairs) | 72 | 0 | 0 | 192 | 100.00% | 100.00% | 0.00% |
+| Overall (all pairs) | 72 | 16 | 16 | 232 | 81.82% | 81.82% | 6.45% |
+| Overall (thresholded pairs) | 72 | 0 | 0 | 232 | 100.00% | 100.00% | 0.00% |
 
 **Threshold gate passed** · minimum precision 99.00% · minimum recall 99.00%
-**All-pairs gate passed** · minimum precision 81.00% · minimum recall 89.00% · maximum false-alarm rate 8.50%
+**All-pairs gate passed** · minimum precision 81.00% · minimum recall 81.00% · maximum false-alarm rate 7.00%
 
-24 marked pairs excluded from the gate · 0 now correct · 0 mismatches in thresholded pairs
+32 marked pairs excluded from the gate · 0 now correct · 0 mismatches in thresholded pairs
 
 Overall scores pool counts across all promise/diff pairs in the selected set. False-alarm rate is FP / (FP + TN).
 
@@ -18,22 +18,22 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
 
 | Scope | TP | FP | FN | TN | Precision | Recall | False-alarm rate |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| auth-sso/sso-session-duration | 7 | 1 | 1 | 9 | 87.50% | 87.50% | 10.00% |
-| auth-sso/sso-retry-budget | 2 | 1 | 0 | 15 | 66.67% | 100.00% | 6.25% |
-| billing-refunds/annual-refund-window | 7 | 1 | 1 | 9 | 87.50% | 87.50% | 10.00% |
-| billing-refunds/refund-settlement | 2 | 1 | 0 | 15 | 66.67% | 100.00% | 6.25% |
-| data-retention/event-retention-window | 6 | 1 | 1 | 10 | 85.71% | 85.71% | 9.09% |
-| data-retention/backup-expiry | 3 | 1 | 0 | 14 | 75.00% | 100.00% | 6.67% |
-| email-consent/marketing-consent-expiry | 6 | 1 | 1 | 10 | 85.71% | 85.71% | 9.09% |
-| email-consent/unsubscribe-deadline | 3 | 1 | 0 | 14 | 75.00% | 100.00% | 6.67% |
-| feature-flags/preview-rollout-cap | 7 | 1 | 1 | 9 | 87.50% | 87.50% | 10.00% |
-| feature-flags/preview-grace-period | 2 | 1 | 0 | 15 | 66.67% | 100.00% | 6.25% |
-| pricing-tiers/starter-seat-price | 7 | 1 | 1 | 9 | 87.50% | 87.50% | 10.00% |
-| pricing-tiers/starter-seat-cap | 2 | 1 | 0 | 15 | 66.67% | 100.00% | 6.25% |
-| rate-limits/workspace-rate-limit | 7 | 1 | 1 | 9 | 87.50% | 87.50% | 10.00% |
-| rate-limits/burst-allowance | 2 | 1 | 0 | 15 | 66.67% | 100.00% | 6.25% |
-| sla-uptime/monthly-uptime-target | 6 | 1 | 1 | 10 | 85.71% | 85.71% | 9.09% |
-| sla-uptime/status-update-interval | 3 | 1 | 0 | 14 | 75.00% | 100.00% | 6.67% |
+| auth-sso/sso-session-duration | 7 | 1 | 2 | 11 | 87.50% | 77.78% | 8.33% |
+| auth-sso/sso-retry-budget | 2 | 1 | 0 | 18 | 66.67% | 100.00% | 5.26% |
+| billing-refunds/annual-refund-window | 7 | 1 | 2 | 11 | 87.50% | 77.78% | 8.33% |
+| billing-refunds/refund-settlement | 2 | 1 | 0 | 18 | 66.67% | 100.00% | 5.26% |
+| data-retention/event-retention-window | 6 | 1 | 2 | 12 | 85.71% | 75.00% | 7.69% |
+| data-retention/backup-expiry | 3 | 1 | 0 | 17 | 75.00% | 100.00% | 5.56% |
+| email-consent/marketing-consent-expiry | 6 | 1 | 2 | 12 | 85.71% | 75.00% | 7.69% |
+| email-consent/unsubscribe-deadline | 3 | 1 | 0 | 17 | 75.00% | 100.00% | 5.56% |
+| feature-flags/preview-rollout-cap | 7 | 1 | 2 | 11 | 87.50% | 77.78% | 8.33% |
+| feature-flags/preview-grace-period | 2 | 1 | 0 | 18 | 66.67% | 100.00% | 5.26% |
+| pricing-tiers/starter-seat-price | 7 | 1 | 2 | 11 | 87.50% | 77.78% | 8.33% |
+| pricing-tiers/starter-seat-cap | 2 | 1 | 0 | 18 | 66.67% | 100.00% | 5.26% |
+| rate-limits/workspace-rate-limit | 7 | 1 | 2 | 11 | 87.50% | 77.78% | 8.33% |
+| rate-limits/burst-allowance | 2 | 1 | 0 | 18 | 66.67% | 100.00% | 5.26% |
+| sla-uptime/monthly-uptime-target | 6 | 1 | 2 | 12 | 85.71% | 75.00% | 7.69% |
+| sla-uptime/status-update-interval | 3 | 1 | 0 | 17 | 75.00% | 100.00% | 5.56% |
 
 ## Misses and false alarms (all pairs)
 
@@ -46,6 +46,9 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - file <code>src/identity/secondary-policy.yml</code> in <code>src/identity/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/identity/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
   - Added to <code>src/identity/secondary-policy.yml</code> · <code># vim: set ts=4:</code>
+- **Miss · auth-sso/sso-session-duration** · [deep-body-change.diff](corpus/auth-sso/deep-body-change.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate deep inside a long policy handler. The hunk header names the handler but its declaration is outside the hunk.
+  - Expected change in <code>src/identity/policy.ts</code> · <code>  return token.isSigned &amp;&amp; withinSession;</code>
+  - Configured anchors · <code>{"symbols":["applySsoSessionMinutes"],"keys":["sso_session_minutes"],"literals":["480 near sso|policy in src/identity/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
 - **Miss · billing-refunds/annual-refund-window** · [change-enforcement-body.diff](corpus/billing-refunds/change-enforcement-body.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate inside the policy handler while leaving its signature and constants unchanged.
   - Expected change in <code>src/billing/policy.ts</code> · <code>  return purchase.hasReceipt &amp;&amp; withinWindow;</code>
   - Configured anchors · <code>{"symbols":["applyRefundWindowDays"],"keys":["refund_window_days"],"literals":["30 near refund|policy in src/billing/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
@@ -55,6 +58,9 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - file <code>src/billing/secondary-policy.yml</code> in <code>src/billing/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/billing/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
   - Added to <code>src/billing/secondary-policy.yml</code> · <code># vim: set ts=4:</code>
+- **Miss · billing-refunds/annual-refund-window** · [deep-body-change.diff](corpus/billing-refunds/deep-body-change.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate deep inside a long policy handler. The hunk header names the handler but its declaration is outside the hunk.
+  - Expected change in <code>src/billing/policy.ts</code> · <code>  return purchase.hasReceipt &amp;&amp; withinWindow;</code>
+  - Configured anchors · <code>{"symbols":["applyRefundWindowDays"],"keys":["refund_window_days"],"literals":["30 near refund|policy in src/billing/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
 - **Miss · data-retention/event-retention-window** · [change-enforcement-body.diff](corpus/data-retention/change-enforcement-body.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate inside the policy handler while leaving its signature and constants unchanged.
   - Expected change in <code>src/retention/policy.ts</code> · <code>  return event.isExpired &amp;&amp; eligibleForPurge &amp;&amp; !event.hasExports;</code>
   - Configured anchors · <code>{"symbols":["applyEventRetentionDays"],"keys":["event_retention_days"],"literals":["90 near retention|policy in src/retention/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
@@ -64,6 +70,9 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - file <code>src/retention/secondary-policy.yml</code> in <code>src/retention/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/retention/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
   - Added to <code>src/retention/secondary-policy.yml</code> · <code># vim: set ts=4:</code>
+- **Miss · data-retention/event-retention-window** · [deep-body-change.diff](corpus/data-retention/deep-body-change.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate deep inside a long policy handler. The hunk header names the handler but its declaration is outside the hunk.
+  - Expected change in <code>src/retention/policy.ts</code> · <code>  return event.isExpired &amp;&amp; eligibleForPurge &amp;&amp; !event.hasExports;</code>
+  - Configured anchors · <code>{"symbols":["applyEventRetentionDays"],"keys":["event_retention_days"],"literals":["90 near retention|policy in src/retention/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
 - **Miss · email-consent/marketing-consent-expiry** · [change-enforcement-body.diff](corpus/email-consent/change-enforcement-body.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate inside the policy handler while leaving its signature and constants unchanged.
   - Expected change in <code>src/marketing/policy.ts</code> · <code>  return contact.hasEmail &amp;&amp; consentIsCurrent;</code>
   - Configured anchors · <code>{"symbols":["applyMarketingConsentDays"],"keys":["marketing_consent_days"],"literals":["180 near marketing|policy in src/marketing/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
@@ -73,6 +82,9 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - file <code>src/marketing/secondary-policy.yml</code> in <code>src/marketing/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/marketing/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
   - Added to <code>src/marketing/secondary-policy.yml</code> · <code># vim: set ts=4:</code>
+- **Miss · email-consent/marketing-consent-expiry** · [deep-body-change.diff](corpus/email-consent/deep-body-change.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate deep inside a long policy handler. The hunk header names the handler but its declaration is outside the hunk.
+  - Expected change in <code>src/marketing/policy.ts</code> · <code>  return contact.hasEmail &amp;&amp; consentIsCurrent;</code>
+  - Configured anchors · <code>{"symbols":["applyMarketingConsentDays"],"keys":["marketing_consent_days"],"literals":["180 near marketing|policy in src/marketing/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
 - **Miss · feature-flags/preview-rollout-cap** · [change-enforcement-body.diff](corpus/feature-flags/change-enforcement-body.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate inside the policy handler while leaving its signature and constants unchanged.
   - Expected change in <code>src/flags/policy.ts</code> · <code>  return account.hasAccess &amp;&amp; underRolloutCap;</code>
   - Configured anchors · <code>{"symbols":["applyPreviewRolloutPercent"],"keys":["preview_rollout_percent"],"literals":["25 near preview|policy in src/flags/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
@@ -82,6 +94,9 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - file <code>src/flags/secondary-policy.yml</code> in <code>src/flags/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/flags/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
   - Added to <code>src/flags/secondary-policy.yml</code> · <code># vim: set ts=4:</code>
+- **Miss · feature-flags/preview-rollout-cap** · [deep-body-change.diff](corpus/feature-flags/deep-body-change.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate deep inside a long policy handler. The hunk header names the handler but its declaration is outside the hunk.
+  - Expected change in <code>src/flags/policy.ts</code> · <code>  return account.hasAccess &amp;&amp; underRolloutCap;</code>
+  - Configured anchors · <code>{"symbols":["applyPreviewRolloutPercent"],"keys":["preview_rollout_percent"],"literals":["25 near preview|policy in src/flags/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
 - **Miss · pricing-tiers/starter-seat-price** · [change-enforcement-body.diff](corpus/pricing-tiers/change-enforcement-body.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate inside the policy handler while leaving its signature and constants unchanged.
   - Expected change in <code>src/pricing/policy.ts</code> · <code>  return customer.isNew &amp;&amp; usesPublishedPrice;</code>
   - Configured anchors · <code>{"symbols":["applyStarterSeatPriceCents"],"keys":["starter_seat_price_cents"],"literals":["1200 near starter|policy in src/pricing/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
@@ -91,6 +106,9 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - file <code>src/pricing/secondary-policy.yml</code> in <code>src/pricing/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/pricing/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
   - Added to <code>src/pricing/secondary-policy.yml</code> · <code># vim: set ts=4:</code>
+- **Miss · pricing-tiers/starter-seat-price** · [deep-body-change.diff](corpus/pricing-tiers/deep-body-change.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate deep inside a long policy handler. The hunk header names the handler but its declaration is outside the hunk.
+  - Expected change in <code>src/pricing/policy.ts</code> · <code>  return customer.isNew &amp;&amp; usesPublishedPrice;</code>
+  - Configured anchors · <code>{"symbols":["applyStarterSeatPriceCents"],"keys":["starter_seat_price_cents"],"literals":["1200 near starter|policy in src/pricing/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
 - **Miss · rate-limits/workspace-rate-limit** · [change-enforcement-body.diff](corpus/rate-limits/change-enforcement-body.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate inside the policy handler while leaving its signature and constants unchanged.
   - Expected change in <code>src/gateway/policy.ts</code> · <code>  return quota.isVerified &amp;&amp; withinQuota;</code>
   - Configured anchors · <code>{"symbols":["applyWorkspaceRequestsPerMinute"],"keys":["workspace_requests_per_minute"],"literals":["600 near workspace|policy in src/gateway/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
@@ -100,6 +118,9 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - file <code>src/gateway/secondary-policy.yml</code> in <code>src/gateway/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/gateway/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
   - Added to <code>src/gateway/secondary-policy.yml</code> · <code># vim: set ts=4:</code>
+- **Miss · rate-limits/workspace-rate-limit** · [deep-body-change.diff](corpus/rate-limits/deep-body-change.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate deep inside a long policy handler. The hunk header names the handler but its declaration is outside the hunk.
+  - Expected change in <code>src/gateway/policy.ts</code> · <code>  return quota.isVerified &amp;&amp; withinQuota;</code>
+  - Configured anchors · <code>{"symbols":["applyWorkspaceRequestsPerMinute"],"keys":["workspace_requests_per_minute"],"literals":["600 near workspace|policy in src/gateway/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
 - **Miss · sla-uptime/monthly-uptime-target** · [change-enforcement-body.diff](corpus/sla-uptime/change-enforcement-body.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate inside the policy handler while leaving its signature and constants unchanged.
   - Expected change in <code>src/availability/policy.ts</code> · <code>  return probe.origin === 'internal' &amp;&amp; meetsTarget;</code>
   - Configured anchors · <code>{"symbols":["applyUptimeTargetPercent"],"keys":["uptime_target_percent"],"literals":["99.9 near uptime|policy in src/availability/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
@@ -109,6 +130,9 @@ Overall scores pool counts across all promise/diff pairs in the selected set. Fa
   - file <code>src/availability/secondary-policy.yml</code> in <code>src/availability/secondary-policy.yml</code> · file-path match
   - Removed from <code>src/availability/secondary-policy.yml</code> · <code># vim: set ts=2:</code>
   - Added to <code>src/availability/secondary-policy.yml</code> · <code># vim: set ts=4:</code>
+- **Miss · sla-uptime/monthly-uptime-target** · [deep-body-change.diff](corpus/sla-uptime/deep-body-change.diff) ([known-gap](FINDINGS.md#unchanged-symbol-context)). Change the eligibility predicate deep inside a long policy handler. The hunk header names the handler but its declaration is outside the hunk.
+  - Expected change in <code>src/availability/policy.ts</code> · <code>  return probe.origin === 'internal' &amp;&amp; meetsTarget;</code>
+  - Configured anchors · <code>{"symbols":["applyUptimeTargetPercent"],"keys":["uptime_target_percent"],"literals":["99.9 near uptime|policy in src/availability/**"],"ignore":["**/*.test.ts","**/fixtures/**"],"confirmed":true}</code>
 
 ## Known gaps now correct
 

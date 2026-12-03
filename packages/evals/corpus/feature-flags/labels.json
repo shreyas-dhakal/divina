@@ -146,5 +146,28 @@
         "line": "  return tenant.bucket <= preview_rollout_percent;"
       }
     }
+  },
+  {
+    "diff": "deep-body-change.diff",
+    "note": "Change the eligibility predicate deep inside a long policy handler. The hunk header names the handler but its declaration is outside the hunk.",
+    "expected": {
+      "preview-rollout-cap": {
+        "path": "src/flags/policy.ts",
+        "line": "  return account.hasAccess && underRolloutCap;"
+      }
+    },
+    "known-gap": {
+      "preview-rollout-cap": "unchanged-symbol-context"
+    }
+  },
+  {
+    "diff": "after-function-change.diff",
+    "note": "Edit a plain string constant declared after the policy handler. The hunk header still names the handler.",
+    "expected": {}
+  },
+  {
+    "diff": "next-function-change.diff",
+    "note": "Edit the body of the next function, whose own declaration is in unchanged context. The hunk header names the policy handler before it.",
+    "expected": {}
   }
 ]

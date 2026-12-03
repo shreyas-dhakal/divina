@@ -1,0 +1,13 @@
+diff --git a/src/gateway/policy.ts b/src/gateway/policy.ts
+index cbf015c..6993ddb 100644
+--- a/src/gateway/policy.ts
++++ b/src/gateway/policy.ts
+@@ -12,7 +12,7 @@ export function applyWorkspaceRequestsPerMinute({ quota, withinQuota }: { quota:
+   return quota.isActive && withinQuota;
+ }
+ 
+-export const policyFooter = "end of policy";
++export const policyFooter = "end of terms";
+ 
+ export function describeFooter(prefix: string) {
+   const text = prefix;

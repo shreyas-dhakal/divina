@@ -169,3 +169,18 @@ describe("anchors.comments", () => {
     expect(() => validatePromiseRecord({ ...rec, anchors: { comments: true } })).toThrow(/anchors.comments/);
   });
 });
+
+describe("anchors.headings", () => {
+  const doc = (v: string) => `## p\n- promise: x\n- source: s\n- severity: review\n- anchors:\n  - symbols: f\n  - headings: ${v}\n`;
+  it("parses `headings: include` and rejects other values", () => {
+    expect(parsePromisesMarkdown(doc("include")).promises[0]!.anchors).toMatchObject({ symbols: ["f"], headings: "include" });
+    const bad = parsePromisesMarkdown(doc("yes"));
+    expect(bad.promises).toEqual([]);
+    expect(bad.errors[0]!.message).toMatch(/"headings" must be include/);
+  });
+  it("validatePromiseRecord checks it", () => {
+    const rec = { id: "p", promise: "x", source: "s", severity: "review" };
+    expect(validatePromiseRecord({ ...rec, anchors: { headings: "include" } }).anchors?.headings).toBe("include");
+    expect(() => validatePromiseRecord({ ...rec, anchors: { headings: "exclude" } })).toThrow(/anchors.headings/);
+  });
+});

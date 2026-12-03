@@ -61,7 +61,14 @@ function diagnostic(decision: Decision) {
   return lines.join("\n");
 }
 
+/** `DIVINA_EVAL_HEADINGS=include`: print all-pairs scores with hunk-heading matching forced on. Writes nothing. */
+async function headingsVariant() {
+  const { decisions } = await evaluateCorpus(fileURLToPath(new URL("corpus/", packageRoot)), { forceHeadings: true });
+  console.log(["Hunk-heading opt-in forced on for every promise (not gated, nothing written)", "", ...tableHeader, row("Overall (all pairs)", total(decisions))].join("\n"));
+}
+
 async function main() {
+  if (process.env.DIVINA_EVAL_HEADINGS === "include") return headingsVariant();
   const raw: unknown = JSON.parse(await readFile(new URL("thresholds.json", packageRoot), "utf8"));
   const ratio = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
   const rawAll = raw && typeof raw === "object" && "allPairs" in raw ? raw.allPairs : undefined;

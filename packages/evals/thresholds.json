@@ -3,7 +3,7 @@
   "recall": 0.99,
   "allPairs": {
     "precision": 0.81,
-    "recall": 0.89,
-    "falseAlarmRate": 0.085
+    "recall": 0.81,
+    "falseAlarmRate": 0.07
   }
 }

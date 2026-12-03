@@ -61,6 +61,7 @@ The detector decides which promises a change *touches*. Your agent then decides 
 | `literals` | Values in code, with optional constraints (below). |
 | `ignore` | Globs excluded from every anchor of this promise (tests, fixtures, generated files). |
 | `comments` | `include` lets `symbols`, `keys` and `literals` match lines that are only a comment. Off by default; see below. |
+| `headings` | `include` lets `symbols` also match the function heading git prints after a hunk's `@@`. Off by default; see below. |
 | `confirmed` | `true` once a human has reviewed anchors an agent proposed. Informational. |
 
 Changed lines means both added and removed lines, so deleting `30` counts as touching a promise about 30.
@@ -77,6 +78,8 @@ When the comment text is itself contractual (a licence header, a legal notice in
   - literals: `Licensed under the Acme Terms` in src/**
   - comments: include
 ```
+
+By default `symbols` match only changed lines. A change inside a long function, with the declaration above the hunk, therefore does not touch a promise anchored on that function's name. `headings: include` also matches the hunk heading, and a heading match is reported as `via: "hunk-heading"`. It is opt-in because the heading is the nearest preceding definition, not necessarily the one enclosing the change, so edits just after or just below the anchored function match too. On the project's own benchmark it recovered 8 misses and added 16 false alarms (see `packages/evals/FINDINGS.md`). Turn it on for a promise whose enforcement lives in one large function. Hunks that only change whitespace or comments never trigger it.
 
 "Whole word" means `30` matches `days: 30,` but not `130`, `30d` or `30.5`.
 

@@ -80,6 +80,15 @@ function changedLines(file: DiffFile, comments?: "include"): string[] {
   return [...added, ...removed];
 }
 
+/** Headings of hunks that have a real change, for symbol anchors that did not already match a changed line. */
+function headingReasons(file: DiffFile, anchor: string, comments?: "include"): MatchReason[] {
+  const direct = changedLines(file, comments).some((line) => containsWord(line, anchor));
+  if (direct) return [];
+  return effectiveChangedLines(file, comments).headings
+    .filter((heading) => containsWord(heading, anchor))
+    .map((heading) => ({ kind: "symbol", anchor, path: file.path, line: heading, via: "hunk-heading" }));
+}
+
 /**
  * Deterministic detector (no LLM). Returns one {@link Match} per promise the
  * diff touches, with every reason: `files` globs against changed paths, and
@@ -87,7 +96,9 @@ function changedLines(file: DiffFile, comments?: "include"): string[] {
  * removed lines (so deleting a `30` still counts). Removed/added line pairs
  * that differ only in whitespace are ignored (see normalizeWhitespace), and so
  * are changed lines that are only a comment unless `anchors.comments` is
- * "include". `files` anchors are never affected by either rule. Literals may carry `near`
+ * "include". `files` anchors are never affected by either rule. With
+ * `anchors.headings: "include"`, `symbols` also match the heading of a hunk
+ * that has a real change (reason `via: "hunk-heading"`). Literals may carry `near`
  * and `in` constraints (see parseLiteralAnchor). Files matching `ignore` globs
  * are skipped. Promises without anchors never match.
  */
@@ -109,6 +120,7 @@ export const detect: Detect = (promises: PromiseRecord[], diff: Diff): Match[] =
           for (const line of changedLines(file, a.comments)) {
             if (containsWord(line, anchor)) reasons.push({ kind, anchor, path: file.path, line });
           }
+          if (kind === "symbol" && a.headings === "include") reasons.push(...headingReasons(file, anchor, a.comments));
         }
       }
     }

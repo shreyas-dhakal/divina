@@ -15,7 +15,7 @@ export interface ParseResult {
 const ID = /^[a-z0-9][a-z0-9._-]*$/;
 const KEY = /^[A-Za-z_][\w.-]*$/;
 const TOP_FIELDS = ["promise", "source", "severity", "owner", "enforce", "value", "scope", "anchors"];
-const ANCHOR_FIELDS = ["files", "symbols", "keys", "literals", "ignore", "comments", "confirmed"];
+const ANCHOR_FIELDS = ["files", "symbols", "keys", "literals", "ignore", "comments", "headings", "confirmed"];
 
 /** Split on commas that are not inside backticks. Backticks are kept. */
 export function splitList(value: string): string[] {
@@ -138,9 +138,9 @@ export function parsePromisesMarkdown(text: string): ParseResult {
     if (s.anchors.size > 0) {
       const a: Record<string, unknown> = {};
       for (const [k, f] of s.anchors) {
-        if (k === "comments") {
-          if (f.value !== "include") err(f.line, `"comments" must be include (got "${f.value}")`);
-          else a.comments = "include";
+        if (k === "comments" || k === "headings") {
+          if (f.value !== "include") err(f.line, `"${k}" must be include (got "${f.value}")`);
+          else a[k] = "include";
         } else if (k === "confirmed") {
           if (f.value !== "true" && f.value !== "false") err(f.line, `"confirmed" must be true or false (got "${f.value}")`);
           else a.confirmed = f.value === "true";

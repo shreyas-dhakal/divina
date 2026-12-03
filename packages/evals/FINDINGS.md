@@ -4,6 +4,15 @@ The ranked findings cover all 48 mismatched promise/diff pairs in the [baseline]
 
 ## Unchanged symbol context
 
+**Status: partly addressed, opt-in only (detector precision v1, step 3).** `parseUnifiedDiff` now keeps each hunk heading (`DiffFile.hunkHeadings`, `DiffFile.hunks[].heading`) and `detect` can match a symbol anchor against the heading of a hunk that has a real change, reported with `via: "hunk-heading"`. It is behind `anchors.headings: include`, not the default, because on this corpus it creates more false alarms than it fixes misses:
+
+| Corpus run (336 pairs) | TP | FP | FN | TN | Precision | Recall | False-alarm rate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default (headings off) | 72 | 16 | 16 | 232 | 81.82% | 81.82% | 6.45% |
+| `headings: include` on every promise (`DIVINA_EVAL_HEADINGS=include`) | 80 | 32 | 8 | 216 | 71.43% | 90.91% | 12.90% |
+
+Turning it on recovers the 8 `deep-body-change` misses (real `git diff` output where the handler's declaration is above the hunk) and adds 16 false alarms from `after-function-change` and `next-function-change` (a hunk that starts after the handler, or inside the next function, is still headed by the handler). A hunk heading is git's *nearest preceding definition*, not the enclosing one. The original 8 `change-enforcement-body` misses stay: their hand-written hunks have no heading because the declaration is in the unchanged context lines, so a heading cannot help. All 16 pairs remain marked `known-gap`; the 16 new hard negatives are gated. Recall of the all-pairs set fell from 90% to 81.82% only because the 8 `deep-body-change` positives were added to the corpus, not because detection got worse.
+
 **1 · Missed enforcement changes · 8 misses.** Changing a predicate inside a policy handler can silently remove an eligibility check. The symbol anchor `applyRefundWindowDays` appears in unchanged context, so the changed return expression produces no match. The refund policy should be touched. [Full fixture](corpus/billing-refunds/change-enforcement-body.diff)
 
 ```diff
@@ -16,6 +25,8 @@ The ranked findings cover all 48 mismatched promise/diff pairs in the [baseline]
 **Proposed fix.** Associate changed lines with the enclosing anchored definition wherever a language-aware parser can determine that scope. A hunk heading can be a low-cost hint where available. Generic matching against every context line would also flag edits to neighbouring definitions. The current public `Diff` drops unchanged context. Start with an opt-in local analysis path that has access to the raw patch and source. Adding context to the frozen public type would require a separate design decision.
 
 ## Literal substring collisions
+
+**Status: guidance only (step 4).** Detection is unchanged by design; see the anchor-suggestion guard in `suggestAnchors` and [docs/promises-format.md](../../docs/promises-format.md).
 
 **2 · Unrelated values trigger broad literal anchors · 8 false alarms.** The `30 near refund|policy in src/billing/**` anchor sees `refund` in an illustration identifier. The change has no effect on eligibility. [Full fixture](corpus/billing-refunds/literal-near-collision.diff)
 
@@ -53,6 +64,8 @@ The ranked findings cover all 48 mismatched promise/diff pairs in the [baseline]
 **Proposed fix.** Begin with language-aware recognition of standalone, non-directive comments in implementation files. Keep comment syntax inside strings, executable directives and any prose anchors where the text itself is contractual.
 
 ## Whole-file anchors
+
+**Status: guidance only (step 4).** Detection is unchanged by design; see the anchor-suggestion guard in `suggestAnchors` and [docs/promises-format.md](../../docs/promises-format.md).
 
 **5 · File watches flag unrelated metadata · 8 false alarms.** A file anchor for `src/billing/secondary-policy.yml` fires when only its editor modeline changes. This follows the documented whole-file behavior and shows the cost of that anchor choice. [Full fixture](corpus/billing-refunds/secondary-file-metadata.diff)
 

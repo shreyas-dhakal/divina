@@ -35,7 +35,7 @@ function pathsFromGitHeader(rest: string): string | undefined {
   return q ? cleanPath(q[2]!, true) : undefined;
 }
 
-const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
+const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@(?: (.*))?/;
 
 function newBlock(hunk: DiffHunk): DiffChangeBlock {
   const block: DiffChangeBlock = { removed: [], added: [] };
@@ -99,6 +99,11 @@ export const parseUnifiedDiff: ParseUnifiedDiff = (patch: string): Diff => {
         let add = m[2] === undefined ? 1 : Number(m[2]);
         i++;
         const hunk: DiffHunk = { blocks: [] };
+        const heading = m[3]?.trim();
+        if (heading) {
+          hunk.heading = heading;
+          (f.hunkHeadings ??= []).push(heading);
+        }
         let block: DiffChangeBlock | undefined;
         (f.hunks ??= []).push(hunk);
         while (i < lines.length && (rem > 0 || add > 0)) {

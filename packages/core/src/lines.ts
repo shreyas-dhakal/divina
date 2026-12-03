@@ -144,17 +144,19 @@ function commentFlags(path: string, lines: string[], track: boolean): boolean[] 
  * no unchanged context between), so a line that moved past other code, or two
  * lines that swapped places (a reorder), still count as changed.
  */
-function cancelWhitespaceOnly(file: DiffFile, skipComments: boolean): { added: string[]; removed: string[] } {
+function cancelWhitespaceOnly(file: DiffFile, skipComments: boolean): ChangedLines {
   if (!file.hunks) {
     const keep = (lines: string[]) => {
       const flags = skipComments ? commentFlags(file.path, lines, false) : [];
       return lines.filter((_, i) => !flags[i]);
     };
-    return { added: keep(file.added), removed: keep(file.removed) };
+    return { added: keep(file.added), removed: keep(file.removed), headings: [] };
   }
   const added: string[] = [];
   const removed: string[] = [];
+  const headings: string[] = [];
   for (const hunk of file.hunks) {
+    const before = added.length + removed.length;
     for (const block of hunk.blocks) {
       const addedFlags = skipComments ? commentFlags(file.path, block.added, true) : [];
       const removedFlags = skipComments ? commentFlags(file.path, block.removed, true) : [];
@@ -186,8 +188,16 @@ function cancelWhitespaceOnly(file: DiffFile, skipComments: boolean): { added: s
         if (!used[j] && !addedFlags[j]) added.push(l);
       });
     }
+    if (hunk.heading && added.length + removed.length > before) headings.push(hunk.heading);
   }
-  return { added, removed };
+  return { added, removed, headings };
+}
+
+export interface ChangedLines {
+  added: string[];
+  removed: string[];
+  /** Headings of hunks that still have a changed line after filtering. */
+  headings: string[];
 }
 
 /**
@@ -195,6 +205,6 @@ function cancelWhitespaceOnly(file: DiffFile, skipComments: boolean): { added: s
  * pairs are dropped and, unless `comments` is "include", so are lines that are
  * only a comment (see {@link commentFlags}).
  */
-export function effectiveChangedLines(file: DiffFile, comments?: "include"): { added: string[]; removed: string[] } {
+export function effectiveChangedLines(file: DiffFile, comments?: "include"): ChangedLines {
   return cancelWhitespaceOnly(file, comments !== "include");
 }

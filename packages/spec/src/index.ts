@@ -26,6 +26,14 @@ export interface Anchors {
    * Use it when the comment text itself is contractual. `files` is unaffected.
    */
   comments?: "include";
+  /**
+   * `"include"` lets `symbols` also match the heading git prints after a hunk's
+   * `@@` (usually the nearest preceding function), so a change inside a long
+   * anchored function is caught when its declaration is outside the hunk.
+   * Opt-in because the heading is the nearest preceding definition, not
+   * necessarily the enclosing one, and neighbouring code then false-alarms.
+   */
+  headings?: "include";
   /** True once a human confirmed agent-proposed anchors */
   confirmed?: boolean;
 }
