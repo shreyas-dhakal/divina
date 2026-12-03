@@ -104,6 +104,8 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-07 (Low): cross-project slug probe
 
+- Status: Fixed. For a project-restricted token, a slug conflict outside its accessible projects returns the ordinary promise-not-found problem. Regression commit `8a294c2` adds coverage in `apps/server/test/security-hardening.test.ts`.
+
 - Where: `promises.ts:138`. Reproduction: a token restricted to project `mobile` (`admin`, `promises:write`) posting a promise whose slug exists only in project `web` got `409 promise_exists`; a fresh slug got `201`. Same-org only; no cross-org effect.
 - Fix: return the same response for "exists in another project" as for success-then-conflict, or scope slugs per project.
 

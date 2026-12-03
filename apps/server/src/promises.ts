@@ -138,7 +138,13 @@ export async function writePromise(
     query, create ? [token.org_id, record.id] : [token.org_id, record.id, project],
   );
   if (!identity) {
-    if (create) throw new Problem(409, "promise_exists", "A promise with this id already exists in the organization");
+    if (create) {
+      const visible = token.project_ids === null || (await client.query(`
+        select 1 from promises p join promise_anchors a on a.org_id = p.org_id and a.promise_id = p.id
+        where p.org_id = $1 and p.slug = $2 and p.status = 'active' and a.project_id = any($3::uuid[]) limit 1`,
+        [token.org_id, record.id, token.project_ids])).rowCount;
+      if (visible) throw new Problem(409, "promise_exists", "A promise with this id already exists in the organization");
+    }
     throw new Problem(404, "promise_not_found", "Active promise not found in this project");
   }
   await client.query(`
