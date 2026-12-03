@@ -9,6 +9,10 @@ const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl && process.env.CI) throw new Error("DATABASE_URL is required for server tests in CI");
 if (!databaseUrl) console.warn("Skipping token management tests because DATABASE_URL is unset");
 
+// Dropping the throwaway database in teardown terminates connected clients; without an
+// error listener pg re-throws that as an unhandled error (flaky on CI, see PR #25).
+const ignorePoolError = (): void => {};
+
 describe.skipIf(!databaseUrl)("token management with PostgreSQL", () => {
   const suffix = randomBytes(6).toString("hex");
   const database = `divina_tok_${suffix}`;
@@ -28,11 +32,13 @@ describe.skipIf(!databaseUrl)("token management with PostgreSQL", () => {
   beforeAll(async () => {
     const adminUrl = new URL(databaseUrl!);
     control = new Pool({ connectionString: adminUrl.href });
+    control.on("error", ignorePoolError);
     const password = randomBytes(32).toString("hex");
     await control.query(`create database ${database}`);
     await control.query(`create role ${role} login password '${password}'`);
     adminUrl.pathname = `/${database}`;
     owner = new Pool({ connectionString: adminUrl.href });
+    owner.on("error", ignorePoolError);
     await migrate(owner);
     await owner.query(`grant usage on schema public to ${role};
       grant select on orgs, projects, api_tokens, promise_sources,
@@ -46,6 +52,7 @@ describe.skipIf(!databaseUrl)("token management with PostgreSQL", () => {
     appUrl.username = role;
     appUrl.password = password;
     pool = new Pool({ connectionString: appUrl.href, max: 2 });
+    pool.on("error", ignorePoolError);
     const acme = await bootstrap(owner, "acme", "web", ["promises:read", "admin"]);
     admin = acme.token;
     reader = await issueToken(owner, acme.orgId, acme.projectId, ["promises:read"]);

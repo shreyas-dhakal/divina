@@ -1,3 +1,5 @@
+import { globProblem } from "./glob.js";
+
 /**
  * Literal anchor grammar:
  *
@@ -67,6 +69,8 @@ export function parseLiteralAnchor(raw: string): LiteralAnchor {
         if (out.near.length === 0) throw new Error(`"near" in literal anchor "${raw}" needs at least one word`);
       } else {
         if (out.in !== undefined) throw new Error(`literal anchor "${raw}" has more than one "in"`);
+        const problem = globProblem(arg.value);
+        if (problem) throw new Error(`"in" in literal anchor "${raw.length > 80 ? raw.slice(0, 80) + "..." : raw}": ${problem}`);
         out.in = arg.value;
       }
       i += 2;

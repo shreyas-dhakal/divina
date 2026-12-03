@@ -1,10 +1,21 @@
 import type { Diff, DiffChangeBlock, DiffFile, DiffHunk, ParseUnifiedDiff } from "./index.js";
 
+/**
+ * Same result as `p.replace(/\t.*$/, "")`, in one pass. The regex is quadratic on a path with many
+ * tabs followed by a character `.` refuses (`\r`, U+2028, U+2029): every tab rescans to that
+ * character. The match starts at the first tab after the last such character, if any.
+ */
+function stripTabSuffix(p: string): string {
+  const lastBreak = Math.max(p.lastIndexOf("\r"), p.lastIndexOf(" "), p.lastIndexOf(" "));
+  const tab = p.indexOf("\t", lastBreak + 1);
+  return tab === -1 ? p : p.slice(0, tab);
+}
+
 /** Unquote a git path ("a/\"x\"" style C-quoting) and strip the a/ b/ prefix. */
 function cleanPath(raw: string, strip: boolean): string | undefined {
   let p = raw.trim();
   if (p === "/dev/null") return undefined;
-  p = p.replace(/\t.*$/, "");
+  p = stripTabSuffix(p);
   if (p.startsWith('"') && p.endsWith('"')) {
     const bytes: number[] = [];
     const inner = p.slice(1, -1);
