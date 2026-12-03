@@ -86,3 +86,24 @@ begin
   );
 end $$;
 revoke all on function prune_server_replay_state() from public;
+
+create function audit_import_candidate_change() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  actor text := coalesce(nullif(current_setting('app.audit_actor', true), ''), 'system:operator');
+  verb text;
+begin
+  if new.state <> old.state and new.state in ('confirmed', 'rejected') then
+    verb := 'candidate.' || new.state;
+  elsif new.state = 'proposed' and new.proposed is distinct from old.proposed then
+    verb := 'candidate.edited';
+  else
+    return null;
+  end if;
+  perform append_audit_event(new.org_id, actor, verb, 'import_candidate', new.id::text,
+    jsonb_strip_nulls(jsonb_build_object('projectId', new.project_id, 'importId', new.import_id,
+      'resultingPromiseId', new.resulting_promise_id)));
+  return null;
+end $$;
+create trigger audit_import_candidate after update on import_candidates
+  for each row execute function audit_import_candidate_change();
