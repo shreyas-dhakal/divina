@@ -353,3 +353,30 @@ grant update (state, proposed, edited_by, resolved_by_actor, resolved_at, result
 ```
 
 Migration `0040_import_pipeline.sql` extends `source_documents`, `imports` and `import_candidates` and adds `import_unconverted`, all with the tenant RLS policy.
+## Token management
+
+Used by the web app's Settings > Tokens screen. Routes are under `/v1/orgs/{org}/tokens` and require a bearer token with the `admin` scope. The org comes from the token; the slug in the path must match it. Responses are `Cache-Control: no-store`.
+
+Design section 1.4 lists these routes as "session, admin". There is no session or SSO yet, so an admin API token authenticates them today. The web app holds that token in a server-side session (see `apps/web/README.md`).
+
+| Route | Behavior |
+| --- | --- |
+| `GET /v1/orgs/{org}/tokens` | `{ items }`, newest first (at most 500): `id`, `name`, `kind`, `prefix`, `scopes`, `projects` (slugs, or `null` for every project), `createdAt`, `expiresAt`, `lastUsedAt`, `revokedAt`, `status` (`active`, `expired`, `revoked`). Never the secret or the hash. |
+| `POST /v1/orgs/{org}/tokens` | Body `{ name, kind: agent\|ci\|service, scopes, project?, expiresInDays? }` (default 30, 1 to 365; tokens always expire). Returns `201 { token, item }`. **`token` is the secret and appears only in this response.** Only the SHA-256 hash is stored, as for bootstrap tokens. Accepts `Idempotency-Key`: replaying a key answers `409 already_created` and never the secret; the same key with a different body answers `422`. |
+| `DELETE /v1/orgs/{org}/tokens/{id}` | Revokes the token (idempotent) and returns `{ item }`. A token cannot revoke itself (`409 self_revoke`), so a lone admin token cannot lock the org out. |
+
+Rules:
+
+- **No escalation.** A token can only mint tokens whose scopes are a subset of its own (`403 scope_escalation`).
+- **Project-restricted admins** can only create tokens restricted to their own projects, and only list or revoke tokens restricted to those projects.
+- **Audit.** Migration `0050` records `created_by_token` and `revoked_by_token` on `api_tokens`; creation and revocation are also logged (`event`, actor token id, token id; never the name or secret). The hash-chained `audit_events` table is not written yet.
+- **`lastUsedAt`** is returned but is always `null` today: bearer authentication does not record last use yet.
+- Migration `0051` adds `token_idempotency` with the same RLS policy as the other tenant tables.
+
+The runtime role needs these grants in addition to the ones in "Run locally":
+
+```sql
+grant select, insert on token_idempotency to divina_app;
+grant insert on api_tokens to divina_app;
+grant update (revoked_at, revoked_by_token) on api_tokens to divina_app;
+```
