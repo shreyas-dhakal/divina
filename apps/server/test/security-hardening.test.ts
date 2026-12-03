@@ -232,4 +232,61 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     expect(deliveries).toHaveLength(1);
     expect((await owner.query("select state from approval_webhook_jobs where id = $1", deliveries)).rows).toEqual([{ state: "sent" }]);
   });
+
+  it("only records a sync baseline for a new Markdown export", async () => {
+    const id = "sync-baseline";
+    const headers = auth(tenant.token);
+    expect((await app.inject({ method: "POST", url: project + "/promises", headers, payload: validRecord(id) })).statusCode).toBe(201);
+    const url = project + "/export";
+    const json = await app.inject({ url, headers });
+    expect(json.statusCode).toBe(200);
+    const snapshotCount = async () => (await owner.query(
+      "select count(*)::int as total from idempotency_keys where project_id = $1 and key like ' sync-base:%'",
+      [tenant.projectId],
+    )).rows[0].total;
+    expect(await snapshotCount()).toBe(0);
+    const markdown = await app.inject({ url, headers: { ...headers, accept: "text/markdown" } });
+    expect(markdown.statusCode).toBe(200);
+    expect(markdown.headers["x-divina-base-hash"]).toBe(json.headers["x-divina-base-hash"]);
+    expect(await snapshotCount()).toBe(1);
+    expect((await app.inject({ url, headers: { ...headers, accept: "text/markdown", "if-none-match": String(markdown.headers.etag) }
+    })).statusCode).toBe(304);
+    expect(await snapshotCount()).toBe(1);
+  });
+
+  it("serializes creation at the configured per-project promise limit", async () => {
+    const capped = await bootstrap(owner, "capped", "web", ["admin", "promises:write"]);
+    await owner.query("update projects set promise_limit = 1 where id = $1", [capped.projectId]);
+    const url = "/v1/orgs/capped/projects/web/promises";
+    const responses = await Promise.all(["first", "second"].map((id) => app.inject({
+      method: "POST", url, headers: auth(capped.token), payload: validRecord(id),
+    })));
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([201, 409]);
+    expect(responses.find((response) => response.statusCode === 409)?.json().code).toBe("project_promise_limit");
+    const written = responses.find((response) => response.statusCode === 201)!.json().id;
+    expect((await app.inject({ method: "PUT", url: url + "/" + written,
+      headers: auth(capped.token), payload: validRecord(written) })).statusCode).toBe(200);
+  });
+
+  it("prunes expired replay keys and sync snapshots in the maintenance loop", async () => {
+    const expired = await bootstrap(owner, "retention", "web", ["admin", "promises:write"]);
+    const tokenId = expired.token.split(".")[0]!.slice(4);
+    await owner.query(`insert into idempotency_keys (org_id, project_id, token_id, key, request_hash, created_at)
+      select $1, $2, $3, k, decode(repeat('00',32), 'hex'), now() - age from (values
+        ('old-key', interval '31 days'), ('new-key', interval '29 days'),
+        (' sync-base:old', interval '91 days'), (' sync-base:new', interval '31 days')) x(k, age)`,
+    [expired.orgId, expired.projectId, tokenId]);
+    await owner.query(`insert into check_idempotency_keys (org_id, token_id, operation, key, request_hash, created_at)
+      values ($1,$2,'finding','old',decode(repeat('00',32), 'hex'),now() - interval '31 days')`, [expired.orgId, tokenId]);
+    await owner.query(`insert into approval_idempotency_keys (org_id, actor, operation, key, request_hash, created_at)
+      values ($1,'system:fixture','approval','old',decode(repeat('00',32), 'hex'),now() - interval '31 days')`, [expired.orgId]);
+    await owner.query(`grant execute on function approval_maintenance_orgs() to ${role};
+      grant execute on function prune_server_replay_state() to ${role}`);
+    await runApprovalMaintenance(runtime, { async send() { throw new Error("Unexpected delivery"); } }, true);
+    expect((await owner.query("select key from idempotency_keys where org_id = $1 order by key", [expired.orgId]))
+      .rows.map(({ key }) => key)).toEqual([" sync-base:new", "new-key"]);
+    for (const table of ["check_idempotency_keys", "approval_idempotency_keys"]) {
+      expect((await owner.query(`select from ${table} where org_id = $1`, [expired.orgId])).rowCount).toBe(0);
+    }
+  });
 });
