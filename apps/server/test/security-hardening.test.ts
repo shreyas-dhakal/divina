@@ -123,4 +123,48 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     expect((await app.inject({ method: "POST", url: project + "/promises",
       headers: auth(tenant.token), payload: visible })).statusCode).toBe(409);
   });
+
+  it("limits unauthenticated bursts before using the database and ignores forwarded IPs by default", async () => {
+    const limited = await buildServer(runtime, { logger: false, preAuthPerAddress: 2, preAuthPerOrg: 4, trustProxy: false });
+    const url = project + "/promises";
+    const invalid = auth(tenant.token.replace(/.$/, (last) => last === "a" ? "b" : "a"));
+    try {
+      for (let index = 1; index <= 2; index++) {
+        expect((await limited.inject({ url, remoteAddress: "192.0.2.1",
+          headers: { ...invalid, "x-forwarded-for": `192.0.2.${index + 10}` } })).statusCode).toBe(401);
+      }
+      expect((await limited.inject({ url, remoteAddress: "192.0.2.1", headers: invalid })).statusCode).toBe(429);
+      const connection = await runtime.connect();
+      try {
+        const refused = await Promise.race([
+          limited.inject({ url, remoteAddress: "192.0.2.1", headers: invalid }),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Request waited for the database")), 500).unref()),
+        ]);
+        expect(refused.statusCode).toBe(429);
+        expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0);
+      } finally {
+        connection.release();
+      }
+      expect((await limited.inject({ url, remoteAddress: "192.0.2.2", headers: auth(tenant.token) })).statusCode).toBe(200);
+      expect((await limited.inject({ url, remoteAddress: "192.0.2.3", headers: invalid })).statusCode).toBe(401);
+      expect((await limited.inject({ url, remoteAddress: "192.0.2.4", headers: invalid })).statusCode).toBe(429);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it("uses forwarded addresses from a configured proxy", async () => {
+    const proxied = await buildServer(runtime, { logger: false, preAuthPerAddress: 1, trustProxy: ["127.0.0.1"] });
+    const request = (address: string) => proxied.inject({
+      url: project + "/promises", remoteAddress: "127.0.0.1",
+      headers: { ...auth(tenant.token), "x-forwarded-for": address },
+    });
+    try {
+      expect((await request("192.0.2.1")).statusCode).toBe(200);
+      expect((await request("192.0.2.1")).statusCode).toBe(429);
+      expect((await request("192.0.2.2")).statusCode).toBe(200);
+    } finally {
+      await proxied.close();
+    }
+  });
 });
