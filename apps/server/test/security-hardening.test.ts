@@ -1,6 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runApprovalMaintenance } from "../src/approvals.js";
+import * as db from "../src/db.js";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
 import { buildServer } from "../src/server.js";
@@ -184,5 +186,50 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     for (const excerpt of ["   ", "x".repeat(121), "line one\nline two", "  ```ts", "~~~js", "@@ -1 +1 @@"]) {
       expect((await send(excerpt)).statusCode).toBe(400);
     }
+  });
+
+  it("configures Postgres statement and idle transaction timeouts on the runtime pool", async () => {
+    const connectionString = new URL(databaseUrl!);
+    const pool = new Pool({ connectionString: connectionString.href, ...db.runtimeTimeouts({
+      DIVINA_DB_STATEMENT_TIMEOUT_MS: "3210", DIVINA_DB_IDLE_TRANSACTION_TIMEOUT_MS: "4560",
+    }) });
+    try {
+      expect((await pool.query("show statement_timeout")).rows[0]).toEqual({ statement_timeout: "3210ms" });
+      expect((await pool.query("show idle_in_transaction_session_timeout")).rows[0])
+        .toEqual({ idle_in_transaction_session_timeout: "4560ms" });
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("releases the database connection and job lock before webhook delivery", async () => {
+    const id = "notify-unlocked";
+    const headers = auth(tenant.token);
+    expect((await app.inject({ method: "POST", url: project + "/promises", headers, payload: validRecord(id) })).statusCode).toBe(201);
+    const requestToken = await issueToken(owner, tenant.orgId, tenant.projectId, ["approvals:request"]);
+    const routing = project + "/approval-routing";
+    await owner.query("insert into approval_webhook_secrets (org_id, project_id, secret) values ($1, $2, $3)",
+      [tenant.orgId, tenant.projectId, randomBytes(32)]);
+    expect((await app.inject({ method: "PUT", url: routing, headers: auth(userSession),
+      payload: { owner: null, webhookUrl: "https://hooks.example.test/approval" } })).statusCode).toBe(200);
+    const approval = await app.inject({ method: "POST", url: "/v1/orgs/acme/approvals", headers: auth(requestToken), payload: {
+      project: "web", promiseId: id, kind: "promise_change", summary: "Review this promise",
+      prUrl: "https://github.com/acme/web/pull/1",
+    } });
+    expect(approval.statusCode, approval.body).toBe(202);
+    await owner.query(`grant execute on function approval_maintenance_orgs() to ${role}`);
+    const deliveries: string[] = [];
+    await runApprovalMaintenance(runtime, {
+      async send(message) {
+        expect(runtime.idleCount).toBe(1);
+        const { rowCount } = await owner.query("select from approval_webhook_jobs where id = $1 for update nowait", [message.id]);
+        expect(rowCount).toBe(1);
+        await runApprovalMaintenance(runtime, { async send() { throw new Error("Job claimed twice"); } });
+        deliveries.push(message.id);
+        return { result: "sent", httpStatus: 204 };
+      },
+    });
+    expect(deliveries).toHaveLength(1);
+    expect((await owner.query("select state from approval_webhook_jobs where id = $1", deliveries)).rows).toEqual([{ state: "sent" }]);
   });
 });
