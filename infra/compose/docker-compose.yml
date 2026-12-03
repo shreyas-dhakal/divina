@@ -47,6 +47,14 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       DATABASE_URL: "postgresql://divina_app:${DIVINA_DB_PASSWORD:?Set DIVINA_DB_PASSWORD in .env}@postgres:5432/divina"
+      # Trust X-Forwarded-For only from these addresses (comma-separated IPs/CIDRs). The default is the
+      # bundled Caddy's fixed address; never widen it to the whole network or to "true".
+      DIVINA_TRUST_PROXY: ${DIVINA_TRUST_PROXY:-172.29.80.10}
+      # 32-byte base64url key that seals webhook signing secrets. Only the server service receives it.
+      DIVINA_WEBHOOK_ENCRYPTION_KEY: ${DIVINA_WEBHOOK_ENCRYPTION_KEY:?Set DIVINA_WEBHOOK_ENCRYPTION_KEY in .env (see .env.example)}
+      # Model extraction stays off unless explicitly enabled (see .env.example).
+      DIVINA_EXTRACTION: ${DIVINA_EXTRACTION:-off}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     networks: [database, application, egress]
     depends_on:
       postgres:
@@ -67,6 +75,8 @@ services:
       DIVINA_ORG: ${DIVINA_ORG:-}
       DIVINA_PROJECT: ${DIVINA_PROJECT:-}
       DIVINA_SESSION_SECRET: ${DIVINA_SESSION_SECRET:-}
+      # Secure cookies by default (NODE_ENV=production). Only set "false" for a plain-HTTP trial without --profile proxy.
+      DIVINA_COOKIE_SECURE: ${DIVINA_COOKIE_SECURE:-true}
     networks: [application]
     depends_on:
       server:
@@ -86,7 +96,11 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    networks: [ingress, application]
+    networks:
+      ingress:
+      application:
+        # Fixed address so the server can trust exactly this hop (DIVINA_TRUST_PROXY).
+        ipv4_address: 172.29.80.10
     depends_on:
       server:
         condition: service_healthy
@@ -98,6 +112,9 @@ networks:
     internal: true
   application:
     internal: true
+    ipam:
+      config:
+        - subnet: 172.29.80.0/24
   # The API needs outbound HTTPS for configured webhooks and source imports.
   egress:
   ingress:
