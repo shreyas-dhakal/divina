@@ -380,3 +380,25 @@ grant select, insert on token_idempotency to divina_app;
 grant insert on api_tokens to divina_app;
 grant update (revoked_at, revoked_by_token) on api_tokens to divina_app;
 ```
+
+## Hardening
+
+The packaged deployment and integration fixtures take their runtime grants from [infra/scripts/runtime-grants.sql](../../infra/scripts/runtime-grants.sql). Apply that file after migrations when using the `divina_app` runtime role.
+
+The server applies per-process, one-minute limits of 900 requests per remote address and 6,000 requests per organization selector before authentication. A rejected request returns `429` with `Retry-After`. By default the address comes from the socket. Set `DIVINA_TRUST_PROXY` to a comma-separated list of trusted proxy IP addresses or CIDR ranges only when those proxies control the forwarding headers.
+
+Finding reason `excerpt` is optional, untrusted detector context. Send only redacted text. The server accepts one line of up to 120 UTF-8 bytes, trims surrounding whitespace, and rejects control characters, code fences, and diff headers or hunks. Do not send source or changed lines.
+
+Runtime PostgreSQL timeouts default to 10 seconds per statement and 15 seconds idle in a transaction. Override with positive millisecond values in `DIVINA_DB_STATEMENT_TIMEOUT_MS` and `DIVINA_DB_IDLE_TRANSACTION_TIMEOUT_MS`. Webhook delivery runs outside the claim and result transactions. A 30-second claim lease lets another worker recover an interrupted delivery. Receivers should deduplicate by `x-divina-delivery`.
+
+Promise and sync write, finding and account check, and approval idempotency keys expire after 30 days. Sync baselines expire after 90 days from their first capture. The approval maintenance loop prunes old entries in batches. Enable its existing maintenance grant and run `grant execute on function prune_server_replay_state() to divina_app;` as the migration owner. Rows predating the migration receive the migration time for retention. JSON exports and `304` responses do not create baselines. A successful Markdown export saves the baseline for a later three-way sync if the server changes. Re-export the Markdown if an older baseline has expired. Projects default to 1,000 distinct promises, including retired promises, to bound export sizes. The database operator can set `projects.promise_limit` per project. At capacity, creation returns `409 project_promise_limit` and existing promises remain editable.
+
+Import candidate edits, confirmations, and rejections append audit events with the authenticated token ID, candidate ID, and project and import references. The events omit document text and rejection reasons.
+
+Impact `accounts.inScope` and `conflicting.count` are either non-negative integers or threshold strings such as `"<5"`. Both counts, including zero, are suppressed below the project floor, which defaults to 5. The database operator can set `projects.impact_count_floor` per project. A floor of zero disables suppression for that project. The organization endpoint uses the highest floor of a promise's projects. Finding snapshots honor the current project floor and retain any stronger suppression already stored. `POST /impact` accepts proposed values only for keys already declared on the promise. Each token may preview each promise up to 20 times per UTC hour across server instances. Exhausting the budget returns `429` with `Retry-After`. Grant `select, insert` and `update (used)` on `impact_preview_budget` to the runtime role. Maintenance clears budget rows after one day.
+
+Set `DIVINA_WEBHOOK_ENCRYPTION_KEY` to a stable, randomly generated 32-byte base64url key from your deployment secret manager. All API and maintenance instances must share the key. The database stores AES-256-GCM ciphertext bound to the organization and project. After migration, configure fresh signing secrets for existing webhooks through the routing endpoint. Rotate the corresponding receiver secrets too. Keep the wrapping key outside database backups and preserve it across restarts. When rotating it, re-enter each signing secret and replace historical backups that still contain cleartext keys. Without a key, configuring a secret returns `503` and webhook delivery pauses.
+
+The current signature format supersedes the original body-only signature described above. Receivers should parse `X-Divina-Signature: t=<unix-seconds>,v1=<hex>` and reject timestamps more than five minutes from their clock. Compute HMAC-SHA256 with the webhook signing secret over the timestamp, a period, `X-Divina-Delivery`, a period, and the exact raw body bytes. Compare signatures in constant time and deduplicate authenticated delivery IDs within the tolerance window. Deploy the receiver update before enabling the new signer.
+
+The API sends `nosniff`, frame denial, a no-referrer policy, a restrictive content security policy, and HSTS over HTTPS. The response format header identifies the wire format. 5xx logs include request ID and status only. Grant `update (last_used_at)` on `api_tokens` to the runtime role to record successful token use at most once per five minutes and show it as `lastUsedAt` in token listings.

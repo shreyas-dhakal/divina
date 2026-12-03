@@ -1,5 +1,5 @@
 import { Pool } from "pg";
-import { databaseCode } from "./db.js";
+import { databaseCode, runtimeTimeouts } from "./db.js";
 import { buildServer } from "./server.js";
 
 const connectionString = process.env.DATABASE_URL;
@@ -8,7 +8,7 @@ if (!connectionString || !Number.isInteger(port) || port < 1 || port > 65_535) {
   console.error("Set DATABASE_URL and use a PORT between 1 and 65535");
   process.exitCode = 1;
 } else {
-  const pool = new Pool({ connectionString, connectionTimeoutMillis: 5_000 });
+  const pool = new Pool({ connectionString, connectionTimeoutMillis: 5_000, ...runtimeTimeouts() });
   pool.on("error", (error) => {
     console.error(JSON.stringify({ event: "database_pool_error", code: databaseCode(error) }));
   });

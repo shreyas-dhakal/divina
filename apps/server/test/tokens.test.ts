@@ -89,16 +89,19 @@ describe.skipIf(!databaseUrl)("token management with PostgreSQL", () => {
     // The new secret works against the API.
     expect((await call("GET", "/v1/orgs/acme/projects/web/promises", token)).statusCode).toBe(200);
     // The database never holds the secret.
-    const stored = await owner.query("select token_hash, created_by_token from api_tokens where id = $1", [item.id]);
+    const stored = await owner.query("select token_hash, created_by_token, last_used_at from api_tokens where id = $1", [item.id]);
     expect(stored.rows[0].token_hash.length).toBe(32);
     expect(stored.rows[0].created_by_token).not.toBeNull();
+    expect(stored.rows[0].last_used_at).toBeInstanceOf(Date);
+    const lastUsedAt = stored.rows[0].last_used_at.toISOString();
+    expect(Date.parse(lastUsedAt)).toBeGreaterThanOrEqual(Date.parse(item.createdAt));
     // It is not returned again by any read.
     const list = await call("GET", "/v1/orgs/acme/tokens", admin);
     expect(list.statusCode).toBe(200);
     expect(list.body).not.toContain(token);
     expect(list.body).not.toContain(token.split(".")[2]);
     expect(list.body).not.toMatch(/token_hash|tokenHash|"token"/);
-    expect(list.json().items.find((t: { id: string }) => t.id === item.id)).toEqual(item);
+    expect(list.json().items.find((t: { id: string }) => t.id === item.id)).toEqual({ ...item, lastUsedAt });
     expect(logs.join("")).not.toContain(token.split(".")[2]);
   });
 

@@ -26,7 +26,12 @@ export interface Token {
 export class TokenLimiter {
   private readonly counters = new Map<string, { count: number; until: number }>();
 
-  constructor(private readonly limit: number) {}
+  constructor(
+    private readonly limit: number,
+    private readonly windowMs = 60_000,
+    private readonly message = "Token rate limit exceeded",
+    private readonly maxKeys = Number.POSITIVE_INFINITY,
+  ) {}
 
   sweep(): void {
     const now = Date.now();
@@ -38,10 +43,13 @@ export class TokenLimiter {
   check(id: string): void {
     const now = Date.now();
     const entry = this.counters.get(id);
+    if (!entry && this.counters.size >= this.maxKeys) {
+      throw new Problem(429, "rate_limited", this.message, { "retry-after": String(this.windowMs / 1000) });
+    }
     if (!entry || entry.until <= now) {
-      this.counters.set(id, { count: 1, until: now + 60_000 });
+      this.counters.set(id, { count: 1, until: now + this.windowMs });
     } else if (entry.count >= this.limit) {
-      throw new Problem(429, "rate_limited", "Token rate limit exceeded", {
+      throw new Problem(429, "rate_limited", this.message, {
         "retry-after": String(Math.ceil((entry.until - now) / 1000)),
       });
     } else {
@@ -50,7 +58,16 @@ export class TokenLimiter {
   }
 }
 
-export async function authenticate(client: PoolClient, authorization?: string): Promise<Token> {
+const tokenUseDue = "(last_used_at is null or last_used_at <= statement_timestamp() - interval '5 minutes')";
+
+export async function recordTokenUse(client: PoolClient, token: Token): Promise<void> {
+  await setTenant(client, token.org_id);
+  await client.query(`
+    update api_tokens set last_used_at = statement_timestamp()
+    where org_id = $1 and id = $2 and ${tokenUseDue}`, [token.org_id, token.id]);
+}
+
+export async function authenticate(client: PoolClient, authorization?: string): Promise<Token & { useDue: boolean }> {
   const invalid = new Problem(401, "invalid_token", "Bearer token is missing, invalid, expired or revoked", {
     "www-authenticate": "Bearer",
   });
@@ -60,13 +77,13 @@ export async function authenticate(client: PoolClient, authorization?: string): 
   // The bearer carries public UUID selectors. Before verification, only consult api_tokens
   // behind RLS. The route's org slug is never used to set the transaction's tenant.
   await setTenant(client, orgId!);
-  const { rows: [row] } = await client.query<Token & { token_hash: Buffer; usable: boolean }>(
-    `select id, org_id, token_hash, scopes, project_ids,
+  const { rows: [row] } = await client.query<Token & { token_hash: Buffer; usable: boolean; useDue: boolean }>(
+    `select id, org_id, token_hash, scopes, project_ids, ${tokenUseDue} as "useDue",
        revoked_at is null and expires_at > statement_timestamp() as usable
      from api_tokens where org_id = $1 and id = $2`,
     [orgId, tokenId],
   );
   const stored = row?.token_hash.length === 32 ? row.token_hash : dummyHash;
   if (!timingSafeEqual(sha256(secret!), stored) || !row?.usable) throw invalid;
-  return { id: row.id, org_id: row.org_id, scopes: row.scopes, project_ids: row.project_ids };
+  return { id: row.id, org_id: row.org_id, scopes: row.scopes, project_ids: row.project_ids, useDue: row.useDue };
 }

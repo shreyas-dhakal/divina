@@ -65,6 +65,8 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-02 (Medium): audit attribution is attacker-controlled through `confirmedBy`; CSV export is formula-injectable
 
+- Status: fixed with authenticated token attribution and formula-safe CSV cells. Fix commit `b008b71`. Regression commit `2281d2c` adds `apps/server/test/security-hardening.test.ts` coverage for both and verifies the chain across earlier rows.
+
 - Where: `apps/server/src/sync.ts:130-138` (`confirmedBy` accepts any single line up to 256 chars), `:236` (stored as `confirmed_by`), `migrations/0030_approval_audit.sql:260` (trigger uses `confirmed_by` as the audit actor), `:180-181` (any string matching `^(token|user|system):.+` becomes actor kind and id), `apps/server/src/audit.ts:73-76` (CSV cells only quote, they do not neutralise a leading `=`, `+`, `-`, `@`).
 - Reproduction: with a `sync:write` token, `PUT …/promises/forge/anchors` with `{"anchors":{"literals":["30"],"confirmed":true},"confirmedBy":"user:=HYPERLINK(\"http://evil.example\",\"x\")"}` produced the stored audit row `actor_kind=user, actor_id==HYPERLINK("http://evil.example","x"), action=anchors.revised`. A second call with `confirmedBy: "user:<any uuid>"` wrote an `anchors.revised` event attributed to that UUID as a human user. Opening the CSV export in a spreadsheet evaluates the formula.
 - Also observed: unconfirmed anchor revisions, `promise.created` and token-initiated changes are attributed to `system:operator` (the token id is not recorded) because the trigger has no token context. The attributable audit trail for CI-token writes is therefore partial.
@@ -73,12 +75,16 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-03 (Medium): counts-only impact is a contract-term oracle
 
+- Status: Fixed. Small counts are suppressed, proposals are limited to declared values, and a database-backed per-token, per-promise budget spans app instances. The typed client has matching decoder coverage. Fix commit `f52e8f5`. Regression commit `1f4454b` adds coverage in `apps/server/test/security-hardening.test.ts`.
+
 - Where: `apps/server/src/impact.ts:59-64, 112-135` (`POST /v1/orgs/:org/impact` accepts `proposed` values; `countImpact` returns exact `inScope` and `conflicting.count`).
 - Reproduction (real data: four accounts imported by CSV with `term.refund_window_days` = 7, 30, 30 and 5, the 5 outside scope): proposing `refund_window_days=7` returned `conflicting.count=2`, proposing `30` returned `1`, proposing `31` returned `3`, so the caller learns that exactly one in-scope account has a 7-day term and two have 30. Probing candidate values enumerates the distribution of any contract term; a count of 1 identifies a single customer's term when combined with a scope the caller already knows.
 - Impact: the design guarantee "counts only" holds for identities but not for values. Differencing between two requests is also unrestricted (no minimum cohort size, no per-token query budget beyond 600/min).
 - Fix: suppress or round counts below a floor (for example fewer than 5 report `"<5"`), cap the number of `proposed` queries per promise per token per hour, and consider removing arbitrary `proposed` keys outside the promise's own `value` keys.
 
 ### F-04 (Medium): rate limiting does not cover unauthenticated traffic
+
+- Status: Fixed. Address and organization-selector limits run before authentication and return `Retry-After`. Fix commit `820f7bf`. Regression commit `d513ed5` adds coverage in `apps/server/test/security-hardening.test.ts`.
 
 - Where: `apps/server/src/server.ts:126-127` and `audit.ts:40`: the limiter is keyed by token id and runs only after `authenticate` succeeds; limits are per process.
 - Reproduction: 1500 requests with a well-formed but wrong token all returned `401` (none `429`) in 336 ms through one pooled connection; each costs a transaction, a `set_config` and an `api_tokens` lookup.
@@ -87,12 +93,16 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-05 (Medium): tokens can do things design 7.5 reserves for human sessions
 
+- Status: Documented the M1 operator exception in design 7.5. Removing it is deferred until the web session flow supports operator writes. Commit `0887f83` and `apps/server/test/approvals.test.ts` cover the existing human-session boundary.
+
 - Where: `server.ts:208,222` (`admin` + `promises:write` create and edit promises, including `severity: block` and `enforce: true`, with `origin: api`, no approval); `accounts.ts:148` (`admin` imports account PII); `sync.ts:373` (`promises:write` alone may replace anchors).
 - Design 7.5: "Anything with a human decision (decide, edit promises, sources, tokens): session only, never a token". The README documents these as M1 "admin publish", so this is a documented divergence, not an accident, but the design table and the code now disagree and a leaked `admin` token is a full-write credential for a project.
 - Not found: any route that mints tokens or decides approvals with a token. `dvn_` bearers on human routes get `403 human_required` (matrix above and `approvals.test.ts`). A project-restricted token editing a promise shared by two projects changes it for both (cannot be demonstrated through the API today because only an owner can create the second anchor row).
 - Fix: either update design 7.5 to record `admin`/`promises:write` as M1-only operator scopes, or gate them behind a feature flag and plan their removal when the web app exists.
 
 ### F-06 (Medium): owner-role history rewrite is undetectable
+
+- Status: Documented the audit chain's trust boundary in design 7.5. External checkpoints and a keyed MAC held outside the database are deferred. Commit `0887f83` and `apps/server/test/approvals.test.ts` cover detection of local chain changes and deletion.
 
 - Where: `migrations/0030_approval_audit.sql` (`chain_audit_insert`, `verify_audit_chain`, `audit_heads`).
 - What is protected: row edits and deletes by anyone but the owner are blocked by triggers; modification of a row, deletion of the oldest row, deletion of the tail row and a changed checkpoint are each detected by `verify_audit_chain` (verified by the existing `approvals.test.ts` "detects changed and deleted rows").
@@ -101,6 +111,8 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 - Fix: periodically export `(org, seq, hash)` to storage the operator cannot write (object store with retention lock, or a signed transparency log), and optionally key the chain with an HMAC secret held outside the database.
 
 ### F-07 (Low): cross-project slug probe
+
+- Status: Fixed. For a project-restricted token, a slug conflict outside its accessible projects returns the ordinary promise-not-found problem. Fix commit `dcb4c76`. Regression commit `c588d7f` adds coverage in `apps/server/test/security-hardening.test.ts`.
 
 - Where: `promises.ts:138`. Reproduction: a token restricted to project `mobile` (`admin`, `promises:write`) posting a promise whose slug exists only in project `web` got `409 promise_exists`; a fresh slug got `201`. Same-org only; no cross-org effect.
 - Fix: return the same response for "exists in another project" as for success-then-conflict, or scope slugs per project.
@@ -114,15 +126,21 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-09 (Low): no statement timeout; DB connection held during outbound HTTP
 
+- Status: Fixed. Runtime connections have statement and idle transaction timeouts. Webhook jobs are leased in a short transaction and delivered after the connection is released. Fix commit `1717686`. Regression commit `df2a5d8` adds coverage in `apps/server/test/security-hardening.test.ts`.
+
 - `db.ts` sets no `statement_timeout`/`idle_in_transaction_session_timeout`. `countImpact` is O(promises x accounts) with up to 100 promises. `deliverNextWebhook` (`notify.ts:144`) holds a transaction, a pooled connection and a `for update` row lock while it waits up to 4 s on an admin-chosen HTTPS endpoint. Not measured under load.
 - Fix: set role-level timeouts (`alter role divina_app set statement_timeout = '10s'`) and deliver webhooks outside the transaction.
 
 ### F-10 (Low): unbounded growth
 
+- Status: Fixed. Maintenance prunes replay state, Markdown exports retain sync baselines, and each project has a configurable promise cap. Fix commit `213260c`. Regression commit `e31cc0c` adds coverage in `apps/server/test/security-hardening.test.ts`.
+
 - `GET …/export` runs read-write and inserts a snapshot row (`sync.ts` `rememberBase`) for every distinct project state, with the full promise list as JSON; `idempotency_keys`, `check_idempotency_keys` and `approval_idempotency_keys` have no expiry; no limit exists on promises per project, and export returns them all in one response.
 - Fix: TTL job, cap per project, paginate or stream the export.
 
 ### F-11 (Low): findings accept source-like text
+
+- Status: Fixed. Trimmed redacted excerpts are limited to one line and 120 UTF-8 bytes, and code fences and diff markers are rejected. Fix commit `6db4e13`. Regression commit `bac9873` adds coverage in `apps/server/test/security-hardening.test.ts`.
 
 - `findings.ts:75-77`: `reasons[].excerpt` (120 bytes) and `verdict` (2048 bytes) are client text; only strings starting with diff headers are rejected. Design 7.1 says source and changed lines never leave the client. A client bug or a hostile agent can still upload code.
 - Fix: drop `excerpt` from the wire format, or document it as untrusted and out of scope for the "no source" promise.
@@ -134,6 +152,8 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 - Status: Fixed in the bundle and verified with local PostgreSQL and Compose configuration validation. Container builds, startup and proxy routing await a Docker daemon.
 
 ### F-13 (Info)
+
+- Status: Fixed. Versioned timestamped signatures, encrypted webhook keys, API security headers, sanitized 5xx logging, and throttled token-use updates are covered. Fix commit `531024e`. Regression commit `3c805e3` adds coverage in `apps/server/test/security-hardening.test.ts`.
 
 - `approval_webhook_secrets.secret` stores the 32-byte signing key in plaintext (`0030_approval_audit.sql:57`); design 7.3 says the database holds only a `secret_ref`. Signatures have no timestamp, so a captured delivery can be replayed (the `x-divina-delivery` id allows receiver-side deduplication).
 - `x-divina-server-version` is sent on every response (`server.ts:97`); no `x-content-type-options`/HSTS headers (Caddy adds none); the global error handler returns generic bodies but never logs 5xx errors, so production failures are invisible.

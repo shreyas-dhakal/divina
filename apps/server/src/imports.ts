@@ -5,6 +5,7 @@ import {
 import type { PromiseRecord } from "@divina/spec";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { PoolClient, Pool } from "pg";
+import { setAuditActor } from "./audit.js";
 import { sha256, type Scope, type Token } from "./auth.js";
 import { setTenant, transaction } from "./db.js";
 import { fetchPublicDocument, FetchBlocked, type FetchPolicy } from "./fetch-source.js";
@@ -486,6 +487,7 @@ export function registerImports(
       const row = await loadCandidate(db, token, project, uuidParam(request));
       if (row.state !== "proposed") throw new Problem(409, "candidate_not_editable", `Candidate is ${row.state}`);
       const record = applyEdits(row.proposed, edits);
+      await setAuditActor(db, actorOf(token));
       await db.query(`update import_candidates set proposed = $4, edited_by = $5
         where org_id = $1 and project_id = $2 and id = $3`, [token.org_id, project, row.id, JSON.stringify(record), actorOf(token)]);
       return candidateBody((await loadCandidate(db, token, project, row.id)));
@@ -542,6 +544,7 @@ export function registerImports(
         const row = await loadCandidate(db, token, project, id);
         if (row.state === "rejected") return { status: 200, body: { candidate: candidateBody(row), replay: true } };
         if (row.state !== "proposed") throw new Problem(409, "candidate_not_rejectable", `Candidate is ${row.state}`);
+        await setAuditActor(db, actorOf(token));
         await db.query(`
           update import_candidates set state = 'rejected', reject_reason = $4, resolved_by_actor = $5, resolved_at = statement_timestamp()
           where org_id = $1 and project_id = $2 and id = $3`, [token.org_id, project, row.id, (b.reason as string).trim(), actorOf(token)]);

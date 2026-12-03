@@ -4,8 +4,8 @@ import Fastify, { LogController, type FastifyReply, type FastifyRequest, type Fa
 import Negotiator from "negotiator";
 import type { Pool, PoolClient } from "pg";
 import { registerApprovals } from "./approvals.js";
-import { authenticate, TokenLimiter, type Scope, type Token } from "./auth.js";
-import { assertRuntimeRole, transaction } from "./db.js";
+import { authenticate, recordTokenUse, TokenLimiter, type Scope, type Token } from "./auth.js";
+import { assertRuntimeRole, databaseCode, transaction } from "./db.js";
 import { registerFindings } from "./findings.js";
 import { invalid, Problem } from "./problem.js";
 import { etag, getPromise, listPromises, projectETag, writePromise } from "./promises.js";
@@ -16,7 +16,12 @@ import { listQuery, ORG_SLUG, PROJECT_SLUG, readRecord } from "./validation.js";
 
 const projectRoute = "/v1/orgs/:org/projects/:project";
 const promiseRoute = `${projectRoute}/promises`;
-const version = "0.1.0";
+const securityHeaders = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+};
 type RouteParams = { org: string; project: string; id?: string };
 type RouteRequest = FastifyRequest<{ Params: RouteParams }>;
 type OrgRequest = FastifyRequest<{ Params: { org: string } }>;
@@ -59,10 +64,18 @@ function problemBody(problem: Problem) {
 export async function buildServer(pool: Pool, options: {
   logger?: FastifyServerOptions["logger"];
   requestsPerMinute?: number;
+  preAuthPerAddress?: number;
+  preAuthPerOrg?: number;
+  trustProxy?: FastifyServerOptions["trustProxy"];
   imports?: ImportOptions;
 } = {}) {
   await assertRuntimeRole(pool);
+  const { rows: [tokenMetadata] } = await pool.query<{ writable: boolean }>(
+    "select has_column_privilege('public.api_tokens', 'last_used_at', 'UPDATE') as writable");
+  const addressLimiter = new TokenLimiter(options.preAuthPerAddress ?? 900, 60_000, "Address rate limit exceeded", 50_000);
+  const orgLimiter = new TokenLimiter(options.preAuthPerOrg ?? 6_000, 60_000, "Organization rate limit exceeded", 10_000);
   const app = Fastify({
+    trustProxy: options.trustProxy ?? (process.env.DIVINA_TRUST_PROXY?.split(",").map((entry) => entry.trim()).filter(Boolean) || false),
     logger: options.logger ?? true,
     logController: new LogController({ disableRequestLogging: true }),
     requestIdHeader: false,
@@ -82,6 +95,7 @@ export async function buildServer(pool: Pool, options: {
         `HTTP/1.1 ${problem.status} ${STATUS_CODES[problem.status]}`,
         "Connection: close",
         "Cache-Control: no-store",
+        ...Object.entries(securityHeaders).map(([name, value]) => `${name}: ${value}`),
         "Content-Type: application/problem+json",
         `Content-Length: ${Buffer.byteLength(body)}`,
         "\r\n" + body,
@@ -90,17 +104,23 @@ export async function buildServer(pool: Pool, options: {
     routerOptions: {
       maxParamLength: 400,
       onBadUrl(_path, _request, response) {
-        response.writeHead(400, { "content-type": "application/problem+json", "cache-control": "no-store" });
+        response.writeHead(400, { ...securityHeaders, "content-type": "application/problem+json", "cache-control": "no-store" });
         response.end(JSON.stringify(problemBody(new Problem(400, "invalid_request", "Malformed URL encoding"))));
       },
     },
   });
   app.removeContentTypeParser("text/plain");
-  app.addHook("onRequest", async (_request, reply) => {
-    reply.header("x-divina-format", "0").header("x-divina-server-version", version);
+  app.addHook("onRequest", async (request, reply) => {
+    reply.headers(securityHeaders).header("x-divina-format", "0");
+    if (request.protocol === "https") reply.header("strict-transport-security", "max-age=31536000");
+    addressLimiter.check(request.ip);
+    const org = (request.params as { org?: string } | undefined)?.org;
+    if (org && ORG_SLUG.test(org)) orgLimiter.check(org);
   });
   app.addHook("onResponse", async (request, reply) => {
-    app.log.info({ requestId: request.id, status: reply.statusCode }, "request");
+    const fields = { requestId: request.id, status: reply.statusCode };
+    if (reply.statusCode >= 500) app.log.error(fields, "request failed");
+    else app.log.info(fields, "request");
   });
   app.setErrorHandler((error, _request, reply) => {
     let problem: Problem;
@@ -118,14 +138,18 @@ export async function buildServer(pool: Pool, options: {
     throw new Problem(404, "not_found", "Route not found");
   });
   const limiter = new TokenLimiter(options.requestsPerMinute ?? 600);
-  const timer = setInterval(() => limiter.sweep(), 60_000).unref();
+  const timer = setInterval(() => {
+    addressLimiter.sweep();
+    orgLimiter.sweep();
+    limiter.sweep();
+  }, 60_000).unref();
   app.addHook("onClose", async () => clearInterval(timer));
 
-  const withOrg: WithOrg = (
+  const withOrg: WithOrg = async (
     request, scopes, work,
     readOnly = request.method === "GET" || request.method === "HEAD",
   ) => {
-    return transaction(pool, async (client) => {
+    const { result, token } = await transaction(pool, async (client) => {
       const token = await authenticate(client, request.headers.authorization);
       limiter.check(token.id);
       if (scopes.some((scope) => typeof scope === "string"
@@ -137,8 +161,14 @@ export async function buildServer(pool: Pool, options: {
       if (!ORG_SLUG.test(org)) invalid("org must be a valid organization slug");
       const orgRow = await client.query("select id from orgs where id = $1 and slug = $2", [token.org_id, org]);
       if (!orgRow.rowCount) throw new Problem(403, "tenant_forbidden", "Bearer token cannot access this organization");
-      return work(client, token);
+      return { result: await work(client, token), token };
     }, readOnly);
+    if (tokenMetadata?.writable && token.useDue) {
+      await transaction(pool, (client) => recordTokenUse(client, token)).catch((error: unknown) => {
+        app.log.warn({ requestId: request.id, code: databaseCode(error) }, "could not record token usage");
+      });
+    }
+    return result;
   };
 
   const withProject: WithProject = (request, scopes, work, readOnly) => {
@@ -193,14 +223,16 @@ export async function buildServer(pool: Pool, options: {
   });
 
   app.get<{ Params: RouteParams }>(`${projectRoute}/export`, async (request, reply) => {
+    const type = new Negotiator(request).mediaType(["application/json", "text/markdown"]);
     const result = await withProject(request, ["promises:read"], async (client, token, project) => {
-      const type = new Negotiator(request).mediaType(["application/json", "text/markdown"]);
       if (!type) throw new Problem(406, "not_acceptable", "Export supports application/json and text/markdown");
       const items = await listPromises(client, project);
-      const { baseHash, markdown } = await prepareExport(client, token, project, items);
+      const { baseHash, markdown, remember } = prepareExport(project, items);
       const body = type === "text/markdown" ? markdown() : JSON.stringify({ items });
-      return { body, type, baseHash, validator: etag(body) };
-    }, false);
+      const validator = etag(body);
+      if (type === "text/markdown" && !fresh(request, validator)) await remember(client, token);
+      return { body, type, baseHash, validator };
+    }, type !== "text/markdown");
     cacheHeaders(reply, result.validator);
     reply.header("vary", "accept").header(baseHashHeader, result.baseHash);
     if (fresh(request, result.validator)) return reply.code(304).send();

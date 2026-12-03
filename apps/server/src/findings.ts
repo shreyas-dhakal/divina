@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
 import { idempotent, registerAccounts } from "./accounts.js";
 import {
-  countImpact, impactLink, projectImpactMode, promiseRevisions, readPromiseIds, registerImpact, type Impact,
+  countImpact, impactLink, projectImpactSettings, promiseRevisions, readPromiseIds, registerImpact, suppressCount, type Impact,
 } from "./impact.js";
 import { invalid, Problem } from "./problem.js";
 import type { WithOrg, WithProject } from "./server.js";
@@ -73,8 +73,8 @@ function readFinding(input: unknown) {
       promiseId,
       reasons: match.reasons.map((input): Reason => {
         const reason = object(input, ["kind", "path", "anchor", "excerpt"]);
-        const excerpt = optionalText(reason.excerpt, "excerpt", 120);
-        if (excerpt && /^(?:diff --git |@@ |--- |\+\+\+ )/.test(excerpt.trimStart())) {
+        const excerpt = optionalText(reason.excerpt, "excerpt", 120)?.trim();
+        if (excerpt && /^(?:`{3,}|~{3,}|diff\b|@@|---|\+\+\+|index [a-f\d]+\.\.)/i.test(excerpt)) {
           invalid("excerpt must be redacted detector context");
         }
         return {
@@ -165,7 +165,7 @@ async function loadFindings(
   return rows;
 }
 
-function visibleFinding(finding: Finding, showImpact: boolean, mode: Impact["mode"], org: string): Finding {
+function visibleFinding(finding: Finding, showImpact: boolean, mode: Impact["mode"], floor: number, org: string): Finding {
   const { impact, ...details } = finding;
   if (!showImpact) return details;
   if (mode === "link-only") {
@@ -174,7 +174,11 @@ function visibleFinding(finding: Finding, showImpact: boolean, mode: Impact["mod
   }
   return {
     ...details,
-    impact,
+    impact: impact?.mode === "counts" ? { mode: "counts", promises: impact.promises.map((promise) => ({
+      ...promise,
+      accounts: { inScope: suppressCount(promise.accounts.inScope, floor) },
+      conflicting: { count: suppressCount(promise.conflicting.count, floor) },
+    })) } : impact,
   };
 }
 
@@ -189,10 +193,10 @@ export async function registerFindings(
   app.post<{ Params: Params }>(route, async (request, reply) => {
     const finding = await withProject(request, ["findings:write"], async (client, token, project) => {
       const input = readFinding(request.body);
-      const mode = await projectImpactMode(client, token.org_id, project);
+      const { mode, floor } = await projectImpactSettings(client, token.org_id, project);
       const id = await idempotent(client, token, request, `findings.create:${project}`, JSON.stringify(input), async () => {
         const revisions = await promiseRevisions(client, token.org_id, input.ids, project);
-        const impact = mode === "counts" ? await countImpact(client, token.org_id, revisions) : null;
+        const impact = mode === "counts" ? await countImpact(client, token.org_id, revisions, {}, floor) : null;
         const { rows: [created] } = await client.query<{ id: string }>(
           `insert into findings (org_id, project_id, repo, pr_ref, ref, head_sha, reported_by, via, severity, verdict, impact)
            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
@@ -209,7 +213,7 @@ export async function registerFindings(
       });
       const [stored] = await loadFindings(client, token.org_id, project, undefined, id);
       if (!stored) throw new Problem(404, "finding_not_found", "Finding not found");
-      return visibleFinding(stored, token.scopes.includes("impact:read"), mode, request.params.org);
+      return visibleFinding(stored, token.scopes.includes("impact:read"), mode, floor, request.params.org);
     });
     return reply.code(201).header("cache-control", "no-store")
       .header("location", `${route.replace(":org", request.params.org).replace(":project", request.params.project)}/${finding.id}`)
@@ -220,9 +224,9 @@ export async function registerFindings(
     const result = await withProject(request, ["findings:read"], async (client, token, project) => {
       const filters = readFilters(request.query);
       const rows = await loadFindings(client, token.org_id, project, filters);
-      const mode = await projectImpactMode(client, token.org_id, project);
+      const { mode, floor } = await projectImpactSettings(client, token.org_id, project);
       const items = rows.slice(0, filters.limit).map((row) =>
-        visibleFinding(row, token.scopes.includes("impact:read"), mode, request.params.org));
+        visibleFinding(row, token.scopes.includes("impact:read"), mode, floor, request.params.org));
       return { items, nextCursor: rows.length > filters.limit ? Buffer.from(items.at(-1)!.id).toString("base64url") : null };
     });
     return reply.header("cache-control", "no-store").send(result);
@@ -233,8 +237,8 @@ export async function registerFindings(
       if (!uuid.test(request.params.id!)) invalid("Finding id must be a UUID");
       const [stored] = await loadFindings(client, token.org_id, project, undefined, request.params.id);
       if (!stored) throw new Problem(404, "finding_not_found", "Finding not found");
-      const mode = await projectImpactMode(client, token.org_id, project);
-      return visibleFinding(stored, token.scopes.includes("impact:read"), mode, request.params.org);
+      const { mode, floor } = await projectImpactSettings(client, token.org_id, project);
+      return visibleFinding(stored, token.scopes.includes("impact:read"), mode, floor, request.params.org);
     });
     return reply.header("cache-control", "no-store").send(finding);
   });

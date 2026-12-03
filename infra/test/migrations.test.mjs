@@ -67,6 +67,11 @@ test("the packaged migration CLI works from another directory and reapplies runt
       await client.query(`set role ${role}`);
       assert.equal((await client.query("select has_function_privilege('public.approval_maintenance_orgs()', 'execute') as enabled")).rows[0].enabled, true);
       await client.query("select public.approval_maintenance_orgs()");
+      await client.query("select public.prune_server_replay_state()");
+      await client.query("select impact_count_floor, promise_limit from projects");
+      await client.query("update api_tokens set last_used_at = statement_timestamp() where false");
+      await client.query("select org_id, token_id, promise_id, hour, used from impact_preview_budget");
+      await client.query("update impact_preview_budget set used = 1 where false");
       await client.query("select id, org_id, token_hash, scopes, project_ids, expires_at, revoked_at, created_by from api_tokens");
       await client.query("select org_id, user_id, secret_hash, revoked_at, expires_at from approval_sessions");
       for (const statement of [
@@ -75,6 +80,12 @@ test("the packaged migration CLI works from another directory and reapplies runt
         "update api_tokens set scopes = array['admin']",
         "insert into api_tokens (created_by) values (null)",
         "delete from api_tokens",
+        "update projects set impact_count_floor = 0",
+        "update impact_preview_budget set hour = statement_timestamp()",
+        "delete from impact_preview_budget",
+        "delete from idempotency_keys",
+        "delete from check_idempotency_keys",
+        "delete from approval_idempotency_keys",
         "select * from users",
         "insert into users default values",
         "update users set email = null",

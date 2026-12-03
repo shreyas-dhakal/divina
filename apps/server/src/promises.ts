@@ -1,5 +1,6 @@
 import type { Anchors, PromiseRecord } from "@divina/spec";
 import type { PoolClient } from "pg";
+import { setAuditActor } from "./audit.js";
 import { sha256, type Token } from "./auth.js";
 import { renderSection } from "./markdown.js";
 import { Problem } from "./problem.js";
@@ -124,6 +125,9 @@ export async function writePromise(
     }
   }
 
+  const actor = `token:${token.id}`;
+  await setAuditActor(client, actor);
+  if (create) await client.query("select pg_advisory_xact_lock(184303, hashtext($1))", [project]);
   const query = create
     ? `insert into promises (org_id, slug) values ($1, $2)
        on conflict (org_id, slug) do nothing returning id, current_rev`
@@ -135,10 +139,22 @@ export async function writePromise(
     query, create ? [token.org_id, record.id] : [token.org_id, record.id, project],
   );
   if (!identity) {
-    if (create) throw new Problem(409, "promise_exists", "A promise with this id already exists in the organization");
+    if (create) {
+      const visible = token.project_ids === null || (await client.query(`
+        select 1 from promises p join promise_anchors a on a.org_id = p.org_id and a.promise_id = p.id
+        where p.org_id = $1 and p.slug = $2 and p.status = 'active' and a.project_id = any($3::uuid[]) limit 1`,
+        [token.org_id, record.id, token.project_ids])).rowCount;
+      if (visible) throw new Problem(409, "promise_exists", "A promise with this id already exists in the organization");
+    }
     throw new Problem(404, "promise_not_found", "Active promise not found in this project");
   }
-  const actor = `token:${token.id}`;
+  if (create) {
+    const { rows: [capacity] } = await client.query<{ full: boolean }>(`
+      select count(distinct a.promise_id) >= p.promise_limit as full
+      from projects p left join promise_anchors a on a.org_id = p.org_id and a.project_id = p.id
+      where p.org_id = $1 and p.id = $2 group by p.promise_limit`, [token.org_id, project]);
+    if (capacity?.full) throw new Problem(409, "project_promise_limit", "Project promise limit reached");
+  }
   await client.query(`
     insert into promise_revisions
       (org_id, promise_id, rev, promise, value, scope, source, severity, enforce, enforce_specified,

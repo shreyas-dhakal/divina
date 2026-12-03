@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runApprovalMaintenance } from "../src/approvals.js";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
@@ -53,6 +53,9 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
   }
 
   beforeAll(async () => {
+    // The fixture controls delivery through an injected notifier.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.stubEnv("DIVINA_WEBHOOK_ENCRYPTION_KEY", randomBytes(32).toString("base64url"));
     const url = new URL(databaseUrl!);
     const password = randomBytes(15).toString("hex");
     control = new Pool({ connectionString: url.href });
@@ -90,7 +93,9 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
   }, 20_000);
 
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await app?.close();
+    vi.useRealTimers();
     await pool?.end();
     await owner?.end();
     if (control) {

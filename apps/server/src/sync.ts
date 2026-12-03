@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { parsePromisesMarkdown, type Anchors, type PromiseRecord } from "@divina/spec";
+import { setAuditActor } from "./audit.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { PoolClient } from "pg";
 import { sha256, type Scope, type Token } from "./auth.js";
@@ -48,8 +49,9 @@ function businessSnapshot(records: HostedPromise[]): Snapshot {
 // Stored in the existing response ledger. The leading space reserves this
 // namespace away from public Idempotency-Key values. A reader and a sync writer
 // can use distinct credentials, so base lookup is scoped to the project/tenant.
-async function rememberBase(client: PoolClient, token: Token, project: string, snapshot: Snapshot): Promise<string> {
+async function rememberBase(client: PoolClient, token: Token, project: string, snapshot: Snapshot): Promise<void> {
   const baseHash = hash([project, snapshot]);
+  await client.query("select pg_advisory_xact_lock(184304, hashtext($1))", [baseHash]);
   await client.query(`
     insert into idempotency_keys (org_id, project_id, token_id, key, request_hash, response)
     select $1, $2, $3, $4, $5, $6
@@ -59,12 +61,11 @@ async function rememberBase(client: PoolClient, token: Token, project: string, s
     )
     on conflict (project_id, token_id, key) do nothing`,
     [token.org_id, project, token.id, ` sync-base:${baseHash}`, Buffer.from(baseHash, "hex"), JSON.stringify(snapshot)]);
-  return baseHash;
 }
 
-export async function prepareExport(client: PoolClient, token: Token, project: string, records: HostedPromise[]) {
+export function prepareExport(project: string, records: HostedPromise[]) {
   const snapshot = businessSnapshot(records);
-  const baseHash = await rememberBase(client, token, project, snapshot);
+  const baseHash = hash([project, snapshot]);
   function markdown(): string {
     const sections = records.map((record, i) => {
       const marker = `<!-- divina:sync rev=${record.meta.rev} base=${hash(snapshot[i]![1].fields).slice(0, 12)} -->`;
@@ -72,7 +73,7 @@ export async function prepareExport(client: PoolClient, token: Token, project: s
     });
     return ["# Promises", ...sections].join("\n\n") + "\n";
   }
-  return { baseHash, markdown };
+  return { baseHash, markdown, remember: (client: PoolClient, token: Token) => rememberBase(client, token, project, snapshot) };
 }
 
 async function readBase(client: PoolClient, token: Token, project: string, baseHash: string): Promise<Snapshot | undefined> {
@@ -235,6 +236,7 @@ async function addAnchorRevision(
   const confirmed = anchors?.confirmed ?? false;
   const confirmedBy = confirmed ? provenance.confirmedBy ?? actor : null;
   const repoSha = provenance.repoSha ?? null;
+  await setAuditActor(client, actor);
   await client.query(`
     insert into promise_anchors (org_id, promise_id, project_id, rev, anchors, confirmed, confirmed_by, repo_sha, created_at)
     values ($1, $2, $3, $4, $5, $6, $7, $8, statement_timestamp())`,

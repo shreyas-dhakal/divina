@@ -1,12 +1,14 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { HostedClient, HostedError, resolveConfig } from "@divina/remote-store";
 import type { PromiseRecord } from "@divina/spec";
 import { Pool } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { runApprovalMaintenance } from "../src/approvals.js";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
-import { installRuntimeGrants } from "./runtime-grants.js";
+import { WebhookNotifier } from "../src/notify.js";
 import { buildServer } from "../src/server.js";
+import { installRuntimeGrants } from "./runtime-grants.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl && process.env.CI) throw new Error("DATABASE_URL is required for HostedClient tests in CI");
@@ -51,6 +53,9 @@ describe.skipIf(!databaseUrl)("HostedClient against the hosted server and Postgr
   }
 
   beforeAll(async () => {
+    // The fixture controls delivery through an injected notifier.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.stubEnv("DIVINA_WEBHOOK_ENCRYPTION_KEY", randomBytes(32).toString("base64url"));
     const connection = new URL(databaseUrl!);
     const password = randomBytes(24).toString("hex");
     control = new Pool({ connectionString: connection.href });
@@ -90,7 +95,9 @@ describe.skipIf(!databaseUrl)("HostedClient against the hosted server and Postgr
   }, 20_000);
 
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await server?.close();
+    vi.useRealTimers();
     await runtime?.end();
     await owner?.end();
     if (control) {
@@ -141,7 +148,7 @@ describe.skipIf(!databaseUrl)("HostedClient against the hosted server and Postgr
     expect(await agent.getImpact([id])).toEqual({
       mode: "link-only", url: "/v1/orgs/acme/impact?promises=" + id,
     });
-    await owner.query("update projects set impact_exposure = 'counts' where id = $1", [projectId]);
+    await owner.query("update projects set impact_exposure = 'counts', impact_count_floor = 0 where id = $1", [projectId]);
 
     const expected = {
       mode: "counts", promises: [{ id, accounts: { inScope: 1 }, conflicting: { count: 1 }, warnings: [] }],
@@ -193,5 +200,43 @@ describe.skipIf(!databaseUrl)("HostedClient against the hosted server and Postgr
     }
     expect(await admin.exportAuditCsv()).toContain("approval.requested");
     expect(await admin.verifyAudit()).toEqual({ valid: true });
+  });
+
+  it("decodes suppressed impact at the default floor", async () => {
+    await owner.query("update projects set impact_exposure = 'counts', impact_count_floor = default where id = $1", [projectId]);
+    const expected = {
+      mode: "counts", promises: [{ id, accounts: { inScope: "<5" }, conflicting: { count: "<5" }, warnings: [] }],
+    };
+    expect(await agent.getImpact([id])).toEqual(expected);
+    expect(await orgImpact.getOrgImpact([id])).toEqual(expected);
+    expect(await orgImpact.previewOrgImpact({ promiseIds: [id], proposed: { [id]: { refund_window_days: 45 } } }))
+      .toEqual(expected);
+  });
+
+  it("configures a signing key and requests a decision whose webhook carries a v1 signature", async () => {
+    const secret = randomBytes(32);
+    const target = "https://hooks.example.test/approval";
+    expect(await admin.setApprovalWebhookSecret(secret.toString("base64url"))).toEqual({ configured: true });
+    expect(await admin.putApprovalRouting({ owner: null, webhookUrl: target })).toMatchObject({ webhookUrl: target });
+    const approval = await agent.requestDecision({
+      promiseId: id, summary: "Review this webhook delivery.", prUrl: "https://github.com/acme/web/pull/13",
+    });
+    const deliveries: { target: string; body: Buffer; headers: Record<string, string> }[] = [];
+    const notifier = new WebhookNotifier(async () => ["93.184.216.34"], async (destination, _address, body, headers) => {
+      deliveries.push({ target: destination.href, body, headers });
+      return 204;
+    });
+    await runApprovalMaintenance(runtime, notifier);
+    expect(deliveries).toHaveLength(1);
+    const [delivery] = deliveries;
+    expect(delivery!.target).toBe(target);
+    const { body, headers } = delivery!;
+    expect(JSON.parse(body.toString())).toMatchObject({ event: "requested", approvalId: approval.id });
+    expect(headers["x-divina-delivery"]).toMatch(/^[a-f0-9-]{36}$/);
+    const signature = /^t=(\d+),v1=([a-f0-9]{64})$/.exec(headers["x-divina-signature"] ?? "");
+    expect(signature).not.toBeNull();
+    expect(Math.abs(Number(signature![1]) - Date.now() / 1000)).toBeLessThanOrEqual(300);
+    expect(signature![2]).toBe(createHmac("sha256", secret)
+      .update(`${signature![1]}.${headers["x-divina-delivery"]}.`).update(body).digest("hex"));
   });
 });

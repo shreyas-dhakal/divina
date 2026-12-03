@@ -103,6 +103,7 @@ describe.skipIf(!databaseUrl)("findings and account impact with PostgreSQL", () 
     readerOnly = await issueToken(owner, acmeId, projectId, ["findings:read"]);
     await owner.query("insert into projects (org_id, slug) values ($1, 'public-web')", [acmeId]);
     await owner.query("update projects set impact_exposure = 'counts' where id = $1", [projectId]);
+    await owner.query("update projects set impact_count_floor = 0 where id = any($1::uuid[])", [[projectId, foreignProjectId]]);
     for (const [orgId, id] of [[acmeId, projectId], [otherId, foreignProjectId]]) {
       for (const [slug, scope, value] of [
         ["annual", { plan: "annual" }, { refund_window_days: 30 }],

@@ -23096,12 +23096,13 @@ function decodeHostedPromise(value) {
   const { meta, ...record } = fields;
   return { ...validatePromiseRecord(record), meta };
 }
+var publicCount = (value) => typeof value === "string" && /^<[1-9][0-9]{0,9}$/.test(value) ? value : count(value);
 var counts = shape({
   mode: choice("counts"),
   promises: array(shape({
     id: string,
-    accounts: shape({ inScope: count }),
-    conflicting: shape({ count }),
+    accounts: shape({ inScope: publicCount }),
+    conflicting: shape({ count: publicCount }),
     warnings: array(string)
   }))
 });
