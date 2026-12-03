@@ -293,9 +293,10 @@ describe("approved exceptions", () => {
   });
 
   it("fails closed when the server is unreachable", async () => {
-    const url = divina.url;
-    await divina.close();
-    divina = await startMockDivina(); // a fresh server on another port, so the old address refuses connections
+    // Port 1 is reserved (tcpmux) and nothing listens on it, so the connection is refused every time.
+    // (An earlier version closed the mock and started another, hoping the old port would stay free; the
+    // OS can hand the same port straight back, which made this test pass or fail by runner.)
+    const url = "http://127.0.0.1:1";
     const { report } = await reviewWith(url);
     expect(report.shouldFail).toBe(true);
     expect(report.exceptionLookupError).toBeDefined();
