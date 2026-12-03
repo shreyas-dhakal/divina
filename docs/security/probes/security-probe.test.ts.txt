@@ -1,0 +1,196 @@
+import { randomBytes, randomUUID, createHash } from "node:crypto";
+import { Pool } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { bootstrap, issueToken } from "../src/bootstrap.js";
+import { migrate } from "../src/migrate.js";
+import { buildServer } from "../src/server.js";
+import { WebhookNotifier, webhookTarget } from "../src/notify.js";
+
+const databaseUrl = process.env.DATABASE_URL;
+const ignore = (): void => {};
+const say = (...a: unknown[]) => console.log("PROBE", ...a);
+
+describe.skipIf(!databaseUrl)("probes", () => {
+  const suffix = randomBytes(6).toString("hex");
+  const db = `divina_probe_${suffix}`;
+  const role = `divina_probe_${suffix}`;
+  let control: Pool, owner: Pool, pool: Pool, app: Awaited<ReturnType<typeof buildServer>>, url: URL;
+  let A: Awaited<ReturnType<typeof bootstrap>>, B: Awaited<ReturnType<typeof bootstrap>>;
+  const send = (method: any, u: string, token: string | null, payload?: any, headers: Record<string, string> = {}) =>
+    app.inject({ method, url: u, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, payload });
+
+  beforeAll(async () => {
+    url = new URL(databaseUrl!);
+    const password = randomBytes(15).toString("hex");
+    control = new Pool({ connectionString: url.href }); control.on("error", ignore);
+    await control.query(`create database ${db}`);
+    await control.query(`create role ${role} login password '${password}'`);
+    url.pathname = `/${db}`;
+    owner = new Pool({ connectionString: url.href }); owner.on("error", ignore);
+    await migrate(owner);
+    // Mirror infra/scripts/init-postgres.sh: default privileges grant full DML on every table.
+    await owner.query(`grant usage on schema public to ${role};
+      grant select, insert, update, delete on all tables in schema public to ${role};
+      grant usage, select on all sequences in schema public to ${role};
+      revoke execute on function approval_maintenance_orgs() from ${role}`);
+    const u = new URL(url); u.username = role; u.password = password;
+    pool = new Pool({ connectionString: u.href, max: 1 }); pool.on("error", ignore);
+    app = await buildServer(pool, { logger: false });
+    const all = ["promises:read", "promises:write", "admin", "findings:write", "findings:read", "impact:read", "approvals:request", "sync:write"] as const;
+    A = await bootstrap(owner, "acme", "web", [...all]);
+    B = await bootstrap(owner, "other", "web", [...all]);
+  }, 30_000);
+  afterAll(async () => {
+    await app?.close(); await pool?.end(); await owner?.end();
+    await control?.query(`drop database ${db} with (force)`); await control?.query(`drop role ${role}`); await control?.end();
+  });
+
+  const record = (id: string, extra: object = {}) => ({ id, promise: "Refunds in 30 days.", source: "Terms 4", severity: "review", ...extra });
+
+  it("P1 ReDoS timing", async () => {
+    const t0 = performance.now();
+    const r = await send("POST", "/v1/orgs/acme/projects/web/sync/import", A.token,
+      "## a" + " ".repeat(60_000) + "x\n", { "content-type": "text/markdown" });
+    say("markdown import 60KB whitespace line:", r.statusCode, (performance.now() - t0).toFixed(0), "ms");
+    const t1 = performance.now();
+    const r2 = await send("POST", "/v1/orgs/acme/projects/web/promises", A.token,
+      record("redos", { promise: "x" + " ".repeat(30_000) + "x" }));
+    say("POST promise with 30KB whitespace run:", r2.statusCode, (performance.now() - t1).toFixed(0), "ms");
+  }, 60_000);
+
+  it("P2 audit actor forgery via confirmedBy", async () => {
+    expect((await send("POST", "/v1/orgs/acme/projects/web/promises", A.token, record("forge"))).statusCode).toBe(201);
+    const fake = `user:=HYPERLINK("http://evil.example","x")`;
+    const body = { anchors: { literals: ["30"], confirmed: true }, confirmedBy: fake };
+    const r = await send("PUT", "/v1/orgs/acme/projects/web/promises/forge/anchors", A.token, body, { "if-match": '"1"' });
+    say("anchor put", r.statusCode, r.body);
+    const { rows } = await owner.query("select seq, actor_kind, actor_id, action from audit_events where org_id=$1 order by seq", [A.orgId]);
+    say("audit rows", JSON.stringify(rows));
+    const uid = randomUUID();
+    await send("PUT", "/v1/orgs/acme/projects/web/promises/forge/anchors", A.token,
+      { anchors: { literals: ["31"], confirmed: true }, confirmedBy: `user:${uid}` }, { "if-match": '"2"' });
+    const r2 = await owner.query("select actor_kind, actor_id, action from audit_events where org_id=$1 and actor_id=$2", [A.orgId, uid]);
+    say("forged human attribution", JSON.stringify(r2.rows));
+  });
+
+  it("P3 impact differencing", async () => {
+    await owner.query("update projects set impact_exposure='counts' where org_id=$1", [A.orgId]);
+    const wide = await issueToken(owner, A.orgId, null, ["admin", "promises:write", "impact:read", "findings:write", "findings:read"]);
+    await send("POST", "/v1/orgs/acme/projects/web/promises", A.token,
+      record("refund", { scope: { plan: "annual" }, value: { refund_window_days: 30 } }));
+    const csv = "id,plan,term.refund_window_days\nc1,annual,7\nc2,annual,30\nc3,annual,30\nc4,monthly,5\n";
+    const imp = await send("POST", "/v1/orgs/acme/accounts/import", wide, csv, { "content-type": "text/csv" });
+    say("import", imp.statusCode, imp.body);
+    for (const v of [7, 30, 31]) {
+      const r = await send("POST", "/v1/orgs/acme/impact", wide, { promiseIds: ["refund"], proposed: { refund: { refund_window_days: v } } });
+      say(`proposed refund_window_days=${v}`, r.body);
+    }
+    const g = await send("GET", "/v1/orgs/acme/impact?promises=refund,nope", wide);
+    say("org impact unknown slug", g.statusCode, g.body);
+    const g2 = await send("GET", "/v1/orgs/acme/impact?promises=refund", wide);
+    say("org impact", g2.body);
+  });
+
+  it("P4 unauthenticated flood is not limited", async () => {
+    const codes = new Map<number, number>();
+    const bad = `dvn_${randomUUID()}.${A.orgId}.${randomBytes(32).toString("base64url")}`;
+    const t = performance.now();
+    for (let i = 0; i < 1500; i++) { const r = await send("GET", "/v1/orgs/acme/projects/web/promises", bad); codes.set(r.statusCode, (codes.get(r.statusCode) ?? 0) + 1); }
+    say("1500 bad-token requests", JSON.stringify([...codes]), (performance.now() - t).toFixed(0), "ms");
+  }, 60_000);
+
+  it("P6 project-restricted create probes slug existence", async () => {
+    await owner.query("insert into projects (org_id, slug) values ($1, 'mobile')", [A.orgId]);
+    const pid = (await owner.query("select id from projects where org_id=$1 and slug='mobile'", [A.orgId])).rows[0].id;
+    const t = await issueToken(owner, A.orgId, pid, ["promises:write", "admin"]);
+    const r = await send("POST", "/v1/orgs/acme/projects/mobile/promises", t, record("refund"));
+    say("mobile-only token creating slug that exists in project web:", r.statusCode, r.body);
+    const r2 = await send("POST", "/v1/orgs/acme/projects/mobile/promises", t, record("nonexistent-xyz"));
+    say("fresh slug:", r2.statusCode);
+  });
+
+  it("P7 RLS and function inventory", async () => {
+    const tables = (await owner.query(`select c.relname, c.relrowsecurity, c.relforcerowsecurity,
+      exists(select from information_schema.columns k where k.table_schema='public' and k.table_name=c.relname and k.column_name='org_id') as has_org,
+      (select count(*) from pg_policy p where p.polrelid=c.oid) as policies
+      from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' order by 1`)).rows;
+    say("tables", JSON.stringify(tables.filter((t) => !t.relrowsecurity || !t.relforcerowsecurity || !t.has_org)));
+    const funcs = (await owner.query(`select p.proname, p.prosecdef, p.proacl::text, pg_get_userbyid(p.proowner) as owner from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prokind='f'`)).rows;
+    say("functions", JSON.stringify(funcs));
+    // as app role, no tenant: every tenant table is empty
+    const empty: string[] = [];
+    for (const t of tables.filter((x) => x.has_org)) {
+      const c = await pool.query(`select count(*)::int as n from ${t.relname}`);
+      if (c.rows[0].n !== 0) empty.push(`${t.relname}:${c.rows[0].n}`);
+    }
+    say("tables visible without tenant:", JSON.stringify(empty));
+    // as app role, tenant B: can't see A rows in any table; try inserts
+    const leaks: string[] = [];
+    const c = await pool.connect();
+    try {
+      await c.query("begin"); await c.query("select set_config('app.org_id',$1,true)", [B.orgId]);
+      for (const t of tables.filter((x) => x.has_org)) {
+        const r = await c.query(`select count(*)::int n from ${t.relname} where org_id=$1`, [A.orgId]);
+        if (r.rows[0].n) leaks.push(`${t.relname}:${r.rows[0].n}`);
+      }
+      await c.query("rollback");
+    } finally { c.release(); }
+    say("cross-tenant rows visible to B:", JSON.stringify(leaks));
+    // pool contamination
+    await send("GET", "/v1/orgs/acme/projects/web/promises", A.token);
+    say("setting after request on same connection:", JSON.stringify((await pool.query("select current_setting('app.org_id', true) as v")).rows[0]));
+    // verify_audit_chain across tenants & definer functions callable by app role
+    const v = await pool.query("select verify_audit_chain($1) as v", [A.orgId]);
+    say("verify_audit_chain(A) w/o tenant ->", JSON.stringify(v.rows[0]));
+    const ap = await pool.query("select has_function_privilege(current_user, 'append_audit_event(uuid,text,text,text,text,jsonb)', 'execute') as e, has_function_privilege(current_user,'approval_maintenance_orgs()','execute') as m");
+    say("app can exec definer fns", JSON.stringify(ap.rows[0]));
+    // forging audit rows directly as the app role (needs SQL exec; shows DB-level defence)
+    const f = await pool.connect();
+    try {
+      await f.query("begin");
+      await f.query("insert into audit_events (org_id, actor_kind, actor_id, action, subject_kind, subject_id) values ($1,'user','x','forged','p','p')", [A.orgId]).then(() => say("app role CAN insert audit_events for any org with no tenant set"), (e) => say("insert audit rejected", e.message));
+      await f.query("rollback");
+    } finally { f.release(); }
+  });
+
+  it("P8 owner rewrites audit history", async () => {
+    const before = (await owner.query("select verify_audit_chain($1) v", [A.orgId])).rows[0].v;
+    const n = (await owner.query("select count(*)::int n from audit_events where org_id=$1", [A.orgId])).rows[0].n;
+    await owner.query("alter table audit_events disable trigger audit_events_no_update");
+    await owner.query("update audit_events set actor_id='mallory' where org_id=$1 and seq=(select min(seq) from audit_events where org_id=$1)", [A.orgId]);
+    const tampered = (await owner.query("select verify_audit_chain($1) v", [A.orgId])).rows[0].v;
+    // recompute chain
+    await owner.query(`do $$ declare r record; prev bytea := null; begin
+      for r in select * from audit_events where org_id='${A.orgId}' order by seq loop
+        update audit_events set prev_hash = prev, hash = digest(coalesce(prev,''::bytea) || convert_to(audit_canonical(audit_events), 'UTF8'),'sha256') where org_id=r.org_id and seq=r.seq;
+        select hash into prev from audit_events where org_id=r.org_id and seq=r.seq;
+      end loop; end $$`);
+    await owner.query("update audit_heads set (seq, hash) = (select seq, hash from audit_events where org_id=$1 order by seq desc limit 1) where org_id=$1", [A.orgId]);
+    const rewritten = (await owner.query("select verify_audit_chain($1) v", [A.orgId])).rows[0].v;
+    say(`events=${n} before=${before} after-tamper=${tampered} after-owner-rechain=${rewritten}`);
+    await owner.query("alter table audit_events enable trigger audit_events_no_update");
+  });
+
+  it("P10 nesting and shapes", async () => {
+    const deep = '{"anchors":' + '{"a":'.repeat(9000) + "1" + "}".repeat(9000) + "}";
+    const r = await send("PUT", "/v1/orgs/acme/projects/web/promises/forge/anchors", A.token, deep, { "content-type": "application/json", "if-match": '"3"' });
+    say("deep nesting anchors:", r.statusCode, r.body.slice(0, 150));
+    const r2 = await send("GET", "/healthz", null);
+    say("healthz after", r2.statusCode);
+    const r3 = await send("POST", "/v1/orgs/acme/projects/web/promises", A.token, "{bad", { "content-type": "application/json" });
+    say("malformed", r3.statusCode, r3.body);
+  });
+
+  it("P11 SSRF target filter", async () => {
+    const urls = ["https://127.0.0.1/", "https://0x7f.1/", "https://2130706433/", "https://[::ffff:127.0.0.1]/", "https://[::1]/",
+      "https://user:pw@example.com/", "https://example.com@127.0.0.1/", "https://localhost./", "https://a.internal/", "https://169.254.169.254/",
+      "https://[64:ff9b::7f00:1]/", "https://[2002:7f00:1::]/", "https://0177.0.0.1/", "https://example.com:8443/x", "https://100.64.0.1/", "https://[fe80::1]/",
+      "http://example.com/", "https://example.com\\@127.0.0.1/", "https://e.com/#x", "https://[::ffff:a00:1]/", "https://127.1/"];
+    say("webhookTarget", JSON.stringify(urls.map((u) => [u, !!webhookTarget(u)])));
+    const calls: string[] = [];
+    const n = new WebhookNotifier(async () => ["93.184.216.34", "10.0.0.5"], async (_t, a) => { calls.push(a); return 204; });
+    say("mixed public/private DNS answer", JSON.stringify(await n.send({ id: "1", target: "https://rebind.example.com/h", secret: Buffer.alloc(32), payload: {} })), calls.length);
+    const n2 = new WebhookNotifier(async () => ["::ffff:7f00:1"], async (_t, a) => { calls.push(a); return 204; });
+    say("mapped v6 answer", JSON.stringify(await n2.send({ id: "1", target: "https://rebind.example.com/h", secret: Buffer.alloc(32), payload: {} })));
+  });
+});
