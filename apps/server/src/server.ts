@@ -5,6 +5,7 @@ import Negotiator from "negotiator";
 import type { Pool, PoolClient } from "pg";
 import { authenticate, TokenLimiter, type Scope, type Token } from "./auth.js";
 import { assertRuntimeRole, transaction } from "./db.js";
+import { registerFindings } from "./findings.js";
 import { invalid, Problem } from "./problem.js";
 import { etag, getPromise, listPromises, projectETag, writePromise } from "./promises.js";
 import { anchorRevision, anchorRevisionHeader, baseHashHeader, prepareExport, registerSyncRoutes } from "./sync.js";
@@ -15,6 +16,16 @@ const promiseRoute = `${projectRoute}/promises`;
 const version = "0.1.0";
 type RouteParams = { org: string; project: string; id?: string };
 type RouteRequest = FastifyRequest<{ Params: RouteParams }>;
+type OrgRequest = FastifyRequest<{ Params: { org: string } }>;
+type RequiredScopes = readonly (Scope | readonly Scope[])[];
+export type WithOrg = <T>(
+  request: OrgRequest, scopes: RequiredScopes,
+  work: (client: PoolClient, token: Token) => Promise<T>, readOnly?: boolean,
+) => Promise<T>;
+export type WithProject = <T>(
+  request: RouteRequest, scopes: RequiredScopes,
+  work: (client: PoolClient, token: Token, project: string) => Promise<T>, readOnly?: boolean,
+) => Promise<T>;
 const bodyErrors: Record<number, [string, string]> = {
   400: ["invalid_request", "Malformed request or JSON body"],
   413: ["body_too_large", "Request body exceeds 64 KiB"],
@@ -106,11 +117,10 @@ export async function buildServer(pool: Pool, options: {
   const timer = setInterval(() => limiter.sweep(), 60_000).unref();
   app.addHook("onClose", async () => clearInterval(timer));
 
-  async function withProject<T>(
-    request: RouteRequest, scopes: readonly (Scope | readonly Scope[])[],
-    work: (client: PoolClient, token: Token, project: string) => Promise<T>,
+  const withOrg: WithOrg = (
+    request, scopes, work,
     readOnly = request.method === "GET" || request.method === "HEAD",
-  ): Promise<T> {
+  ) => {
     return transaction(pool, async (client) => {
       const token = await authenticate(client, request.headers.authorization);
       limiter.check(token.id);
@@ -119,12 +129,19 @@ export async function buildServer(pool: Pool, options: {
         : !scope.some((option) => token.scopes.includes(option)))) {
         throw new Problem(403, "insufficient_scope", "Bearer token lacks the required scope");
       }
-      const { org, project, id } = request.params;
+      const { org } = request.params;
       if (!ORG_SLUG.test(org)) invalid("org must be a valid organization slug");
-      if (!PROJECT_SLUG.test(project)) invalid("project must be a valid project slug");
-      if (id !== undefined && !PROJECT_SLUG.test(id)) invalid("id must be a valid promise slug");
       const orgRow = await client.query("select id from orgs where id = $1 and slug = $2", [token.org_id, org]);
       if (!orgRow.rowCount) throw new Problem(403, "tenant_forbidden", "Bearer token cannot access this organization");
+      return work(client, token);
+    }, readOnly);
+  };
+
+  const withProject: WithProject = (request, scopes, work, readOnly) => {
+    return withOrg(request, scopes, async (client, token) => {
+      const { project, id } = request.params;
+      if (!PROJECT_SLUG.test(project)) invalid("project must be a valid project slug");
+      if (id !== undefined && !PROJECT_SLUG.test(id)) invalid("id must be a valid resource identifier");
       const found = await client.query<{ id: string }>(
         "select id from projects where org_id = $1 and slug = $2", [token.org_id, project],
       );
@@ -135,7 +152,7 @@ export async function buildServer(pool: Pool, options: {
       if (!projectId) throw new Problem(404, "project_not_found", "Project not found");
       return work(client, token, projectId);
     }, readOnly);
-  }
+  };
 
   app.get("/healthz", async () => {
     try {
@@ -210,5 +227,6 @@ export async function buildServer(pool: Pool, options: {
   });
 
   app.register((routes) => registerSyncRoutes(routes, projectRoute, withProject));
+  app.register((routes) => registerFindings(routes, projectRoute, withOrg, withProject));
   return app;
 }
