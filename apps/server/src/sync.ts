@@ -6,7 +6,7 @@ import { sha256, type Scope, type Token } from "./auth.js";
 import { renderSection } from "./markdown.js";
 import { invalid, Problem } from "./problem.js";
 import { getPromise, listPromises } from "./promises.js";
-import { readRecord } from "./validation.js";
+import { readRecord, rejectLongWhitespace } from "./validation.js";
 
 export const baseHashHeader = "x-divina-base-hash";
 export const anchorRevisionHeader = "x-divina-anchor-revision";
@@ -102,6 +102,10 @@ function readMarkdown(markdown: string): PromiseRecord[] {
   if (badCharacter) {
     const line = markdown.slice(0, badCharacter.index).split("\n").length;
     throw new Problem(400, "invalid_promises_markdown", `PROMISES.md:${line}: Invalid character`);
+  }
+  const spaced = rejectLongWhitespace(markdown);
+  if (spaced) {
+    throw new Problem(400, "invalid_promises_markdown", `PROMISES.md:${spaced}: 256 or more consecutive whitespace characters`);
   }
   const { promises, errors } = parsePromisesMarkdown(markdown);
   if (errors.length) {
