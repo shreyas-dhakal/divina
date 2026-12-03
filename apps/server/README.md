@@ -106,6 +106,177 @@ An unrecognized base returns `409 unknown_base_hash` with the current hash in `X
 
 Both sync writes accept `Idempotency-Key` and use the 64 KiB request limit. JSON requests can include `repoSha` (a full Git commit SHA) and `confirmedBy` (the reported commit author). A new confirmed anchor revision records that provenance and appends an `anchors.confirmed` audit event. In the absence of an author, the authenticated token is recorded as the confirmer. Confirmation records what the repo reported.
 
+## Findings and account impact
+
+| Route | Required bearer access | Response |
+| --- | --- | --- |
+| `POST /v1/orgs/{org}/projects/{project}/findings` | `findings:write` for the project | `201`, a finding, and its `Location`. |
+| `GET /v1/orgs/{org}/projects/{project}/findings` | `findings:read` for the project | `{ items, nextCursor }` ordered newest first. Use the opaque `cursor` from `nextCursor`, which is `null` on the last page. Filters are `repo`, `pr_ref`, `ref`, `severity`, and `promise`. The default `limit` is 100 and the maximum is 500. |
+| `GET /v1/orgs/{org}/projects/{project}/findings/{id}` | `findings:read` for the project | The finding with that UUID. |
+| `POST /v1/orgs/{org}/accounts/import` | Organization-wide `admin` | `200` and `{ "imported": 4 }` for a four-row CSV. |
+| `GET /v1/orgs/{org}/projects/{project}/impact?promises=a,b,c` | `impact:read` for the project | Counts for current project promises when enabled, or a link-only response. Use this route for repository integrations. |
+| `GET /v1/orgs/{org}/impact?promises=a,b,c` | Organization-wide `impact:read` | Counts for current org promises. |
+| `POST /v1/orgs/{org}/impact` | Organization-wide `impact:read` | The same counts with an optional hypothetical override. |
+
+An organization-wide token has no project restriction. Bootstrap issues project-restricted tokens. Operators can issue organization-wide tokens using `issueToken(pool, orgId, null, scopes)` from the server bootstrap module.
+
+Apply migration 0020 and extend the runtime role's grants.
+
+```sql
+grant select on accounts, promise_account_scope, findings, finding_matches, check_idempotency_keys to divina_app;
+grant select (org_id, id, finding_id, status, requested_at) on approvals to divina_app;
+grant insert on accounts, findings, finding_matches, check_idempotency_keys to divina_app;
+grant update (display_name, attributes, synced_at) on accounts to divina_app;
+grant update (response) on check_idempotency_keys to divina_app;
+```
+
+### Finding payloads
+
+```json
+{
+  "repo": "acme/web",
+  "prRef": "acme/web#12",
+  "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "via": "action",
+  "severity": "review",
+  "verdict": "Check whether the annual refund terms still apply.",
+  "matches": [{
+    "promiseId": "refund-window-annual",
+    "reasons": [{"kind": "file", "path": "src/refunds.ts", "anchor": "**/refunds.ts", "excerpt": "[redacted]"}]
+  }]
+}
+```
+
+Send `repo` as `owner/name` and at least one of `prRef`, `ref`, or `headSha`. Use `action`, `agent`, or `cli` for `via` and `ok`, `info`, `review`, or `block` for the reported `severity`. The server derives `reportedBy` from the authenticated bearer as `token:<uuid>`. A finding records a client outcome. It has no effect on merge enforcement.
+
+Finding requests use JSON and are capped at 64 KiB. Each request supports up to 100 distinct project promise IDs and up to 20 reasons per match. Reason kinds are `file`, `symbol`, `key`, and `literal`. To omit paths and anchors, send an empty `reasons` array. Text fields are single-line UTF-8. The limits are 256 bytes for `repo`, `ref`, and `anchor`, 280 for `prRef`, 512 for `path`, 120 for the optional `excerpt`, and 2,048 for the optional `verdict`. A commit SHA is 40 or 64 hexadecimal characters.
+
+Send only detector metadata. If you include an excerpt, redact source content on the client and truncate the remaining line to 120 bytes. Describe verdicts in business terms. The server rejects unknown fields at every nesting level, including `diff`, `patch`, and `files`, and rejects oversized text. Clients must display verdicts and reason text as plain text and escape them for the destination. They are untrusted strings carried in JSON.
+
+A finding contains the submitted fields, `id`, `reportedBy`, `createdAt`, and `approvalState` (an array of linked `{ id, status }` records). Unset optional finding fields are `null`. Matches are sorted by promise ID and include the published `promiseRev` selected when the server accepted the report. The response includes the `impact` snapshot only with `impact:read` and applies the project's current exposure policy on every read. For each token and project, a repeated `Idempotency-Key` with the same report yields the original finding ID and its current representation. A different report under the same key returns `409`.
+
+### CSV format
+
+```csv
+id,display_name,plan,region,term.refund_window_days
+opaque-001,,annual,au,30
+```
+
+Use a `text/csv` body in UTF-8, with optional BOM, comma separators, LF or CRLF endings, and doubled quotes inside quoted cells. The body limit is 64 KiB with at most 1,000 data rows and 64 columns. Each cell is single-line and at most 512 bytes. The header must contain `id` and `plan`. Each row needs a unique nonempty `id` and nonempty `plan` without surrounding whitespace. The server upserts by `id` (stored as `external_ref`) within the org. Each row replaces its stored name and attributes. Omit `display_name` or leave it blank for opaque mode.
+
+Other columns are attributes with case-sensitive names and string values. Blank attribute cells are omitted. Names start with an ASCII letter or underscore, followed by up to 63 ASCII letters, digits, underscores, periods, or hyphens. The names `external_ref` and `contract_terms` are reserved. Prefix a contract term column with `term.` followed by a promise value key, such as `term.refund_window_days`. Each populated term cell contains a JSON scalar. For example, use `30` for a number, `true` for a boolean, or `"""enterprise"""` for a JSON string in CSV quoting. The stored term attribute is `contract_terms`, an object keyed by promise value key.
+
+The import is atomic. Reuse an `Idempotency-Key` with identical CSV bytes to replay its row count. Changing the CSV under the same key returns `409`. Both write endpoints accept 1 to 128 visible ASCII characters for the key.
+
+### Impact responses and privacy
+
+Accept up to 100 distinct promise slugs. Scope keys match account attributes by case-sensitive equality. All keys must match and a promise with no scope covers all accounts. A scope key absent from all tenant accounts produces a warning regardless of the requested scope value. An explicit stored commitment includes the account. An explicit exclusion removes it. For an in-scope account, a stored explicit contract term takes precedence over the same CSV term key. An account contributes one conflict if at least one existing term differs from the matching promise value. A missing term contributes no conflict.
+
+The optional JSON `POST` body has shape `{ "promiseIds": ["refund-window-annual"], "proposed": { "refund-window-annual": { "refund_window_days": 14 } } }`. Proposed keys overlay the current promise value for that request. The body is capped at 64 KiB. Each requested promise may supply up to 64 proposed keys using attribute-name syntax. String values are capped at 512 bytes.
+
+```json
+{
+  "mode": "counts",
+  "promises": [{
+    "id": "refund-window-annual",
+    "accounts": {"inScope": 412},
+    "conflicting": {"count": 3},
+    "warnings": []
+  }]
+}
+```
+
+Entries follow request order. An unmapped key produces a warning such as `scope key plan has no matching account attribute`. Project-scoped reports and count lookups use published promises with anchors belonging to that project.
+
+Projects default to `projects.impact_exposure = 'link-only'`. Keep that setting for public repositories to suppress all counts, including small counts. A trusted database operator can opt a private project into `counts`. In link-only mode, the project route and finding snapshot return `{ "mode": "link-only", "url": "/v1/orgs/acme/impact?promises=refund-window-annual" }`. The URL is relative to the hosted server and requires organization-wide `impact:read`. Render just the link in public comments. A finding with zero matches has `impact: null` in link-only mode. Findings created in link-only mode have no stored counts, so switching to counts leaves their snapshots `null`. Org-wide counts are for authenticated internal use.
+
+Machine tokens receive finding metadata and, with `impact:read`, counts or a link. The admin import returns only the number of rows processed. These endpoints expose zero account identifiers, names, individual attributes, or contract terms to any bearer, including admin tokens. Account identity views belong to the separately authenticated UI.
+
+## Approval routing and audit (M5)
+
+An agent or CI can request a decision when a PR intentionally conflicts with a promise. The server resolves the active promise within the requested project, captures its revision, source citation and account counts, and routes the approval to a human. Send promise fields and PR metadata in requests. Keep diffs, source files and sensitive contract text out of summaries.
+
+### Credentials and runtime grants
+
+Machine requests use `Authorization: Bearer dvn_…` with `approvals:request`. Human routes use an opaque session bearer `Authorization: Bearer dvs_<org-uuid>.<32-random-bytes-in-base64url>`. The API stores and compares the SHA-256 hash of the complete bearer value and checks the user's current membership and the session expiry on each call. A trusted identity service or database operator provisions sessions after identifying the user. Subject and org IDs come from an existing `memberships` row. For example, the operator can bind `org_id` and `user_id` as psql variables and run the following query to generate a one-hour session. Deliver the returned bearer through a secure channel. Set `revoked_at` to revoke it.
+
+```sql
+with credential as (
+  select m.org_id, m.user_id, 'dvs_' || m.org_id || '.' ||
+    rtrim(translate(encode(gen_random_bytes(32), 'base64'), '+/', '-_'), '=') as bearer
+  from memberships m where m.org_id = :'org_id'::uuid and m.user_id = :'user_id'::uuid
+), stored as (
+  insert into approval_sessions (org_id, user_id, secret_hash, expires_at)
+  select org_id, user_id, digest(convert_to(bearer, 'UTF8'), 'sha256'), now() + interval '1 hour'
+  from credential returning org_id, user_id
+)
+select c.bearer from credential c join stored using (org_id, user_id);
+```
+
+Use the same M1 runtime role. After migration, grant the additional privileges below. The migration owner needs to be able to discover maintenance work across orgs. The runtime performs each expiry and delivery attempt in a separate tenant-scoped transaction. Granting execution of the discovery function enables the five-second background maintenance loop. Keep these credentials and the database role restricted to trusted server processes.
+
+```sql
+grant select on approvals, approval_decisions, approval_sessions, memberships, groups, group_members,
+  project_owner_routes, approval_webhook_secrets, approval_idempotency_keys, approval_webhook_jobs,
+  approval_webhook_attempts, audit_events, audit_heads to divina_app;
+grant select (org_id, id, attributes) on accounts to divina_app;
+grant select (org_id, account_id, promise_id, kind) on promise_account_scope to divina_app;
+grant select (org_id, project_id, id, pr_ref) on findings to divina_app;
+grant select (org_id, finding_id, promise_id, promise_rev) on finding_matches to divina_app;
+grant insert on approvals, approval_decisions, approval_idempotency_keys, approval_webhook_jobs,
+  approval_webhook_attempts to divina_app;
+grant insert, update, delete on project_owner_routes to divina_app;
+grant insert, update on approval_webhook_secrets to divina_app;
+grant update (status, outcome, decider_role, resolved_at, exception_expires_at, exception_expired_at)
+  on approvals to divina_app;
+grant update (response) on approval_idempotency_keys to divina_app;
+grant update (state, due_at) on approval_webhook_jobs to divina_app;
+grant execute on function approval_maintenance_orgs() to divina_app;
+```
+
+### HTTP endpoints
+
+Org routes below are relative to `/v1/orgs/{org}`. Mutation routes accept `Idempotency-Key` containing up to 128 visible ASCII characters. Reusing a key for the same caller, operation and payload replays the original response. A different payload for the same key returns `409`. Poll the approval itself for current state.
+
+| Route | Access | Request and response |
+| --- | --- | --- |
+| `POST /approvals` | `approvals:request` | Send `{ project, promiseId, kind, summary, prUrl, proposedChange?, findingId? }`. Returns `202`, a `Location` header and the approval status object. |
+| `GET /approvals/{id}` | `approvals:request` or authorized human session | Machine response is the approval status object. Session response adds the request, source citation, count snapshot and decision notes. |
+| `GET /approvals` | Admin or approver session | Returns `{ items, nextCursor }` with up to 100 human-readable approvals. Filters are `status`, `group` (UUID) and `cursor` (previous response's cursor). Approvers see their groups. Admins see the org inbox. |
+| `POST /approvals/{id}/decision` or `/decisions` | Authorized human session | Send `{ decision, note, source?, expiresAt? }`. Returns the approval status object. |
+| `POST /approvals/{id}/withdraw` | Original token with `approvals:request` | Send an empty body or `{}`. Returns the approval status object. A repeat withdrawal returns the withdrawn state. |
+| `GET /projects/{project}/approval-routing` | Admin session | Returns `{ items }` with the project's owner mappings. |
+| `PUT /projects/{project}/approval-routing` | Admin session | Send `{ owner, groupId?, requiredDecisions?, webhookUrl? }` to replace one mapping. Returns the mapping. |
+| `DELETE /projects/{project}/approval-routing` | Admin session | Send `{ owner }` to remove one mapping. Returns `{ owner }`. |
+| `PUT /projects/{project}/approval-routing/webhook-secret` | Admin session | Send `{ secret }` with 32 random bytes encoded as unpadded base64url. Returns `{ configured: true }`. Configure the secret before adding a webhook URL. |
+| `GET /audit` | Admin session | Streams the org's audit events in sequence order. `format=ndjson` is the default. `format=csv` is also available. |
+| `GET /audit/verify` | Admin session | Returns `{ valid }` for the org's chain and its stored tail checkpoint. |
+
+`project` can be omitted when the caller's token has exactly one project. Use the promise's slug for `promiseId`. Use `kind: "promise_change"` (the default) to propose business fields or `kind: "exception"` to request a temporary waiver. A `proposedChange` can specify `promise`, `value`, `scope`, `severity`, `enforce` or `owner`. Use `null` to clear an optional business field. Supply an HTTPS PR link with no credentials, query or fragment. If supplied, `findingId` must belong to the same project and match the promise revision and PR. A finding can store the canonical URL or, for the configured GitHub repository, `owner/repo#number`. With no repository configured, the shorthand applies to `github.com` links. The request summary is required and capped at 2,000 characters.
+
+The approval status object has `id`, `state`, `routedRole`, `decision`, `deciderRole`, `decidedAt`, `exceptionExpiresAt` and `exceptionActive`. States are `pending`, `approved`, `rejected`, `withdrawn` and `expired`. `decision` is `approve`, `reject`, `exception` or `null`. `deciderRole` and `decidedAt` are null until a human resolves the request. The machine object omits user IDs, free-text notes and source citations.
+
+Owner mappings use exact, case-sensitive text and a same-org group UUID. Members of the routed group with role `approver` can decide. An absent match routes to org admins. Use `owner: null` to configure the project fallback and its optional webhook. An approval keeps its selected group and vote threshold. The token's recorded human creator cannot decide a request from that token.
+
+For all decisions, provide a note of up to 2,000 characters. Use `decision: "approve"` and supply the new source citation to create a promise revision linked to the approval. Anchors stay under the project's existing ownership. Use `decision: "reject"` to close the request immediately. Use `decision: "exception"` and a UTC `expiresAt` within the next 365 days to waive the named PR. A route can require two distinct human approvals. Both votes must agree on the outcome and any exception expiry. Review a new request if the promise revision changes before an approval or exception is granted. Pending requests expire after seven days.
+
+### Exception flag for findings
+
+Query the flag in the finding's tenant-scoped transaction. Pass the promise's internal UUID, the revision the finding matched and the same canonical HTTPS PR URL. Canonicalization uses the URL's serialized form and strips a trailing slash. An exception applies only to that project, promise revision and PR. The query checks the database clock, so the flag clears at the deadline even between background sweeps.
+
+```sql
+select approval_exception_active($1, $2, $3, $4, $5) as "exceptionActive";
+-- $1 org UUID, $2 project UUID, $3 promise UUID, $4 revision, $5 PR URL
+```
+
+### Delivery and verification
+
+When a route has a webhook, the server queues `requested` and `decided` events. A pending request triggers one reminder after a day and one escalation to the fallback webhook after two days, where those destinations are configured. Payloads contain the approval ID, promise slug, one-line agent summary, PR link, impact counts and decision path. Treat the summary as untrusted text. The webhook uses HTTPS with a validated, pinned DNS address. Redirect responses terminate the delivery. The server retries transport errors, HTTP 429 and 5xx after five and ten seconds, and records each attempt. A removed route or reassigned group cancels delivery to that route. Receivers can deduplicate at-least-once deliveries using `X-Divina-Delivery`.
+
+Verify `X-Divina-Signature` by computing HMAC-SHA256 over the exact received body bytes using the decoded 32-byte project secret, then comparing with the hex digest after the `sha256=` prefix. Secret rotation affects later delivery attempts.
+
+Audit events are appended transactionally for approval lifecycle changes, votes, routing, delivery attempts, and token and promise writes. Each export row includes `hash` and `prevHash` as hex strings plus the exact `canonical` JSON string used to hash the row. Compute SHA-256 over the previous hash's decoded bytes (empty for the first event), followed by UTF-8 bytes of `canonical`. Sequence numbers are global and may have gaps. The server also compares the final row to the independently stored org checkpoint to detect a missing tail. Update, delete and truncate are blocked at the database boundary.
+
 ## Document import (M4)
 
 Turns a source document (terms, contract, policy) into **candidate** promises that a person confirms one by one. Models run only here, through `@divina/importers`, and never see code, diffs or account data. A candidate is never served by `GET /promises`, `GET /promises/{id}` or `GET /export`; only a confirmed candidate becomes a promise.
@@ -162,7 +333,7 @@ Re-import: a clause already proposed, confirmed or rejected for the same source 
 
 ### Audit
 
-Every resolution records the actor (`token:<id>`) and time on the candidate (`resolved_by_actor`, `resolved_at`, `edited_by`), and the promise revision's `created_by` carries the same actor, exactly as `POST /promises` does. The hash-chained `audit_events` table from the schema is not written yet (nothing in the server writes it on main); wire these actions into it when it lands.
+Every resolution records the actor (`token:<id>`) and time on the candidate (`resolved_by_actor`, `resolved_at`, `edited_by`), and the promise revision's `created_by` carries the same actor, exactly as `POST /promises` does. Creating the promise on confirm writes `promise.created`, `promise.revised` and `anchors.revised` events to the hash-chained `audit_events` through the database triggers from `0030_approval_audit.sql`, attributed to the same `token:<id>`. Candidate edits, rejections and the confirm/reject decision itself are recorded on the candidate row only, not in `audit_events` (the runtime role cannot call `append_audit_event`).
 
 ### Not done
 

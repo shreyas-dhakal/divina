@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import {
   DEFAULT_PROMISES_PATH,
@@ -13,6 +14,7 @@ import {
   type PromiseStore,
 } from "@divina/core";
 import { createStore, resolveConfig, type StoreFlags } from "@divina/remote-store";
+import { runAnchors } from "./anchors.js";
 
 export interface IO {
   out: (s: string) => void;
@@ -25,6 +27,8 @@ export interface IO {
   env?: NodeJS.ProcessEnv;
   /** Directory holding divina.json and relative paths. Defaults to process.cwd(). */
   cwd?: string;
+  /** Prompts for approval when an interactive terminal is available. */
+  confirm?: (question: string) => Promise<boolean>;
 }
 
 export const defaultIO: IO = {
@@ -36,6 +40,14 @@ export const defaultIO: IO = {
     return Buffer.concat(chunks).toString("utf8");
   },
   git: (args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }),
+  confirm: process.stdin.isTTY && process.stdout.isTTY ? async (question) => {
+    const prompt = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return /^y(?:es)?$/i.test((await prompt.question(question)).trim());
+    } finally {
+      prompt.close();
+    }
+  } : undefined,
 };
 
 const HELP = `divina: check code changes against company promises (no LLM, flag-only by default)
@@ -44,6 +56,10 @@ Usage:
   divina init                       create PROMISES.md if missing
   divina validate [--file path]     validate a local promises file (never reads a server)
   divina list [store options]       list promises
+  divina anchors suggest <id> [--root dir] [--format text|json]
+                                    show ranked evidence for anchors
+  divina anchors apply <id> [--root dir] [--yes]
+                                    preview and merge suggested anchors into PROMISES.md
   divina check [options]            find promises a diff touches
     --diff <file|->                 read a unified diff from a file or stdin
     --base <ref>                    diff <ref>...HEAD (default: uncommitted changes vs HEAD)
@@ -258,6 +274,8 @@ export async function run(argv: string[], io: IO = defaultIO): Promise<number> {
         return await list(rest, io);
       case "check":
         return await check(rest, io);
+      case "anchors":
+        return await runAnchors(rest, io);
       case undefined:
       case "help":
       case "--help":

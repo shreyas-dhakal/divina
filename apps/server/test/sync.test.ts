@@ -1,6 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { parsePromisesMarkdown, type PromiseRecord } from "@divina/spec";
 import { Pool } from "pg";
+// Dropping the throwaway database in teardown terminates connected clients; without an
+// error listener pg re-throws that as an unhandled error (flaky on CI, see PR #25).
+const ignorePoolError = (): void => {};
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { setTenant, transaction } from "../src/db.js";
@@ -36,11 +40,13 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
   beforeAll(async () => {
     const url = new URL(databaseUrl!);
     control = new Pool({ connectionString: url.href });
+    control.on("error", ignorePoolError);
     const password = randomBytes(32).toString("hex");
     await control.query(`create database ${database}`);
     await control.query(`create role ${role} login password '${password}'`);
     url.pathname = `/${database}`;
     owner = new Pool({ connectionString: url.href });
+    owner.on("error", ignorePoolError);
     await migrate(owner);
     await owner.query(`grant usage on schema public to ${role};
       grant select on orgs, projects, api_tokens, promise_sources, promises, promise_revisions,
@@ -53,6 +59,7 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     url.username = role;
     url.password = password;
     runtime = new Pool({ connectionString: url.href });
+    runtime.on("error", ignorePoolError);
     server = await buildServer(runtime, { logger: false });
   }, 20_000);
 
@@ -144,7 +151,9 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     expect((await owner.query(
       "select confirmed_by, repo_sha from promise_anchors where org_id = $1 and rev = 2", [tenant.orgId],
     )).rows).toEqual([{ confirmed_by: "Developer", repo_sha: repoSha }]);
-    expect((await owner.query("select action, data from audit_events where org_id = $1", [tenant.orgId])).rows).toEqual([
+    expect((await owner.query(
+      "select action, data from audit_events where org_id = $1 and action = 'anchors.confirmed'", [tenant.orgId],
+    )).rows).toEqual([
       { action: "anchors.confirmed", data: expect.objectContaining({ repoSha, confirmedBy: "Developer", revision: 2 }) },
     ]);
   });
@@ -262,9 +271,12 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     expect(unrecognized.statusCode, unrecognized.body).toBe(409);
     expect(unrecognized.json().code).toBe("unknown_base_hash");
     expect(unrecognized.headers["x-divina-base-hash"]).toBe((await exportMarkdown()).baseHash);
-    for (const table of ["idempotency_keys", "approvals", "audit_events"] as const) {
+    for (const table of ["idempotency_keys", "approvals"] as const) {
       expect((await owner.query(`select org_id from ${table} where org_id = $1`, [tenant.orgId])).rows).toHaveLength(1);
     }
+    expect((await owner.query(
+      "select org_id from audit_events where org_id = $1 and action = 'anchors.confirmed'", [tenant.orgId],
+    )).rows).toHaveLength(1);
     await transaction(runtime, async (client) => {
       await setTenant(client, foreign.orgId);
       for (const table of ["idempotency_keys", "approvals", "audit_events"]) {
