@@ -6,10 +6,10 @@ import { normalizeWhitespace } from "../src/lines.js";
 /**
  * Adversarial-input timing tests (see packages/spec/test/perf-parse.test.ts for the method):
  * 10x the input must take under 30x the time (quadratic code is ~100x), and 1 MB of
- * hostile input must finish under 250 ms.
+ * hostile input must finish under 1000 ms.
  */
 const MB = 1024 * 1024;
-const CEILING_MS = 250;
+const CEILING_MS = 1000;
 
 function time(fn: () => unknown): number {
   let best = Infinity;

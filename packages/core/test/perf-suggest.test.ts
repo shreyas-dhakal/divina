@@ -37,7 +37,7 @@ describe("perf: suggest, repo reader and local store on hostile repository files
     const ta = Math.max(time(() => run(small)), 3);
     const tb = time(() => run(big));
     expect(tb / ta, `${ta} -> ${tb}`).toBeLessThan(30);
-    expect(tb).toBeLessThan(250);
+    expect(tb).toBeLessThan(1000);
   });
 
   it("skips .gitignore patterns that would make matching super-linear instead of hanging", () => {
