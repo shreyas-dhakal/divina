@@ -1,0 +1,55 @@
+import Link from "next/link"
+
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { config } from "@/lib/server-session"
+
+export const dynamic = "force-dynamic"
+
+export default function SettingsPage() {
+  const cfg = config()
+  const c = cfg.ok ? cfg.config : null
+  return (
+    <div className="max-w-3xl space-y-4">
+      <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
+      <Card>
+        <CardHeader>
+          <CardTitle>Connection</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
+            <dt className="text-muted-foreground">Data source</dt>
+            <dd>{c?.mode === "server" ? "Divina server" : "Local preview (PROMISES.md on disk)"}</dd>
+            {c?.mode === "server" && (
+              <>
+                <dt className="text-muted-foreground">Server</dt>
+                <dd className="font-mono text-xs">{c.serverUrl}</dd>
+                <dt className="text-muted-foreground">Organisation</dt>
+                <dd className="font-mono text-xs">{c.org}</dd>
+                <dt className="text-muted-foreground">Project</dt>
+                <dd className="font-mono text-xs">{c.project}</dd>
+                <dt className="text-muted-foreground">Sign-in</dt>
+                <dd>
+                  Admin API token session <Badge variant="outline">interim</Badge>
+                </dd>
+              </>
+            )}
+          </dl>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <Link href="/settings/tokens" className="underline-offset-4 hover:underline">API tokens →</Link>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm text-muted-foreground">
+          Create tokens for agents and CI, and revoke them.
+        </CardContent>
+      </Card>
+      <p className="text-xs text-muted-foreground">
+        Members, routing, projects and privacy settings are not built yet.
+      </p>
+    </div>
+  )
+}

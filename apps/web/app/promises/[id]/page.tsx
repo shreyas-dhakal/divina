@@ -4,30 +4,24 @@ import { notFound } from "next/navigation"
 import { CodeStatusBadge, EnforceBadge, ErrorList, SeverityBadge } from "@/components/app/promise-bits"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { codeStatus, describeLiteral, literalSentence } from "@/lib/anchors"
-import { formatKv, loadPromises } from "@/lib/promises"
+import { ProblemCard } from "@/components/app/problem"
+import { loadDetail } from "@/lib/catalogue"
+import { formatKv } from "@/lib/promises"
 
 export const dynamic = "force-dynamic"
 
 export default async function PromiseDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const result = loadPromises()
-
-  if (!result.ok) {
+  const result = await loadDetail(decodeURIComponent(id))
+  if (result.state === "error") {
     return (
-      <Card className="border-destructive">
-        <CardHeader>
-          <CardTitle>Cannot show promise</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <p>{result.reason}</p>
-          <ErrorList file={result.file} errors={result.errors} />
-        </CardContent>
-      </Card>
+      <ProblemCard problem={result.problem}>
+        <ErrorList file={result.label} errors={result.parseErrors} />
+      </ProblemCard>
     )
   }
-
-  const p = result.promises.find((x) => x.id === decodeURIComponent(id))
-  if (!p) notFound()
+  if (result.state === "not-found") notFound()
+  const p = result.promise
 
   const a = p.anchors
   const lists: [string, string[] | undefined][] = [
@@ -66,6 +60,16 @@ export default async function PromiseDetail({ params }: { params: Promise<{ id: 
             <dd className="font-mono text-xs">{formatKv(p.scope).join(", ") || "-"}</dd>
             <dt className="text-muted-foreground">Value</dt>
             <dd className="font-mono text-xs">{formatKv(p.value).join(", ") || "-"}</dd>
+            {p.meta && (
+              <>
+                <dt className="text-muted-foreground">Revision</dt>
+                <dd>
+                  r{p.meta.rev}, updated <time dateTime={p.meta.updatedAt}>{p.meta.updatedAt}</time>
+                </dd>
+                <dt className="text-muted-foreground">Origin</dt>
+                <dd>{p.meta.origin}</dd>
+              </>
+            )}
             <dt className="text-muted-foreground">Enforce</dt>
             <dd>{p.enforce ? "yes (fails CI until acknowledged)" : "no (flag only)"}</dd>
           </dl>
@@ -80,7 +84,9 @@ export default async function PromiseDetail({ params }: { params: Promise<{ id: 
             <p className="text-muted-foreground">No anchors: this promise is not checked against code.</p>
           ) : (
             <>
-              <p>Confirmed by a human: {a.confirmed ? "yes" : "no"}</p>
+              <p>
+                Anchors confirmed by a human: <strong>{a.confirmed ? "yes" : "no"}</strong>
+              </p>
               {lists.map(
                 ([label, vals]) =>
                   vals &&
