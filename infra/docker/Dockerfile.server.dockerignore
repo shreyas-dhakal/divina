@@ -8,6 +8,9 @@
 !apps/
 !apps/server/
 !apps/server/**
+!infra/
+!infra/scripts/
+!infra/scripts/runtime-grants.sql
 **/node_modules
 **/dist
 **/.next

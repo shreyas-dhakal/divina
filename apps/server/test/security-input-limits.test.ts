@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootstrap } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
+import { installRuntimeGrants } from "./runtime-grants.js";
 import { buildServer } from "../src/server.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -34,9 +35,7 @@ describe.skipIf(!databaseUrl)("request parsing stays linear (docs/security/serve
     owner = new Pool({ connectionString: url.href });
     owner.on("error", ignorePoolError);
     await migrate(owner);
-    await owner.query(`grant usage on schema public to ${role};
-      grant select, insert, update, delete on all tables in schema public to ${role};
-      grant usage, select on all sequences in schema public to ${role}`);
+    await installRuntimeGrants(owner, role);
     url.username = role;
     url.password = password;
     pool = new Pool({ connectionString: url.href, max: 2 });

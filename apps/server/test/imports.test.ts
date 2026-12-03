@@ -8,6 +8,7 @@ import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { setTenant, transaction } from "../src/db.js";
 import { fetchPublicDocument, FetchBlocked, htmlToText, isBlockedAddress, vetUrl, type FetchPolicy } from "../src/fetch-source.js";
 import { migrate } from "../src/migrate.js";
+import { installRuntimeGrants } from "./runtime-grants.js";
 import { buildServer } from "../src/server.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -244,17 +245,7 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
     owner = new Pool({ connectionString: adminUrl.href });
     owner.on("error", ignorePoolError);
     await migrate(owner);
-    await owner.query(`grant usage on schema public to ${role};
-      grant select on orgs, projects, api_tokens, promise_sources, promises, promise_revisions, promise_anchors,
-        idempotency_keys, source_documents, imports, import_candidates, import_unconverted to ${role};
-      grant insert on promises, promise_revisions, promise_anchors, promise_sources, idempotency_keys,
-        source_documents, imports, import_candidates, import_unconverted to ${role};
-      grant update (current_rev) on promises to ${role};
-      grant update (response) on idempotency_keys to ${role};
-      grant update (body, sha256, uri, version, updated_at) on source_documents to ${role};
-      grant update (status, stats, error_code, finished_at) on imports to ${role};
-      grant update (state, proposed, edited_by, resolved_by_actor, resolved_at, resulting_promise_id, reject_reason)
-        on import_candidates to ${role}`);
+    await installRuntimeGrants(owner, role);
     const appUrl = new URL(adminUrl);
     appUrl.username = role;
     appUrl.password = password;

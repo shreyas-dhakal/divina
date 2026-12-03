@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runApprovalMaintenance } from "../src/approvals.js";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
+import { installRuntimeGrants } from "./runtime-grants.js";
 import { MemoryNotifier } from "../src/notify.js";
 import { buildServer } from "../src/server.js";
 
@@ -63,24 +64,7 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     owner = new Pool({ connectionString: url.href });
     owner.on("error", ignorePoolError);
     await migrate(owner);
-    await owner.query(`grant usage on schema public to ${role};
-      grant select on orgs, projects, api_tokens, promise_sources, promises, promise_revisions,
-        promise_anchors, idempotency_keys, approvals, approval_decisions, approval_sessions, memberships,
-        groups, group_members, project_owner_routes, approval_webhook_secrets, approval_idempotency_keys,
-        approval_webhook_jobs, approval_webhook_attempts, audit_events, audit_heads to ${role};
-      grant select (org_id, id, attributes) on accounts to ${role};
-      grant select (org_id, account_id, promise_id, kind) on promise_account_scope to ${role};
-      grant select (org_id, project_id, id, pr_ref) on findings to ${role};
-      grant select (org_id, finding_id, promise_id, promise_rev) on finding_matches to ${role};
-      grant insert on promises, promise_revisions, promise_anchors, idempotency_keys, approvals,
-        approval_decisions, approval_idempotency_keys, approval_webhook_jobs, approval_webhook_attempts to ${role};
-      grant insert, update, delete on project_owner_routes to ${role};
-      grant insert, update on approval_webhook_secrets to ${role};
-      grant update (current_rev) on promises to ${role};
-      grant update (response) on idempotency_keys, approval_idempotency_keys to ${role};
-      grant update (status, outcome, decider_role, resolved_at, exception_expires_at, exception_expired_at)
-        on approvals to ${role};
-      grant update (state, due_at) on approval_webhook_jobs to ${role}`);
+    await installRuntimeGrants(owner, role);
     url.username = role;
     url.password = password;
     pool = new Pool({ connectionString: url.href });
@@ -261,7 +245,6 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     const { id } = (await create({ summary: "First line\nSecond line" })).json();
     const otherRequest = await send("POST", "/v1/orgs/other/approvals", other.token, request);
     expect(otherRequest.statusCode).toBe(202);
-    await owner.query(`grant execute on function approval_maintenance_orgs() to ${role}`);
     const failing = new MemoryNotifier({ result: "http_error", httpStatus: 503 });
     await runApprovalMaintenance(pool, failing);
     expect((await owner.query("select status from approvals where id = $1", [expiredId])).rows[0].status).toBe("expired");

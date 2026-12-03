@@ -8,6 +8,11 @@
 !apps/
 !apps/web/
 !apps/web/**
+!examples/
+!examples/PROMISES.md
+!infra/
+!infra/docker/
+!infra/docker/next.config.ts
 **/node_modules
 **/dist
 **/.next

@@ -1,0 +1,69 @@
+-- Run as the migration owner after the versioned migrations. Remove the
+-- blanket privileges installed by the old entrypoint, including future grants.
+alter default privileges in schema public revoke all on tables from divina_app;
+alter default privileges in schema public revoke all on sequences from divina_app;
+revoke all on all tables in schema public from divina_app;
+revoke all on all sequences in schema public from divina_app;
+grant usage on schema public to divina_app;
+
+-- Machine and human authentication use these columns behind tenant RLS.
+grant select (id, org_id, token_hash, scopes, project_ids, revoked_at, expires_at, created_by)
+  on api_tokens to divina_app;
+-- Token Settings lists safe metadata, issues new hashes and records revocation.
+-- Existing hashes and scopes are immutable to the runtime.
+grant select (name, kind, prefix, created_at, last_used_at) on api_tokens to divina_app;
+grant insert (id, org_id, name, kind, prefix, token_hash, scopes, project_ids, expires_at, created_by_token)
+  on api_tokens to divina_app;
+grant update (revoked_at, revoked_by_token) on api_tokens to divina_app;
+grant select (org_id, token_id, key, request_hash) on token_idempotency to divina_app;
+grant insert (org_id, token_id, key, request_hash, created_token_id) on token_idempotency to divina_app;
+grant select (org_id, user_id, secret_hash, revoked_at, expires_at) on approval_sessions to divina_app;
+grant select (org_id, user_id, role) on memberships to divina_app;
+grant select (id, slug) on orgs to divina_app;
+grant select (id, org_id, slug, repo_url, impact_exposure) on projects to divina_app;
+grant select (org_id, id) on groups to divina_app;
+grant select (org_id, group_id, user_id) on group_members to divina_app;
+grant select (org_id, owner, group_id) on owner_routes to divina_app;
+
+-- Promises, sync and imports.
+grant select on promises, promise_revisions, promise_anchors, idempotency_keys,
+  source_documents, imports, import_candidates, import_unconverted to divina_app;
+grant select (org_id, promise_id, rev, source_document_id, locator) on promise_sources to divina_app;
+grant insert on promises, promise_revisions, promise_anchors, idempotency_keys,
+  promise_sources, source_documents, imports, import_candidates, import_unconverted to divina_app;
+grant update (current_rev) on promises to divina_app;
+grant update (response) on idempotency_keys to divina_app;
+grant update (body, sha256, uri, version, updated_at) on source_documents to divina_app;
+grant update (status, stats, error_code, finished_at) on imports to divina_app;
+grant update (state, proposed, edited_by, resolved_by_actor, resolved_at, resulting_promise_id, reject_reason)
+  on import_candidates to divina_app;
+
+-- Account sync and finding ingest.
+grant select (org_id, id, external_ref, display_name, attributes) on accounts to divina_app;
+grant select (org_id, account_id, promise_id, kind, value) on promise_account_scope to divina_app;
+grant select on findings, finding_matches, check_idempotency_keys to divina_app;
+grant insert (org_id, external_ref, display_name, attributes) on accounts to divina_app;
+grant insert on findings, finding_matches, check_idempotency_keys to divina_app;
+grant update (display_name, attributes, synced_at) on accounts to divina_app;
+grant update (response) on check_idempotency_keys to divina_app;
+
+-- Approvals, routing and delivery. Maintenance discovers due tenants; each
+-- expiry or delivery still uses a tenant-scoped transaction.
+grant select on approvals, approval_decisions, project_owner_routes, approval_webhook_secrets,
+  approval_idempotency_keys, approval_webhook_jobs, approval_webhook_attempts to divina_app;
+grant insert on approvals, approval_decisions, project_owner_routes, approval_webhook_secrets,
+  approval_idempotency_keys, approval_webhook_jobs, approval_webhook_attempts to divina_app;
+grant update (status, outcome, decider_role, resolved_at, exception_expires_at, exception_expired_at)
+  on approvals to divina_app;
+grant update (group_id, required_decisions, webhook_url) on project_owner_routes to divina_app;
+grant delete on project_owner_routes to divina_app;
+grant update (secret) on approval_webhook_secrets to divina_app;
+grant update (response) on approval_idempotency_keys to divina_app;
+grant update (state, due_at) on approval_webhook_jobs to divina_app;
+grant execute on function public.approval_maintenance_orgs() to divina_app;
+
+-- Sync can append an audit event. Audit export and verification read the
+-- event and checkpoint; their other writes are performed by owner triggers.
+grant select, insert on audit_events to divina_app;
+grant select on audit_heads to divina_app;
+grant usage on sequence audit_events_seq_seq to divina_app;

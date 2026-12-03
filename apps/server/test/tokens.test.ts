@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
+import { installRuntimeGrants } from "./runtime-grants.js";
 import { buildServer } from "../src/server.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -40,14 +41,7 @@ describe.skipIf(!databaseUrl)("token management with PostgreSQL", () => {
     owner = new Pool({ connectionString: adminUrl.href });
     owner.on("error", ignorePoolError);
     await migrate(owner);
-    await owner.query(`grant usage on schema public to ${role};
-      grant select on orgs, projects, api_tokens, promise_sources,
-        promises, promise_revisions, promise_anchors, idempotency_keys, token_idempotency to ${role};
-      grant insert on promises, promise_revisions, promise_anchors, idempotency_keys, token_idempotency to ${role};
-      grant update (current_rev) on promises to ${role};
-      grant update (response) on idempotency_keys to ${role};
-      grant insert on api_tokens to ${role};
-      grant update (revoked_at, revoked_by_token) on api_tokens to ${role}`);
+    await installRuntimeGrants(owner, role);
     const appUrl = new URL(adminUrl);
     appUrl.username = role;
     appUrl.password = password;
