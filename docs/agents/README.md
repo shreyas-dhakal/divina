@@ -8,7 +8,9 @@ The server reads `PROMISES.md` from its working directory. To use another path, 
 
 ## Anchors
 
-A promise only matches a diff through its anchors, so a promise without them is invisible. The agent proposes anchors with `suggest_anchors`; a human confirms them once, then the agent writes them to `PROMISES.md` with `confirmed: true`. The skill tells the agent to:
+A promise only matches a diff through its anchors. Call `suggest_anchors` with the promise ID and review the ranked candidates, cited code lines and warnings. Set `DIVINA_ROOT` in the MCP config if the server starts outside the project, or pass `root` in the tool call. Run `divina anchors apply <id> --root <project>` to regenerate and preview the merge into the local `PROMISES.md`. Review the diff before approving it. The human sets `confirmed: true` after reviewing the resulting anchors.
+
+When reviewing suggestions:
 
 - prefer `files` plus `symbols` or `keys` (`promises_for_files` only looks at `files`);
 - constrain numeric literals with `near` and `in`, e.g. `30 near refund|window in src/billing/**`, because a bare `30` flags unrelated changes;

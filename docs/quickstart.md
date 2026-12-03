@@ -156,5 +156,5 @@ The action runs the detector on the PR diff and comments once per PR with touche
 
 ## What next
 
-- Let your agent propose anchors for new promises with `suggest_anchors`, then confirm them. See [writing good anchors](promises-format.md#writing-good-anchors).
+- Call `suggest_anchors` for a new promise, review its evidence, and preview the local merge with `divina anchors apply <id>`. After approving the diff, set `confirmed: true` in `PROMISES.md`. See [writing good anchors](promises-format.md#writing-good-anchors).
 - [Architecture](architecture.md), [CONTRIBUTING](../CONTRIBUTING.md).
