@@ -9,7 +9,9 @@ import {
 import type { Anchors } from "@divina/spec";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { HostedClient } from "@divina/remote-store";
 import { z } from "zod";
+import { registerHostedTools } from "./hosted.js";
 import { scanAnchors } from "./suggest.js";
 
 const anchorShape = {
@@ -34,6 +36,8 @@ export interface ServerOptions {
    * Added to every tool result as `source`. Must not contain secrets. Omitted when not set.
    */
   source?: string | (() => string);
+  /** Registers the hosted tools. Pass it only when the store is remote; without it exactly five tools exist. */
+  hosted?: HostedClient;
 }
 
 function summarize({ id, promise, severity, source, owner }: PromiseRecord) {
@@ -120,6 +124,8 @@ export function createServer(store: PromiseStore, options: ServerOptions = {}): 
       ...scan,
     });
   });
+
+  if (options.hosted) registerHostedTools(server, options.hosted, result);
 
   return server;
 }

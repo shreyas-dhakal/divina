@@ -5,7 +5,7 @@ description: Check code changes against promises the company made to customers a
 
 # Divina: check promises before and after you change code
 
-Divina holds promises the company made (contracts, terms, compliance, sales calls, tickets). You judge; Divina only retrieves. It makes no model calls. Promises live in `PROMISES.md` (or the file named by `DIVINA_PROMISES`). Use the Divina MCP tools: `list_promises`, `explain_promise`, `promises_for_files`, `promises_for_diff`, `suggest_anchors`.
+Divina holds promises the company made (contracts, terms, compliance, sales calls, tickets). You judge; Divina only retrieves. It makes no model calls. Promises live in `PROMISES.md` (or the file named by `DIVINA_PROMISES`). Use the Divina MCP tools: `list_promises`, `explain_promise`, `promises_for_files`, `promises_for_diff`, `suggest_anchors`. With a hosted store there are also `get_impact`, `request_decision`, `decision_status` and `report_finding` (the last only when the human wants findings tracked).
 
 ## Procedure
 
@@ -14,7 +14,12 @@ Divina holds promises the company made (contracts, terms, compliance, sales call
 3. **Judge each touched promise.** Does the changed code still honour its value and scope? Use `explain_promise` if the match reason is unclear. Say "breaks", "keeps" or "unclear". Never claim a break without quoting the changed line and the promise source.
 4. **Decide who acts:**
    - Code contradicts the promise and the task did not intend that: **fix the code** and re-run step 2.
-   - The task, ticket or user instruction deliberately contradicts the promise (e.g. new pricing vs. an old contract): **STOP. Do not edit the code to "fix" it and do not edit the promise.** Name the `owner` (or say none is listed), state the conflict, and ask the human. Wait for their decision.
+   - The task, ticket or user instruction deliberately contradicts the promise itself (e.g. new pricing vs. an old contract): **do not edit the code to "fix" it and never edit the promise.** If the hosted tools exist (`get_impact`, `request_decision`, `decision_status`; only present with a hosted store):
+     1. `get_impact` with the promise ID for scale. Quote counts exactly as returned (`"<5"` stays `"<5"`); with a link instead of counts, hand the link to the human.
+     2. `request_decision` with business-level `summary` and `requestedOutcome` and the PR link. No code, diffs or customer data (refused).
+     3. Tell the human the approval ID, the promise and the owner. **Then WAIT.** Do not merge or finish the conflicting change.
+     4. Call `decision_status` only when the human asks you to continue. Approved: proceed as agreed (a human updates the promise). Rejected: keep the promise and change the code.
+     Without those tools: name the `owner` (or say none is listed), state the conflict, ask the human and wait.
 5. **Weight by severity:**
    - `block` (contracts, compliance): must end resolved (code fixed) or escalated to the human. Never finish silently with one open.
    - `review`: mention briefly, with source. Advice only.
@@ -52,6 +57,7 @@ Literal grammar: `<text> [near a|b] [in <glob>]`. `near` needs one of the words 
 
 ## Don'ts
 
+- Don't poll `decision_status` on a timer, put code or customer names in `request_decision`, or invent impact numbers.
 - Don't edit or delete promises to make a check pass. Use `divina anchors apply` for anchor proposals and leave confirmation to the human.
 - Don't skip the before-edit call because the change looks small.
 - Don't guess a promise's meaning; cite it or ask.

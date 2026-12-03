@@ -15,7 +15,7 @@ The package also exposes the `divina-mcp` executable when installed. The example
 
 ### Local or hosted promises
 
-With no other settings the server reads the local file, exactly as above. To read a hosted project instead, set `DIVINA_STORE=remote` (or `"store": "remote"` in a `divina.json` in the server's working directory) together with `DIVINA_URL`, `DIVINA_ORG`, `DIVINA_PROJECT` and a token in `DIVINA_TOKEN`. **A token alone never switches the store.** The token is read only from the environment. Keys, precedence and the offline behaviour are in [`packages/remote-store/README.md`](../remote-store/README.md). The server registers the same five tools either way.
+With no other settings the server reads the local file, exactly as above. To read a hosted project instead, set `DIVINA_STORE=remote` (or `"store": "remote"` in a `divina.json` in the server's working directory) together with `DIVINA_URL`, `DIVINA_ORG`, `DIVINA_PROJECT` and a token in `DIVINA_TOKEN`. **A token alone never switches the store.** The token is read only from the environment. Keys, precedence and the offline behaviour are in [`packages/remote-store/README.md`](../remote-store/README.md). The five tools below are registered either way. A remote store additionally registers the four hosted tools in [Hosted tools](#hosted-tools); a local store never does.
 
 ```json
 "env": {
@@ -114,3 +114,43 @@ This excerpt was captured from `suggest_anchors` for a fixture with `refund_wind
 Review the evidence and warnings, then use [`divina anchors apply`](../cli/README.md#divina-anchors-apply-id---root-dir---yes) to preview and approve a merge into the local `PROMISES.md`. After reviewing the resulting anchors, a human sets `confirmed: true`.
 
 Tool results are available as structured MCP content and as JSON text. Every result carries a short `source` string that says which store served it, never a URL or token: `local:PROMISES.md` (path relative to the working directory), `remote:acme/web-app`, or `remote:acme/web-app (offline snapshot; server unreachable)`. For example, `list_promises` returns `{ "promises": [...], "source": "local:PROMISES.md" }`. To embed the server with a custom store, call `createServer(store, { source })` with a `PromiseStore` from `@divina/core` (`source` is optional, a string or a function, and is omitted from results when not set) and connect it to an MCP transport.
+
+## Hosted tools
+
+Registered only when the resolved store is remote. The token needs the scope listed for each tool. Every result also carries `source`.
+
+| Tool | Scope | Purpose |
+| --- | --- | --- |
+| `get_impact { promiseIds }` | `impact:read` | Counts of accounts in scope and conflicting, per promise. No customer names. |
+| `request_decision { promiseId, summary, requestedOutcome, prUrl }` | `approvals:request` | Ask a human to decide when a change deliberately conflicts with a promise. |
+| `decision_status { approvalId }` | `approvals:request` | State, decider role and time. No names or notes. |
+| `report_finding { repo, prRef?, headSha?, severity, verdict?, matches }` | `findings:write` | Record detector metadata (kind, path, anchor per match) as an `agent` finding. Excerpts are not accepted. |
+
+`prUrl` is required: the server needs an https PR link without query or fragment. `summary` is limited to 1,200 characters and `requestedOutcome` to 500. Anything that looks like a diff or a fenced code block is refused before a request is made. Repeating the same `request_decision` call reuses one idempotency key, so a retry does not create a second approval.
+
+`get_impact` example result:
+
+```json
+{
+  "mode": "counts",
+  "promises": [{ "id": "refund-window-annual", "accountsInScope": 42, "accountsConflicting": 7, "warnings": [] }],
+  "note": "Counts only; no customer names. ...",
+  "source": "remote:acme/web-app"
+}
+```
+
+Counts are shown exactly as the server sends them. A project that exposes links gets `{ "mode": "link-only", "link": "/v1/orgs/acme/impact?promises=refund-window-annual" }` instead.
+
+`request_decision` example result. The agent must stop and tell the human:
+
+```json
+{
+  "approvalId": "6f1c2b0e-3a4d-4e5f-8a9b-0c1d2e3f4a5b",
+  "state": "pending",
+  "routedRole": "approver",
+  "next": "STOP. Tell the human that approval 6f1c... is waiting for a decision ... Do NOT edit or \"fix\" the promise ...",
+  "source": "remote:acme/web-app"
+}
+```
+
+Errors are short fixed messages, never the token, URL or server response text: 401 bad token, 403 missing scope, 404 unknown ID, 429 rate limited, 5xx server error. If the server cannot be reached, the tool returns an error saying the hosted server is unreachable and nothing was recorded, whatever `remote.onUnavailable` says (that setting only governs promise reads). The MCP server keeps running.

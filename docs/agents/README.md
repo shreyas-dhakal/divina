@@ -2,7 +2,7 @@
 
 Three steps for every agent: register the MCP server `@divina/mcp`, install the skill from `skills/divina/`, add one line to the agent's instructions file.
 
-MCP tools: `list_promises`, `explain_promise`, `promises_for_files`, `promises_for_diff`, `suggest_anchors`.
+MCP tools: `list_promises`, `explain_promise`, `promises_for_files`, `promises_for_diff`, `suggest_anchors`. With a hosted store (`DIVINA_STORE=remote`) the server also registers `get_impact`, `request_decision`, `decision_status` and `report_finding`; with the local store you see exactly the five above.
 
 The server reads `PROMISES.md` from its working directory. To use another path, set the `DIVINA_PROMISES` environment variable in the server config (examples below). To read a hosted project instead, set `DIVINA_STORE=remote`, `DIVINA_URL`, `DIVINA_ORG`, `DIVINA_PROJECT` and `DIVINA_TOKEN`; a token alone never switches the store. Every tool result carries a `source` field (`local:PROMISES.md` or `remote:acme/web-app`) saying which store answered. Details: [packages/mcp/README.md](../../packages/mcp/README.md). Format: [promises-format.md](../promises-format.md).
 
@@ -17,6 +17,16 @@ When reviewing suggestions:
 - add `ignore` for tests and fixtures.
 
 Literal grammar and the rest: [Anchors](../promises-format.md#anchors).
+
+## When a task conflicts with a promise (hosted)
+
+If the task itself contradicts a promise, the agent never edits the promise. It asks a human:
+
+1. `get_impact { "promiseIds": ["refund-window-annual"] }` returns counts only, e.g. `accountsInScope: 42`, `accountsConflicting: 7`. A small count may be a string such as `"<5"`. Agents quote it as given. A project that hides counts returns a link for the human.
+2. `request_decision { "promiseId": "refund-window-annual", "summary": "Cut the annual refund window from 30 to 14 days.", "requestedOutcome": "Approve the 14 day window", "prUrl": "https://github.com/acme/web/pull/12" }` returns `{ "approvalId": "...", "state": "pending", "next": "STOP. ..." }`. Text containing a diff or code block is refused before anything is sent.
+3. The agent tells the human the approval ID and waits. When the human says to continue, it calls `decision_status { "approvalId": "..." }` for `state`, `deciderRole` and `decidedAt`. No names or notes are returned.
+
+The token needs `impact:read`, `approvals:request` (and `findings:write` for `report_finding`). If the server is unreachable the hosted tools return a "server unreachable" error and nothing is recorded. Tool errors never contain the token or the server's response body.
 
 ## Not published yet
 

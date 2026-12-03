@@ -950,8 +950,8 @@ var require_util = __commonJS({
     function isStream(obj) {
       return obj && typeof obj === "object" && typeof obj.pipe === "function" && typeof obj.on === "function";
     }
-    function isBlobLike(object) {
-      return Blob2 && object instanceof Blob2 || object && typeof object === "object" && (typeof object.stream === "function" || typeof object.arrayBuffer === "function") && /^(Blob|File)$/.test(object[Symbol.toStringTag]);
+    function isBlobLike(object2) {
+      return Blob2 && object2 instanceof Blob2 || object2 && typeof object2 === "object" && (typeof object2.stream === "function" || typeof object2.arrayBuffer === "function") && /^(Blob|File)$/.test(object2[Symbol.toStringTag]);
     }
     function buildURL(url, queryParams) {
       if (url.includes("?") || url.includes("#")) {
@@ -1229,8 +1229,8 @@ var require_util = __commonJS({
         0
       );
     }
-    function isFormDataLike(object) {
-      return object && typeof object === "object" && typeof object.append === "function" && typeof object.delete === "function" && typeof object.get === "function" && typeof object.getAll === "function" && typeof object.has === "function" && typeof object.set === "function" && object[Symbol.toStringTag] === "FormData";
+    function isFormDataLike(object2) {
+      return object2 && typeof object2 === "object" && typeof object2.append === "function" && typeof object2.delete === "function" && typeof object2.get === "function" && typeof object2.getAll === "function" && typeof object2.has === "function" && typeof object2.set === "function" && object2[Symbol.toStringTag] === "FormData";
     }
     function throwIfAborted(signal) {
       if (!signal) {
@@ -3637,7 +3637,7 @@ var require_util2 = __commonJS({
     try {
       crypto = require("crypto");
       const possibleRelevantHashes = ["sha256", "sha384", "sha512"];
-      supportedHashes = crypto.getHashes().filter((hash) => possibleRelevantHashes.includes(hash));
+      supportedHashes = crypto.getHashes().filter((hash2) => possibleRelevantHashes.includes(hash2));
     } catch {
     }
     function responseURL(response) {
@@ -3668,8 +3668,8 @@ var require_util2 = __commonJS({
       }
       return "allowed";
     }
-    function isErrorLike(object) {
-      return object instanceof Error || (object?.constructor?.name === "Error" || object?.constructor?.name === "DOMException");
+    function isErrorLike(object2) {
+      return object2 instanceof Error || (object2?.constructor?.name === "Error" || object2?.constructor?.name === "DOMException");
     }
     function isValidReasonPhrase(statusText) {
       for (let i = 0; i < statusText.length; ++i) {
@@ -4062,7 +4062,7 @@ var require_util2 = __commonJS({
     }
     var esIteratorPrototype = Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()));
     function makeIterator(iterator, name, kind) {
-      const object = {
+      const object2 = {
         index: 0,
         kind,
         target: iterator
@@ -4074,14 +4074,14 @@ var require_util2 = __commonJS({
               `'next' called on an object that does not implement interface ${name} Iterator.`
             );
           }
-          const { index, kind: kind2, target } = object;
+          const { index, kind: kind2, target } = object2;
           const values = target();
           const len = values.length;
           if (index >= len) {
             return { value: void 0, done: true };
           }
           const pair = values[index];
-          object.index = index + 1;
+          object2.index = index + 1;
           return iteratorResult(pair, kind2);
         },
         // The class string of an iterator prototype object for a given interface is the
@@ -4454,28 +4454,28 @@ var require_webidl = __commonJS({
       };
     };
     webidl.dictionaryConverter = function(converters) {
-      return (dictionary) => {
-        const type = webidl.util.Type(dictionary);
+      return (dictionary2) => {
+        const type = webidl.util.Type(dictionary2);
         const dict = {};
         if (type === "Null" || type === "Undefined") {
           return dict;
         } else if (type !== "Object") {
           throw webidl.errors.exception({
             header: "Dictionary",
-            message: `Expected ${dictionary} to be one of: Null, Undefined, Object.`
+            message: `Expected ${dictionary2} to be one of: Null, Undefined, Object.`
           });
         }
         for (const options of converters) {
           const { key, defaultValue, required: required2, converter } = options;
           if (required2 === true) {
-            if (!hasOwn(dictionary, key)) {
+            if (!hasOwn(dictionary2, key)) {
               throw webidl.errors.exception({
                 header: "Dictionary",
                 message: `Missing required key "${key}".`
               });
             }
           }
-          let value = dictionary[key];
+          let value = dictionary2[key];
           const hasDefault = hasOwn(options, "defaultValue");
           if (hasDefault && value !== null) {
             value = value ?? defaultValue;
@@ -5085,8 +5085,8 @@ var require_file = __commonJS({
       }
       return s.replace(/\r?\n/g, nativeLineEnding);
     }
-    function isFileLike(object) {
-      return NativeFile && object instanceof NativeFile || object instanceof File || object && (typeof object.stream === "function" || typeof object.arrayBuffer === "function") && object[Symbol.toStringTag] === "File";
+    function isFileLike(object2) {
+      return NativeFile && object2 instanceof NativeFile || object2 instanceof File || object2 && (typeof object2.stream === "function" || typeof object2.arrayBuffer === "function") && object2[Symbol.toStringTag] === "File";
     }
     module2.exports = { File, FileLike, isFileLike };
   }
@@ -5284,15 +5284,15 @@ var require_body = __commonJS({
     var File = NativeFile ?? UndiciFile;
     var textEncoder = new TextEncoder();
     var textDecoder = new TextDecoder();
-    function extractBody(object, keepalive = false) {
+    function extractBody(object2, keepalive = false) {
       if (!ReadableStream) {
         ReadableStream = require("stream/web").ReadableStream;
       }
       let stream = null;
-      if (object instanceof ReadableStream) {
-        stream = object;
-      } else if (isBlobLike(object)) {
-        stream = object.stream();
+      if (object2 instanceof ReadableStream) {
+        stream = object2;
+      } else if (isBlobLike(object2)) {
+        stream = object2.stream();
       } else {
         stream = new ReadableStream({
           async pull(controller) {
@@ -5311,17 +5311,17 @@ var require_body = __commonJS({
       let source = null;
       let length = null;
       let type = null;
-      if (typeof object === "string") {
-        source = object;
+      if (typeof object2 === "string") {
+        source = object2;
         type = "text/plain;charset=UTF-8";
-      } else if (object instanceof URLSearchParams) {
-        source = object.toString();
+      } else if (object2 instanceof URLSearchParams) {
+        source = object2.toString();
         type = "application/x-www-form-urlencoded;charset=UTF-8";
-      } else if (isArrayBuffer(object)) {
-        source = new Uint8Array(object.slice());
-      } else if (ArrayBuffer.isView(object)) {
-        source = new Uint8Array(object.buffer.slice(object.byteOffset, object.byteOffset + object.byteLength));
-      } else if (util.isFormDataLike(object)) {
+      } else if (isArrayBuffer(object2)) {
+        source = new Uint8Array(object2.slice());
+      } else if (ArrayBuffer.isView(object2)) {
+        source = new Uint8Array(object2.buffer.slice(object2.byteOffset, object2.byteOffset + object2.byteLength));
+      } else if (util.isFormDataLike(object2)) {
         const boundary = `----formdata-undici-0${`${random(1e11)}`.padStart(11, "0")}`;
         const prefix = `--${boundary}\r
 Content-Disposition: form-data`;
@@ -5331,7 +5331,7 @@ Content-Disposition: form-data`;
         const rn = new Uint8Array([13, 10]);
         length = 0;
         let hasUnknownSizeValue = false;
-        for (const [name, value] of object) {
+        for (const [name, value] of object2) {
           if (typeof value === "string") {
             const chunk2 = textEncoder.encode(prefix + `; name="${escape(normalizeLinefeeds(name))}"\r
 \r
@@ -5358,7 +5358,7 @@ Content-Type: ${value.type || "application/octet-stream"}\r
         if (hasUnknownSizeValue) {
           length = null;
         }
-        source = object;
+        source = object2;
         action = async function* () {
           for (const part of blobParts) {
             if (part.stream) {
@@ -5369,22 +5369,22 @@ Content-Type: ${value.type || "application/octet-stream"}\r
           }
         };
         type = "multipart/form-data; boundary=" + boundary;
-      } else if (isBlobLike(object)) {
-        source = object;
-        length = object.size;
-        if (object.type) {
-          type = object.type;
+      } else if (isBlobLike(object2)) {
+        source = object2;
+        length = object2.size;
+        if (object2.type) {
+          type = object2.type;
         }
-      } else if (typeof object[Symbol.asyncIterator] === "function") {
+      } else if (typeof object2[Symbol.asyncIterator] === "function") {
         if (keepalive) {
           throw new TypeError("keepalive");
         }
-        if (util.isDisturbed(object) || object.locked) {
+        if (util.isDisturbed(object2) || object2.locked) {
           throw new TypeError(
             "Response body object should not be disturbed or locked"
           );
         }
-        stream = object instanceof ReadableStream ? object : ReadableStreamFrom(object);
+        stream = object2 instanceof ReadableStream ? object2 : ReadableStreamFrom(object2);
       }
       if (typeof source === "string" || util.isBuffer(source)) {
         length = Buffer.byteLength(source);
@@ -5393,7 +5393,7 @@ Content-Type: ${value.type || "application/octet-stream"}\r
         let iterator;
         stream = new ReadableStream({
           async start() {
-            iterator = action(object)[Symbol.asyncIterator]();
+            iterator = action(object2)[Symbol.asyncIterator]();
           },
           async pull(controller) {
             const { value, done } = await iterator.next();
@@ -5417,15 +5417,15 @@ Content-Type: ${value.type || "application/octet-stream"}\r
       const body = { stream, source, length };
       return [body, type];
     }
-    function safelyExtractBody(object, keepalive = false) {
+    function safelyExtractBody(object2, keepalive = false) {
       if (!ReadableStream) {
         ReadableStream = require("stream/web").ReadableStream;
       }
-      if (object instanceof ReadableStream) {
-        assert(!util.isDisturbed(object), "The body has already been consumed.");
-        assert(!object.locked, "The stream is locked.");
+      if (object2 instanceof ReadableStream) {
+        assert(!util.isDisturbed(object2), "The body has already been consumed.");
+        assert(!object2.locked, "The stream is locked.");
       }
-      return extractBody(object, keepalive);
+      return extractBody(object2, keepalive);
     }
     function cloneBody(body) {
       const [out1, out2] = body.stream.tee();
@@ -5571,10 +5571,10 @@ Content-Type: ${value.type || "application/octet-stream"}\r
     function mixinBody(prototype) {
       Object.assign(prototype.prototype, bodyMixinMethods(prototype));
     }
-    async function specConsumeBody(object, convertBytesToJSValue, instance) {
-      webidl.brandCheck(object, instance);
-      throwIfAborted(object[kState]);
-      if (bodyUnusable(object[kState].body)) {
+    async function specConsumeBody(object2, convertBytesToJSValue, instance) {
+      webidl.brandCheck(object2, instance);
+      throwIfAborted(object2[kState]);
+      if (bodyUnusable(object2[kState].body)) {
         throw new TypeError("Body is unusable");
       }
       const promise = createDeferredPromise();
@@ -5586,11 +5586,11 @@ Content-Type: ${value.type || "application/octet-stream"}\r
           errorSteps(e);
         }
       };
-      if (object[kState].body == null) {
+      if (object2[kState].body == null) {
         successSteps(new Uint8Array());
         return promise.promise;
       }
-      await fullyReadBody(object[kState].body, successSteps, errorSteps);
+      await fullyReadBody(object2[kState].body, successSteps, errorSteps);
       return promise.promise;
     }
     function bodyUnusable(body) {
@@ -5609,8 +5609,8 @@ Content-Type: ${value.type || "application/octet-stream"}\r
     function parseJSONFromBytes(bytes) {
       return JSON.parse(utf8DecodeBytes(bytes));
     }
-    function bodyMimeType(object) {
-      const { headersList } = object[kState];
+    function bodyMimeType(object2) {
+      const { headersList } = object2[kState];
       const contentType = headersList.get("content-type");
       if (contentType === null) {
         return "failure";
@@ -10873,11 +10873,11 @@ var require_pluralizer = __commonJS({
         this.singular = singular;
         this.plural = plural;
       }
-      pluralize(count) {
-        const one = count === 1;
+      pluralize(count2) {
+        const one = count2 === 1;
         const keys = one ? singulars : plurals;
         const noun = one ? this.singular : this.plural;
-        return { ...keys, count, noun };
+        return { ...keys, count: count2, noun };
       }
     };
   }
@@ -11571,10 +11571,10 @@ var require_headers = __commonJS({
       while (j > i && isHTTPWhiteSpaceCharCode(potentialValue.charCodeAt(i))) ++i;
       return i === 0 && j === potentialValue.length ? potentialValue : potentialValue.substring(i, j);
     }
-    function fill(headers, object) {
-      if (Array.isArray(object)) {
-        for (let i = 0; i < object.length; ++i) {
-          const header = object[i];
+    function fill(headers, object2) {
+      if (Array.isArray(object2)) {
+        for (let i = 0; i < object2.length; ++i) {
+          const header = object2[i];
           if (header.length !== 2) {
             throw webidl.errors.exception({
               header: "Headers constructor",
@@ -11583,10 +11583,10 @@ var require_headers = __commonJS({
           }
           appendHeader(headers, header[0], header[1]);
         }
-      } else if (typeof object === "object" && object !== null) {
-        const keys = Object.keys(object);
+      } else if (typeof object2 === "object" && object2 !== null) {
+        const keys = Object.keys(object2);
         for (let i = 0; i < keys.length; ++i) {
-          appendHeader(headers, keys[i], object[keys[i]]);
+          appendHeader(headers, keys[i], object2[keys[i]]);
         }
       } else {
         throw webidl.errors.conversionFailed({
@@ -20748,13 +20748,13 @@ var require_parse2 = __commonJS({
         consume(token.value);
       };
       const negate = () => {
-        let count = 1;
+        let count2 = 1;
         while (peek() === "!" && (peek(2) !== "(" || peek(3) === "?")) {
           advance();
           state.start++;
-          count++;
+          count2++;
         }
-        if (count % 2 === 0) {
+        if (count2 % 2 === 0) {
           return false;
         }
         state.negated = true;
@@ -21439,7 +21439,7 @@ var require_picomatch = __commonJS({
     var parse = require_parse2();
     var utils = require_utils3();
     var constants = require_constants6();
-    var isObject2 = (val) => val && typeof val === "object" && !Array.isArray(val);
+    var isObject3 = (val) => val && typeof val === "object" && !Array.isArray(val);
     var picomatch3 = (glob, options, returnState = false) => {
       if (Array.isArray(glob)) {
         const fns = glob.map((input) => picomatch3(input, options, returnState));
@@ -21452,7 +21452,7 @@ var require_picomatch = __commonJS({
         };
         return arrayMatcher;
       }
-      const isState = isObject2(glob) && glob.tokens && glob.input;
+      const isState = isObject3(glob) && glob.tokens && glob.input;
       if (glob === "" || typeof glob !== "string" && !isState) {
         throw new TypeError("Expected pattern to be a non-empty string");
       }
@@ -21796,9 +21796,9 @@ function parsePromisesMarkdown(text) {
       err(sev.line, `"severity" must be block, review or info (got "${sev.value}")`);
     else
       rec.severity = sev.value;
-    const owner = get("owner");
-    if (owner)
-      rec.owner = owner.value;
+    const owner2 = get("owner");
+    if (owner2)
+      rec.owner = owner2.value;
     const enf = get("enforce");
     if (enf) {
       if (enf.value !== "true" && enf.value !== "false")
@@ -22481,8 +22481,8 @@ function createGitHubReview(config, fetcher = fetch) {
     },
     async upsertComment(body) {
       let existing;
-      for (let page = 1; ; page++) {
-        const response2 = await request(`${commentsPath}?per_page=100&page=${page}`);
+      for (let page2 = 1; ; page2++) {
+        const response2 = await request(`${commentsPath}?per_page=100&page=${page2}`);
         checkResponse(response2, "list pull request comments");
         const comments = await response2.json();
         existing = comments.find((comment) => comment.body?.startsWith(`${COMMENT_MARKER}
@@ -22531,6 +22531,39 @@ var import_node_crypto = require("node:crypto");
 var import_promises2 = require("node:fs/promises");
 var import_node_os = require("node:os");
 var import_node_path = require("node:path");
+
+// ../packages/remote-store/dist/http.js
+function orgUrl(options) {
+  const base = new URL(options.url);
+  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(base.hostname);
+  if (base.protocol !== "https:" && !(loopback && base.protocol === "http:")) {
+    throw new Error("Divina remote URL must use HTTPS");
+  }
+  if (base.username || base.password || base.search || base.hash) {
+    throw new Error("Divina remote URL cannot contain credentials, a query or a fragment");
+  }
+  for (const slug of [options.org, options.project]) {
+    if (!slug.trim() || slug === "." || slug === "..")
+      throw new Error("Divina org and project must be valid slugs");
+  }
+  if (!options.token.trim())
+    throw new Error("Divina bearer token is required");
+  base.pathname = `${base.pathname.replace(/\/+$/, "")}/v1/orgs/${encodeURIComponent(options.org)}`;
+  return base;
+}
+function projectPath(project) {
+  return `/projects/${encodeURIComponent(project)}`;
+}
+function bearerHeaders(token, init) {
+  const headers = new Headers(init);
+  headers.set("Authorization", `Bearer ${token}`);
+  return headers;
+}
+function hostedFetch(url, init) {
+  return fetch(url, { ...init, redirect: "manual" });
+}
+
+// ../packages/remote-store/dist/remote-store.js
 var RECORD_FIELDS = /* @__PURE__ */ new Set(["id", "promise", "source", "severity", "owner", "enforce", "value", "scope", "anchors"]);
 var ANCHOR_FIELDS2 = /* @__PURE__ */ new Set(["files", "symbols", "keys", "literals", "ignore", "confirmed"]);
 var HTTP_MESSAGES = {
@@ -22576,23 +22609,8 @@ var RemoteStore = class {
   metadata = /* @__PURE__ */ new Map();
   fallbackNotice;
   constructor(options) {
-    const base = new URL(options.url);
-    const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(base.hostname);
-    if (base.protocol !== "https:" && !(loopback && base.protocol === "http:")) {
-      throw new Error("Divina remote URL must use HTTPS");
-    }
-    if (base.username || base.password || base.search || base.hash) {
-      throw new Error("Divina remote URL cannot contain credentials, a query or a fragment");
-    }
-    for (const slug of [options.org, options.project]) {
-      if (!slug.trim() || slug === "." || slug === "..")
-        throw new Error("Divina org and project must be valid slugs");
-    }
-    if (!options.token.trim())
-      throw new Error("Divina bearer token is required");
-    const org = encodeURIComponent(options.org);
-    const project = encodeURIComponent(options.project);
-    base.pathname = `${base.pathname.replace(/\/+$/, "")}/v1/orgs/${org}/projects/${project}/promises`;
+    const base = orgUrl(options);
+    base.pathname += projectPath(options.project) + "/promises";
     this.collectionUrl = base;
     this.token = options.token;
     this.timeoutMs = options.timeoutMs ?? 1e4;
@@ -22658,8 +22676,8 @@ var RemoteStore = class {
     const items = [];
     let previousId;
     while (true) {
-      const page = decodePage(response.body);
-      for (const item of page.items) {
+      const page2 = decodePage(response.body);
+      for (const item of page2.items) {
         const { id } = item.record;
         if (previousId !== void 0 && id <= previousId) {
           throw new Error("Divina returned duplicate or out-of-order promise IDs");
@@ -22667,12 +22685,12 @@ var RemoteStore = class {
         items.push(item);
         previousId = id;
       }
-      if (page.nextCursor === null)
+      if (page2.nextCursor === null)
         break;
-      if (cursors.has(page.nextCursor))
+      if (cursors.has(page2.nextCursor))
         throw new Error("Divina repeated a pagination cursor");
-      cursors.add(page.nextCursor);
-      url.searchParams.set("cursor", page.nextCursor);
+      cursors.add(page2.nextCursor);
+      url.searchParams.set("cursor", page2.nextCursor);
       response = await this.request(url);
       if (response.kind !== "found" || response.etag !== etag) {
         throw new Error("Divina promises changed during pagination; retry the read");
@@ -22683,13 +22701,13 @@ var RemoteStore = class {
     return items;
   }
   async request(url, etag, item = false) {
-    const headers = new Headers({ Accept: "application/json", Authorization: `Bearer ${this.token}` });
+    const headers = bearerHeaders(this.token, { Accept: "application/json" });
     if (etag)
       headers.set("If-None-Match", etag);
     const signal = AbortSignal.timeout(this.timeoutMs);
     let response;
     try {
-      response = await fetch(url, { headers, signal, redirect: "manual" });
+      response = await hostedFetch(url, { headers, signal });
     } catch (error) {
       throw this.unavailable(signal, error);
     }
@@ -22741,13 +22759,13 @@ var RemoteStore = class {
     let items;
     try {
       const cached = JSON.parse(await (0, import_promises2.readFile)(this.cachePath, "utf8"));
-      const page = decodePage(cached);
-      if (page.nextCursor !== null || page.items.some(({ record }, index) => {
-        const previous = page.items[index - 1];
+      const page2 = decodePage(cached);
+      if (page2.nextCursor !== null || page2.items.some(({ record }, index) => {
+        const previous = page2.items[index - 1];
         return previous !== void 0 && compareIds(previous.record, record) >= 0;
       }))
         throw new Error("Invalid Divina collection snapshot");
-      items = page.items;
+      items = page2.items;
     } catch (cacheError) {
       try {
         items = (await this.snapshot.list()).sort(compareIds).map((record) => ({ record }));
@@ -22835,6 +22853,203 @@ function createStore(config) {
     return createLocalStore(config.local.path);
   return new RemoteStore({ ...config.remote, snapshotPath: config.local.path });
 }
+
+// ../packages/remote-store/dist/hosted-http.js
+function isObject2(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// ../packages/remote-store/dist/hosted-responses.js
+function invalid() {
+  throw new Error("Invalid response");
+}
+function checked(test) {
+  return (value) => test(value) ? value : invalid();
+}
+var string = checked((value) => typeof value === "string");
+var boolean = checked((value) => typeof value === "boolean");
+var object = checked(isObject2);
+var count = checked((value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0);
+var positive = checked((value) => typeof value === "number" && Number.isSafeInteger(value) && value > 0);
+var datetime = checked((value) => typeof value === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3,6}Z$/.test(value) && Number.isFinite(Date.parse(value)));
+var hash = checked((value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value));
+var uuid = checked((value) => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value));
+var scalar = checked((value) => typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value));
+var choice = (...values) => checked((value) => values.some((option) => value === option));
+var nullable = (decode) => (value) => value === null ? null : decode(value);
+var optional = (decode) => (value) => value === void 0 ? void 0 : decode(value);
+var array = (decode) => (value) => Array.isArray(value) ? value.map(decode) : invalid();
+var dictionary = (decode) => (value) => Object.fromEntries(Object.entries(object(value)).map(([key, entry]) => [key, decode(entry)]));
+var shape = (fields) => (value) => {
+  const source = object(value);
+  const result = Object.fromEntries(Object.entries(fields).flatMap(([key, decode]) => {
+    const field = decode(Object.hasOwn(source, key) ? source[key] : void 0);
+    return field === void 0 ? [] : [[key, field]];
+  }));
+  return result;
+};
+var severity = choice("info", "review", "block");
+var promiseFields = {
+  promise: string,
+  value: dictionary(scalar),
+  scope: dictionary(string),
+  source: string,
+  severity,
+  enforce: boolean,
+  owner: string
+};
+var decodeProposedChange = shape({
+  promise: optional(string),
+  value: optional(nullable(promiseFields.value)),
+  scope: optional(nullable(promiseFields.scope)),
+  severity: optional(severity),
+  enforce: optional(nullable(boolean)),
+  owner: optional(nullable(string))
+});
+var decodeAnchors = shape({
+  files: optional(array(string)),
+  symbols: optional(array(string)),
+  keys: optional(array(string)),
+  literals: optional(array(string)),
+  ignore: optional(array(string)),
+  confirmed: optional(boolean)
+});
+var counts = shape({
+  mode: choice("counts"),
+  promises: array(shape({
+    id: string,
+    accounts: shape({ inScope: count }),
+    conflicting: shape({ count }),
+    warnings: array(string)
+  }))
+});
+var link = shape({
+  mode: choice("link-only"),
+  url: checked((value) => typeof value === "string" && /^\/v1\/orgs\/[a-z0-9-]+\/impact\?promises=[a-z0-9.,_%-]+$/.test(value))
+});
+var decodeImpact = (value) => object(value).mode === "counts" ? counts(value) : link(value);
+var findingSeverity = choice("ok", "info", "review", "block");
+var findingVia = choice("action", "agent", "cli");
+var reasonFields = { kind: choice("file", "symbol", "key", "literal"), path: string, anchor: string };
+var decodeReason = shape({ ...reasonFields, excerpt: optional(string) });
+var approvalState = choice("pending", "approved", "rejected", "withdrawn", "expired");
+var decodeFinding = shape({
+  id: uuid,
+  repo: nullable(string),
+  prRef: nullable(string),
+  headSha: nullable(string),
+  ref: nullable(string),
+  via: findingVia,
+  severity: findingSeverity,
+  verdict: nullable(string),
+  reportedBy: string,
+  createdAt: datetime,
+  matches: array(shape({ promiseId: string, promiseRev: positive, reasons: array(decodeReason) })),
+  approvalState: array(shape({ id: uuid, status: approvalState })),
+  impact: optional(nullable(decodeImpact))
+});
+var importStatus = choice("unknown", "updated", "unchanged", "conflict");
+var changes = (decode) => optional(shape({ server: nullable(decode), repo: nullable(decode) }));
+var unknownItem = shape({ id: string, status: choice("unknown") });
+var revisionItem = shape({ id: string, status: choice("unchanged", "updated"), anchorRevision: positive });
+var conflictItem = shape({
+  id: string,
+  status: choice("conflict"),
+  anchorRevision: positive,
+  anchorsUpdated: boolean,
+  approvalId: uuid,
+  fields: shape({
+    promise: changes(string),
+    source: changes(string),
+    value: changes(promiseFields.value),
+    scope: changes(promiseFields.scope),
+    severity: changes(severity),
+    enforce: changes(boolean),
+    owner: changes(string)
+  })
+});
+var decodeImportItem = (value) => {
+  switch (object(value).status) {
+    case "unknown":
+      return unknownItem(value);
+    case "conflict":
+      return conflictItem(value);
+    default:
+      return revisionItem(value);
+  }
+};
+var decodeSyncImport = shape({
+  status: importStatus,
+  baseHash: hash,
+  stale: boolean,
+  changedOnServer: array(string),
+  items: array(decodeImportItem)
+});
+var decodeAnchorUpdate = shape({ id: string, anchors: nullable(decodeAnchors), revision: positive });
+var decodeAccountImport = shape({ imported: count });
+var decisionKind = choice("promise_change", "exception");
+var outcome = choice("approve", "reject", "exception");
+var role = choice("admin", "approver");
+var statusFields = {
+  id: uuid,
+  state: approvalState,
+  routedRole: role,
+  decision: nullable(outcome),
+  deciderRole: nullable(role),
+  decidedAt: nullable(datetime),
+  exceptionExpiresAt: nullable(datetime),
+  exceptionActive: boolean
+};
+var decodeDecisionStatus = shape(statusFields);
+var votes = choice(1, 2);
+var detailFields = {
+  ...statusFields,
+  project: string,
+  promiseId: string,
+  promiseRevision: positive,
+  prUrl: string,
+  kind: decisionKind,
+  summary: string,
+  sourceCitation: nullable(string),
+  groupId: nullable(uuid),
+  requiredDecisions: votes,
+  expiresAt: datetime,
+  requestedAt: datetime,
+  proposedChange: nullable(decodeProposedChange),
+  impactCounts: nullable(shape({ inScope: count, withContractTerms: count, withCommitments: count }))
+};
+var decodeApproval = shape(detailFields);
+var decodeDecisionDetail = shape({
+  ...detailFields,
+  decisions: array(shape({
+    decision: outcome,
+    note: string,
+    source: nullable(string),
+    deciderRole: role,
+    decidedAt: datetime,
+    exceptionExpiresAt: nullable(datetime)
+  }))
+});
+var owner = nullable(string);
+var decodeRouting = shape({ owner, groupId: nullable(uuid), requiredDecisions: votes, webhookUrl: nullable(string) });
+var decodeRoutingList = shape({ items: array(decodeRouting) });
+var decodeRemovedRoute = shape({ owner });
+var decodeConfigured = shape({ configured: checked((value) => value === true) });
+var decodeAuditVerification = shape({ valid: boolean });
+var auditEvent = shape({
+  seq: checked((value) => typeof value === "string" && /^[1-9]\d*$/.test(value)),
+  orgId: uuid,
+  at: datetime,
+  actorKind: choice("user", "token", "system"),
+  actorId: string,
+  action: string,
+  subjectKind: string,
+  subjectId: string,
+  data: object,
+  prevHash: nullable(hash),
+  hash,
+  canonical: string
+});
 
 // src/store.ts
 function openStore(inputs, env, cwd) {
