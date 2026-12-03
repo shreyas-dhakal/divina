@@ -73,8 +73,8 @@ function readFinding(input: unknown) {
       promiseId,
       reasons: match.reasons.map((input): Reason => {
         const reason = object(input, ["kind", "path", "anchor", "excerpt"]);
-        const excerpt = optionalText(reason.excerpt, "excerpt", 120);
-        if (excerpt && /^(?:diff --git |@@ |--- |\+\+\+ )/.test(excerpt.trimStart())) {
+        const excerpt = optionalText(reason.excerpt, "excerpt", 120)?.trim();
+        if (excerpt && /^(?:`{3,}|~{3,}|diff\b|@@|---|\+\+\+|index [a-f\d]+\.\.)/i.test(excerpt)) {
           invalid("excerpt must be redacted detector context");
         }
         return {

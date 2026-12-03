@@ -384,3 +384,5 @@ grant update (revoked_at, revoked_by_token) on api_tokens to divina_app;
 ## Hardening
 
 The server applies per-process, one-minute limits of 900 requests per remote address and 6,000 requests per organization selector before authentication. A rejected request returns `429` with `Retry-After`. By default the address comes from the socket. Set `DIVINA_TRUST_PROXY` to a comma-separated list of trusted proxy IP addresses or CIDR ranges only when those proxies control the forwarding headers.
+
+Finding reason `excerpt` is optional, untrusted detector context. Send only redacted text. The server accepts one line of up to 120 UTF-8 bytes, trims surrounding whitespace, and rejects control characters, code fences, and diff headers or hunks. Do not send source or changed lines.

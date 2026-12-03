@@ -129,6 +129,8 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-11 (Low): findings accept source-like text
 
+- Status: Fixed. Trimmed redacted excerpts are limited to one line and 120 UTF-8 bytes, and code fences and diff markers are rejected. Regression commit `8793d6f` adds coverage in `apps/server/test/security-hardening.test.ts`.
+
 - `findings.ts:75-77`: `reasons[].excerpt` (120 bytes) and `verdict` (2048 bytes) are client text; only strings starting with diff headers are rejected. Design 7.1 says source and changed lines never leave the client. A client bug or a hostile agent can still upload code.
 - Fix: drop `excerpt` from the wire format, or document it as untrusted and out of scope for the "no source" promise.
 
