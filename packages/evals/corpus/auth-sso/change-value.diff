@@ -1,0 +1,6 @@
+diff --git a/src/identity/policy.yml b/src/identity/policy.yml
+--- a/src/identity/policy.yml
++++ b/src/identity/policy.yml
+@@ -1 +1 @@
+-sso_session_minutes: 480
++sso_session_minutes: 240

@@ -1,0 +1,8 @@
+diff --git a/src/flags/fixtures/sample.yml b/src/flags/fixtures/sample.yml
+--- a/src/flags/fixtures/sample.yml
++++ b/src/flags/fixtures/sample.yml
+@@ -1,2 +1,2 @@
+-preview_rollout_percent: 25
+-preview_grace_days: 7
++preview_rollout_percent: 50
++preview_grace_days: 3

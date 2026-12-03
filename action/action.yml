@@ -5,8 +5,23 @@ inputs:
     description: GitHub token with permission to read pull requests and write PR comments.
     default: ${{ github.token }}
   promises-path:
-    description: Path to the local promise store, relative to the GitHub workspace.
-    default: PROMISES.md
+    description: Path to the local promise file, relative to the GitHub workspace. Empty means PROMISES.md (or local.path in divina.json).
+    default: ""
+  store:
+    description: "local or remote. Empty means local unless divina.json says remote. A token alone never selects remote."
+    default: ""
+  server-url:
+    description: Divina server URL, for store remote. Overrides divina.json.
+    default: ""
+  org:
+    description: Divina organisation slug, for store remote.
+    default: ""
+  project:
+    description: Divina project slug, for store remote.
+    default: ""
+  token:
+    description: Divina API token with promises:read. Pass a secret, never a literal value.
+    default: ""
   fail-on-enforced:
     description: Fail when a touched promise has block severity and enforcement enabled.
     default: "true"

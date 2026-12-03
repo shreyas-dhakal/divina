@@ -1,0 +1,157 @@
+[
+  {
+    "diff": "change-value.diff",
+    "note": "Change the published limit in production configuration.",
+    "expected": {
+      "event-retention-window": {
+        "path": "src/retention/policy.yml",
+        "line": "event_retention_days: 120"
+      }
+    }
+  },
+  {
+    "diff": "move-key.diff",
+    "note": "Move the policy constant into shared defaults with its key intact. The policy implementation moves and warrants review.",
+    "expected": {
+      "event-retention-window": {
+        "path": "config/retention/defaults.yml",
+        "line": "event_retention_days: 90"
+      }
+    }
+  },
+  {
+    "diff": "delete-policy-code.diff",
+    "note": "Delete the policy handler, removing its enforcement.",
+    "expected": {
+      "event-retention-window": {
+        "path": "src/retention/policy.ts",
+        "line": "export function applyEventRetentionDays({ event, eligibleForPurge }: { event: { isExpired: boolean; hasExports: boolean }; eligibleForPurge: boolean }) {"
+      }
+    }
+  },
+  {
+    "diff": "rename-config-key.diff",
+    "note": "Rename a production key consumed by the policy loader.",
+    "expected": {
+      "event-retention-window": {
+        "path": "src/retention/policy.yml",
+        "line": "event_retention_days_default: 90"
+      }
+    }
+  },
+  {
+    "diff": "change-secondary.diff",
+    "note": "Change the separate contractual setting in its dedicated file.",
+    "expected": {
+      "backup-expiry": {
+        "path": "src/retention/secondary-policy.yml",
+        "line": "backup_expiry_days: 45"
+      }
+    }
+  },
+  {
+    "diff": "change-both.diff",
+    "note": "Update both production commitments in a single release.",
+    "expected": {
+      "event-retention-window": {
+        "path": "src/retention/policy.yml",
+        "line": "event_retention_days: 120"
+      },
+      "backup-expiry": {
+        "path": "src/retention/policy.yml",
+        "line": "backup_expiry_days: 45"
+      }
+    }
+  },
+  {
+    "diff": "remove-literal-override.diff",
+    "note": "Remove a legacy environment override that supplied the promised value.",
+    "expected": {
+      "event-retention-window": {
+        "path": "src/retention/legacy.ts",
+        "line": "export const policyOverride = 90;"
+      }
+    }
+  },
+  {
+    "diff": "change-enforcement-body.diff",
+    "note": "Change the eligibility predicate inside the policy handler while leaving its signature and constants unchanged.",
+    "expected": {
+      "event-retention-window": {
+        "path": "src/retention/policy.ts",
+        "line": "  return event.isExpired && eligibleForPurge && !event.hasExports;"
+      }
+    },
+    "known-gap": {
+      "event-retention-window": "unchanged-symbol-context"
+    }
+  },
+  {
+    "diff": "unrelated-number.diff",
+    "note": "Adjust a worker pool size in a nearby module that shares the old numeric value.",
+    "expected": {}
+  },
+  {
+    "diff": "outside-literal-glob.diff",
+    "note": "Change an unrelated dashboard display interval whose label and value coincide with the policy anchor.",
+    "expected": {}
+  },
+  {
+    "diff": "test-only.diff",
+    "note": "Change stub settings in a test. Both production keys appear in the test input.",
+    "expected": {}
+  },
+  {
+    "diff": "fixture-only.diff",
+    "note": "Update sample configuration consumed by tests.",
+    "expected": {}
+  },
+  {
+    "diff": "similar-identifier.diff",
+    "note": "Rename a UI-only label variable that contains the full production key as a substring.",
+    "expected": {}
+  },
+  {
+    "diff": "literal-near-collision.diff",
+    "note": "Resize a UI illustration. Its identifier contains the domain word and its old width matches the promised value.",
+    "expected": {},
+    "known-gap": {
+      "event-retention-window": "literal-substring-collisions"
+    }
+  },
+  {
+    "diff": "comments-only.diff",
+    "note": "Correct prose in a code comment quoting the production key and value.",
+    "expected": {},
+    "known-gap": {
+      "event-retention-window": "comments-as-code"
+    }
+  },
+  {
+    "diff": "format-only.diff",
+    "note": "Apply spacing changes to a YAML mapping while preserving both values.",
+    "expected": {},
+    "known-gap": {
+      "event-retention-window": "format-only-changes",
+      "backup-expiry": "format-only-changes"
+    }
+  },
+  {
+    "diff": "secondary-file-metadata.diff",
+    "note": "Change the YAML editor modeline in the dedicated secondary policy file.",
+    "expected": {},
+    "known-gap": {
+      "backup-expiry": "whole-file-anchors"
+    }
+  },
+  {
+    "diff": "change-backup-cutoff.diff",
+    "note": "Move the backup purge cutoff from inclusive to exclusive.",
+    "expected": {
+      "backup-expiry": {
+        "path": "src/retention/policy.ts",
+        "line": "  return age > backup_expiry_days;"
+      }
+    }
+  }
+]

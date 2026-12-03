@@ -1,0 +1,157 @@
+[
+  {
+    "diff": "change-value.diff",
+    "note": "Change the published limit in production configuration.",
+    "expected": {
+      "preview-rollout-cap": {
+        "path": "src/flags/policy.yml",
+        "line": "preview_rollout_percent: 50"
+      }
+    }
+  },
+  {
+    "diff": "move-key.diff",
+    "note": "Move the policy constant into shared defaults with its key intact. The policy implementation moves and warrants review.",
+    "expected": {
+      "preview-rollout-cap": {
+        "path": "config/flags/defaults.yml",
+        "line": "preview_rollout_percent: 25"
+      }
+    }
+  },
+  {
+    "diff": "delete-policy-code.diff",
+    "note": "Delete the policy handler, removing its enforcement.",
+    "expected": {
+      "preview-rollout-cap": {
+        "path": "src/flags/policy.ts",
+        "line": "export function applyPreviewRolloutPercent({ account, underRolloutCap }: { account: { hasOptedIn: boolean; hasAccess: boolean }; underRolloutCap: boolean }) {"
+      }
+    }
+  },
+  {
+    "diff": "rename-config-key.diff",
+    "note": "Rename a production key consumed by the policy loader.",
+    "expected": {
+      "preview-rollout-cap": {
+        "path": "src/flags/policy.yml",
+        "line": "preview_rollout_percent_default: 25"
+      }
+    }
+  },
+  {
+    "diff": "change-secondary.diff",
+    "note": "Change the separate contractual setting in its dedicated file.",
+    "expected": {
+      "preview-grace-period": {
+        "path": "src/flags/secondary-policy.yml",
+        "line": "preview_grace_days: 3"
+      }
+    }
+  },
+  {
+    "diff": "change-both.diff",
+    "note": "Update both production commitments in a single release.",
+    "expected": {
+      "preview-rollout-cap": {
+        "path": "src/flags/policy.yml",
+        "line": "preview_rollout_percent: 50"
+      },
+      "preview-grace-period": {
+        "path": "src/flags/policy.yml",
+        "line": "preview_grace_days: 3"
+      }
+    }
+  },
+  {
+    "diff": "remove-literal-override.diff",
+    "note": "Remove a legacy environment override that supplied the promised value.",
+    "expected": {
+      "preview-rollout-cap": {
+        "path": "src/flags/legacy.ts",
+        "line": "export const policyOverride = 25;"
+      }
+    }
+  },
+  {
+    "diff": "change-enforcement-body.diff",
+    "note": "Change the eligibility predicate inside the policy handler while leaving its signature and constants unchanged.",
+    "expected": {
+      "preview-rollout-cap": {
+        "path": "src/flags/policy.ts",
+        "line": "  return account.hasAccess && underRolloutCap;"
+      }
+    },
+    "known-gap": {
+      "preview-rollout-cap": "unchanged-symbol-context"
+    }
+  },
+  {
+    "diff": "unrelated-number.diff",
+    "note": "Adjust a worker pool size in a nearby module that shares the old numeric value.",
+    "expected": {}
+  },
+  {
+    "diff": "outside-literal-glob.diff",
+    "note": "Change an unrelated dashboard display interval whose label and value coincide with the policy anchor.",
+    "expected": {}
+  },
+  {
+    "diff": "test-only.diff",
+    "note": "Change stub settings in a test. Both production keys appear in the test input.",
+    "expected": {}
+  },
+  {
+    "diff": "fixture-only.diff",
+    "note": "Update sample configuration consumed by tests.",
+    "expected": {}
+  },
+  {
+    "diff": "similar-identifier.diff",
+    "note": "Rename a UI-only label variable that contains the full production key as a substring.",
+    "expected": {}
+  },
+  {
+    "diff": "literal-near-collision.diff",
+    "note": "Resize a UI illustration. Its identifier contains the domain word and its old width matches the promised value.",
+    "expected": {},
+    "known-gap": {
+      "preview-rollout-cap": "literal-substring-collisions"
+    }
+  },
+  {
+    "diff": "comments-only.diff",
+    "note": "Correct prose in a code comment quoting the production key and value.",
+    "expected": {},
+    "known-gap": {
+      "preview-rollout-cap": "comments-as-code"
+    }
+  },
+  {
+    "diff": "format-only.diff",
+    "note": "Apply spacing changes to a YAML mapping while preserving both values.",
+    "expected": {},
+    "known-gap": {
+      "preview-rollout-cap": "format-only-changes",
+      "preview-grace-period": "format-only-changes"
+    }
+  },
+  {
+    "diff": "secondary-file-metadata.diff",
+    "note": "Change the YAML editor modeline in the dedicated secondary policy file.",
+    "expected": {},
+    "known-gap": {
+      "preview-grace-period": "whole-file-anchors"
+    }
+  },
+  {
+    "diff": "expand-rollout-bucket.diff",
+    "note": "Include the upper boundary in preview rollout bucketing.",
+    "expected": {
+      "preview-rollout-cap": {
+        "path": "src/flags/policy.ts",
+        "line": "  return tenant.bucket <= preview_rollout_percent;"
+      }
+    }
+  }
+]

@@ -1,0 +1,12 @@
+diff --git a/src/gateway/policy.yml b/src/gateway/policy.yml
+deleted file mode 100644
+--- a/src/gateway/policy.yml
++++ /dev/null
+@@ -1 +0,0 @@
+-workspace_requests_per_minute: 600
+diff --git a/config/gateway/defaults.yml b/config/gateway/defaults.yml
+new file mode 100644
+--- /dev/null
++++ b/config/gateway/defaults.yml
+@@ -0,0 +1 @@
++workspace_requests_per_minute: 600

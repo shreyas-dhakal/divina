@@ -14,13 +14,13 @@ Creates `PROMISES.md` in the current directory with a template (the example prom
 
 ### `divina validate [--file <path>]`
 
-Parses the promises file and reports every problem as `file:line: message`, then the error count. On success prints `<path>: N promise(s), valid.`
+Validates a **local** promises file only. It never reads a server and ignores `--store`; if your environment or `divina.json` selects a hosted project it says so on stderr (`divina: validate only checks the local file; promises on the server are not validated`). Parses the file and reports every problem as `file:line: message`, then the error count. On success prints `<path>: N promise(s), valid.`
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--file <path>` | `PROMISES.md` | Promises file. A name not ending in `.md` is read as legacy JSON. |
 
-### `divina list [--file <path>]`
+### `divina list [store options]`
 
 One line per promise: severity, id, `[enforced]` if it is `block` with `enforce: true`, the statement and its source. Prints `No promises.` if the file has none.
 
@@ -32,11 +32,56 @@ Finds the promises a diff touches, and why. By default it checks your uncommitte
 | --- | --- | --- |
 | `--diff <file\|->` | | Read a unified diff from a file, or from stdin with `-`. |
 | `--base <ref>` | | Check `git diff <ref>...HEAD` instead (a branch against `main`: `--base main`). |
-| `--file <path>` | `PROMISES.md` | Promises file. |
+| `--file <path>` | `PROMISES.md` | Local promises file. |
 | `--format text\|json` | `text` | Output format. |
 | `--fail-on-enforced` | off | Exit 1 if a touched promise has `severity: block` **and** `enforce: true`. |
 
-`--diff` takes precedence over `--base`. If the promises file has any error, `check` fails with all of them (exit 2) rather than skipping the bad promise.
+`check` also takes the store options below. `--diff` takes precedence over `--base`. If the promises file has any error, `check` fails with all of them (exit 2) rather than skipping the bad promise.
+
+## Choosing the store
+
+`list` and `check` read `PROMISES.md` by default, exactly as before. A hosted project is used only when you ask for it: `--store remote`, `DIVINA_STORE=remote`, or `"store": "remote"` in a `divina.json` at the repo root. **A token alone never switches the store.** Settings resolve flag, then environment, then `divina.json`, then default.
+
+| Flag | Environment | `divina.json` | Meaning |
+| --- | --- | --- | --- |
+| `--store local\|remote` | `DIVINA_STORE` | `store` | Which store to read. Default `local`. |
+| `--file <path>` | `DIVINA_PROMISES` | `local.path` | Local file, and the snapshot used when the server is down. |
+| `--remote-url <url>` | `DIVINA_URL` | `remote.url` | Server URL. HTTPS (plain `http` only for localhost). |
+| `--org <slug>` | `DIVINA_ORG` | `remote.org` | Organisation. |
+| `--project <slug>` | `DIVINA_PROJECT` | `remote.project` | Project. |
+| none | `DIVINA_TOKEN` | `remote.tokenEnv` (name of the variable) | Token with `promises:read`. Only ever read from the environment, never from a file or a flag. |
+
+`remote.onUnavailable` (`divina.json` only) is `snapshot` (default) or `fail`. With `snapshot`, an unreachable server prints a warning and the command uses the last cached copy, then the local file. With `fail`, or with no snapshot, the command exits 2; it never reports a clean result it could not check. Full key list: [`packages/remote-store/README.md`](../remote-store/README.md).
+
+Run from a directory containing `PROMISES.md`, with a token in the environment and the hosted project given by flags (output captured from a fixture server on localhost):
+
+```text
+$ divina list --store remote --remote-url http://127.0.0.1:50675 --org acme --project web-app
+divina: reading promises from remote project acme/web-app
+✗ BLOCK  export-no-ads: Phone numbers collected for account security are never used for marketing  (Privacy policy §2, FTC consent order)
+✗ BLOCK  log-retention: Customer audit logs are retained for 90 days, then deleted  (Data Processing Addendum §3.4)
+⚠ REVIEW  onboarding-call-acme: Acme was promised SSO at no extra charge on the annual plan  (Sales call with Acme, 12 Nov)
+…
+```
+
+With the server stopped and the default `snapshot` policy:
+
+```text
+$ divina list --store remote --remote-url http://127.0.0.1:50701 --org acme --project web-app
+divina: reading promises from remote project acme/web-app
+Divina network request failed (http://127.0.0.1:50701); using an offline snapshot
+✗ BLOCK  export-no-ads: …
+```
+
+With `{"remote": {"onUnavailable": "fail"}}` in `divina.json`:
+
+```text
+$ divina list --store remote --remote-url http://127.0.0.1:50701 --org acme --project web-app
+divina: reading promises from remote project acme/web-app
+divina: Divina network request failed (http://127.0.0.1:50701)
+$ echo $?
+2
+```
 
 ## Exit codes
 
@@ -44,7 +89,7 @@ Finds the promises a diff touches, and why. By default it checks your uncommitte
 | --- | --- |
 | 0 | Success. This is also the code for `check` when promises are touched, unless `--fail-on-enforced` applies. |
 | 1 | `check --fail-on-enforced` and a touched promise is `block` + `enforce`; or `validate` found errors. |
-| 2 | Error: unknown command, bad `--format`, unreadable file or diff, invalid promises file, `git` failure. |
+| 2 | Error: unknown command, bad `--format` or `--store`, missing remote settings or token, server unreachable with `onUnavailable: fail` or no snapshot, unreadable file or diff, invalid promises file, `git` failure. |
 
 Flag-only by default: without `--fail-on-enforced`, `check` never fails because of what it finds.
 

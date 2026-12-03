@@ -1,0 +1,8 @@
+diff --git a/src/gateway/policy.ts b/src/gateway/policy.ts
+--- a/src/gateway/policy.ts
++++ b/src/gateway/policy.ts
+@@ -1,3 +1,3 @@
+ export function applyWorkspaceRequestsPerMinute({ quota, withinQuota }: { quota: { isActive: boolean; isVerified: boolean }; withinQuota: boolean }) {
+-  return quota.isActive && withinQuota;
++  return quota.isVerified && withinQuota;
+ }

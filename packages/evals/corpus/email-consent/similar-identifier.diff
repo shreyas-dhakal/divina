@@ -1,0 +1,6 @@
+diff --git a/src/marketing/labels.ts b/src/marketing/labels.ts
+--- a/src/marketing/labels.ts
++++ b/src/marketing/labels.ts
+@@ -1 +1 @@
+-const marketing_consent_days_label = 'Limit';
++const marketing_consent_days_caption = 'Limit';

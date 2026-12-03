@@ -1,0 +1,6 @@
+diff --git a/src/identity/policy.ts b/src/identity/policy.ts
+--- a/src/identity/policy.ts
++++ b/src/identity/policy.ts
+@@ -1 +1 @@
+-// sso_session_minutes: 480 used by the polciy loader.
++// sso_session_minutes: 480 used by the policy loader.

@@ -1,0 +1,6 @@
+diff --git a/src/identity/illustration.ts b/src/identity/illustration.ts
+--- a/src/identity/illustration.ts
++++ b/src/identity/illustration.ts
+@@ -1 +1 @@
+-const ssoIconWidth = 480;
++const ssoIconWidth = 240;

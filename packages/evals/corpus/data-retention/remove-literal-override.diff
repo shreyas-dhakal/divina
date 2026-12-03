@@ -1,0 +1,6 @@
+diff --git a/src/retention/legacy.ts b/src/retention/legacy.ts
+deleted file mode 100644
+--- a/src/retention/legacy.ts
++++ /dev/null
+@@ -1 +0,0 @@
+-export const policyOverride = 90;

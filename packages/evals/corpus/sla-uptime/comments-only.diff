@@ -1,0 +1,6 @@
+diff --git a/src/availability/policy.ts b/src/availability/policy.ts
+--- a/src/availability/policy.ts
++++ b/src/availability/policy.ts
+@@ -1 +1 @@
+-// uptime_target_percent: 99.9 used by the polciy loader.
++// uptime_target_percent: 99.9 used by the policy loader.

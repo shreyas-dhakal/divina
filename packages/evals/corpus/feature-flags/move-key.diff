@@ -1,0 +1,12 @@
+diff --git a/src/flags/policy.yml b/src/flags/policy.yml
+deleted file mode 100644
+--- a/src/flags/policy.yml
++++ /dev/null
+@@ -1 +0,0 @@
+-preview_rollout_percent: 25
+diff --git a/config/flags/defaults.yml b/config/flags/defaults.yml
+new file mode 100644
+--- /dev/null
++++ b/config/flags/defaults.yml
+@@ -0,0 +1 @@
++preview_rollout_percent: 25

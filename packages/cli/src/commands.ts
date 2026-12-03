@@ -4,14 +4,15 @@ import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import {
   DEFAULT_PROMISES_PATH,
-  createLocalStore,
   detect,
   parseUnifiedDiff,
   validatePromiseRecord,
   readPromisesFile,
   type Match,
   type PromiseRecord,
+  type PromiseStore,
 } from "@divina/core";
+import { createStore, resolveConfig, type StoreFlags } from "@divina/remote-store";
 
 export interface IO {
   out: (s: string) => void;
@@ -20,6 +21,10 @@ export interface IO {
   stdin: () => Promise<string>;
   /** Returns the output of `git diff` with the given args. */
   git: (args: string[]) => string;
+  /** Environment for store settings. Defaults to process.env. */
+  env?: NodeJS.ProcessEnv;
+  /** Directory holding divina.json and relative paths. Defaults to process.cwd(). */
+  cwd?: string;
 }
 
 export const defaultIO: IO = {
@@ -37,15 +42,60 @@ const HELP = `divina: check code changes against company promises (no LLM, flag-
 
 Usage:
   divina init                       create PROMISES.md if missing
-  divina validate [--file path]     validate the promises file
-  divina list [--file path]         list promises
+  divina validate [--file path]     validate a local promises file (never reads a server)
+  divina list [store options]       list promises
   divina check [options]            find promises a diff touches
     --diff <file|->                 read a unified diff from a file or stdin
     --base <ref>                    diff <ref>...HEAD (default: uncommitted changes vs HEAD)
-    --file <path>                   promises file (default ${DEFAULT_PROMISES_PATH})
+    --file <path>                   local promises file (default ${DEFAULT_PROMISES_PATH})
     --format text|json              output format (default text)
     --fail-on-enforced              exit 1 if a touched promise is severity block AND enforce
+
+Store options (list, check). Local PROMISES.md is the default. A hosted project
+is used only when asked for with --store remote, DIVINA_STORE=remote or
+"store": "remote" in divina.json. A token alone never switches the store.
+    --store local|remote            which store to read
+    --remote-url <url>              server URL (or DIVINA_URL)
+    --org <slug>                    organisation (or DIVINA_ORG)
+    --project <slug>                project (or DIVINA_PROJECT)
+The token comes only from DIVINA_TOKEN (or the variable named by remote.tokenEnv).
+Flags override env, which overrides divina.json.
 `;
+
+const STORE_OPTIONS = {
+  file: { type: "string" },
+  store: { type: "string" },
+  "remote-url": { type: "string" },
+  org: { type: "string" },
+  project: { type: "string" },
+} as const;
+
+type StoreValues = {
+  file?: string;
+  store?: string;
+  "remote-url"?: string;
+  org?: string;
+  project?: string;
+};
+
+/** Builds the store the same way for list and check: createStore(resolveConfig(...)). */
+function openStore(values: StoreValues, io: IO): PromiseStore {
+  if (values.store !== undefined && values.store !== "local" && values.store !== "remote") {
+    throw new Error('--store must be "local" or "remote"');
+  }
+  const flags: StoreFlags = {
+    store: values.store,
+    file: values.file,
+    remoteUrl: values["remote-url"],
+    org: values.org,
+    project: values.project,
+  };
+  const config = resolveConfig(io.env ?? process.env, io.cwd ?? process.cwd(), flags);
+  if (config.store === "remote") {
+    io.err(`divina: reading promises from remote project ${config.remote.org}/${config.remote.project}\n`);
+  }
+  return createStore(config);
+}
 
 const ICON = { block: "✗ BLOCK ", review: "⚠ REVIEW ", info: "· INFO   " } as const;
 
@@ -100,9 +150,9 @@ async function check(args: string[], io: IO): Promise<number> {
   const { values } = parseArgs({
     args,
     options: {
+      ...STORE_OPTIONS,
       diff: { type: "string" },
       base: { type: "string" },
-      file: { type: "string" },
       format: { type: "string", default: "text" },
       "fail-on-enforced": { type: "boolean", default: false },
     },
@@ -116,7 +166,7 @@ async function check(args: string[], io: IO): Promise<number> {
   else if (values.diff) patch = await readFile(values.diff, "utf8");
   else patch = io.git(values.base ? ["diff", `${values.base}...HEAD`] : ["diff", "HEAD"]);
 
-  const promises = await createLocalStore(values.file).list();
+  const promises = await openStore(values, io).list();
   const matches = detect(promises, parseUnifiedDiff(patch));
   const byId = new Map(promises.map((p) => [p.id, p]));
   const findings: Finding[] = matches.map((match) => ({ match, promise: byId.get(match.promiseId)! }));
@@ -168,6 +218,14 @@ Next:
 async function validate(args: string[], io: IO): Promise<number> {
   const { values } = parseArgs({ args, options: { file: { type: "string" } } });
   const path = values.file ?? DEFAULT_PROMISES_PATH;
+  try {
+    const configured = resolveConfig(io.env ?? process.env, io.cwd ?? process.cwd());
+    if (configured.store === "remote") {
+      io.err("divina: validate only checks the local file; promises on the server are not validated\n");
+    }
+  } catch {
+    // Incomplete or invalid remote settings do not matter to a local-file check.
+  }
   const { promises, errors } = await readPromisesFile(path);
   if (errors.length) {
     io.err(errors.join("\n") + `\n${errors.length} error${errors.length === 1 ? "" : "s"}\n`);
@@ -178,8 +236,8 @@ async function validate(args: string[], io: IO): Promise<number> {
 }
 
 async function list(args: string[], io: IO): Promise<number> {
-  const { values } = parseArgs({ args, options: { file: { type: "string" } } });
-  const promises = await createLocalStore(values.file).list();
+  const { values } = parseArgs({ args, options: STORE_OPTIONS });
+  const promises = await openStore(values, io).list();
   if (promises.length === 0) io.out("No promises.\n");
   for (const p of promises) {
     io.out(`${ICON[p.severity]} ${p.id}${isEnforced(p) ? " [enforced]" : ""}: ${p.promise}  (${p.source})\n`);

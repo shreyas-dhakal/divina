@@ -1,0 +1,157 @@
+[
+  {
+    "diff": "change-value.diff",
+    "note": "Change the published limit in production configuration.",
+    "expected": {
+      "workspace-rate-limit": {
+        "path": "src/gateway/policy.yml",
+        "line": "workspace_requests_per_minute: 300"
+      }
+    }
+  },
+  {
+    "diff": "move-key.diff",
+    "note": "Move the policy constant into shared defaults with its key intact. The policy implementation moves and warrants review.",
+    "expected": {
+      "workspace-rate-limit": {
+        "path": "config/gateway/defaults.yml",
+        "line": "workspace_requests_per_minute: 600"
+      }
+    }
+  },
+  {
+    "diff": "delete-policy-code.diff",
+    "note": "Delete the policy handler, removing its enforcement.",
+    "expected": {
+      "workspace-rate-limit": {
+        "path": "src/gateway/policy.ts",
+        "line": "export function applyWorkspaceRequestsPerMinute({ quota, withinQuota }: { quota: { isActive: boolean; isVerified: boolean }; withinQuota: boolean }) {"
+      }
+    }
+  },
+  {
+    "diff": "rename-config-key.diff",
+    "note": "Rename a production key consumed by the policy loader.",
+    "expected": {
+      "workspace-rate-limit": {
+        "path": "src/gateway/policy.yml",
+        "line": "workspace_requests_per_minute_default: 600"
+      }
+    }
+  },
+  {
+    "diff": "change-secondary.diff",
+    "note": "Change the separate contractual setting in its dedicated file.",
+    "expected": {
+      "burst-allowance": {
+        "path": "src/gateway/secondary-policy.yml",
+        "line": "workspace_burst_requests: 80"
+      }
+    }
+  },
+  {
+    "diff": "change-both.diff",
+    "note": "Update both production commitments in a single release.",
+    "expected": {
+      "workspace-rate-limit": {
+        "path": "src/gateway/policy.yml",
+        "line": "workspace_requests_per_minute: 300"
+      },
+      "burst-allowance": {
+        "path": "src/gateway/policy.yml",
+        "line": "workspace_burst_requests: 80"
+      }
+    }
+  },
+  {
+    "diff": "remove-literal-override.diff",
+    "note": "Remove a legacy environment override that supplied the promised value.",
+    "expected": {
+      "workspace-rate-limit": {
+        "path": "src/gateway/legacy.ts",
+        "line": "export const policyOverride = 600;"
+      }
+    }
+  },
+  {
+    "diff": "change-enforcement-body.diff",
+    "note": "Change the eligibility predicate inside the policy handler while leaving its signature and constants unchanged.",
+    "expected": {
+      "workspace-rate-limit": {
+        "path": "src/gateway/policy.ts",
+        "line": "  return quota.isVerified && withinQuota;"
+      }
+    },
+    "known-gap": {
+      "workspace-rate-limit": "unchanged-symbol-context"
+    }
+  },
+  {
+    "diff": "unrelated-number.diff",
+    "note": "Adjust a worker pool size in a nearby module that shares the old numeric value.",
+    "expected": {}
+  },
+  {
+    "diff": "outside-literal-glob.diff",
+    "note": "Change an unrelated dashboard display interval whose label and value coincide with the policy anchor.",
+    "expected": {}
+  },
+  {
+    "diff": "test-only.diff",
+    "note": "Change stub settings in a test. Both production keys appear in the test input.",
+    "expected": {}
+  },
+  {
+    "diff": "fixture-only.diff",
+    "note": "Update sample configuration consumed by tests.",
+    "expected": {}
+  },
+  {
+    "diff": "similar-identifier.diff",
+    "note": "Rename a UI-only label variable that contains the full production key as a substring.",
+    "expected": {}
+  },
+  {
+    "diff": "literal-near-collision.diff",
+    "note": "Resize a UI illustration. Its identifier contains the domain word and its old width matches the promised value.",
+    "expected": {},
+    "known-gap": {
+      "workspace-rate-limit": "literal-substring-collisions"
+    }
+  },
+  {
+    "diff": "comments-only.diff",
+    "note": "Correct prose in a code comment quoting the production key and value.",
+    "expected": {},
+    "known-gap": {
+      "workspace-rate-limit": "comments-as-code"
+    }
+  },
+  {
+    "diff": "format-only.diff",
+    "note": "Apply spacing changes to a YAML mapping while preserving both values.",
+    "expected": {},
+    "known-gap": {
+      "workspace-rate-limit": "format-only-changes",
+      "burst-allowance": "format-only-changes"
+    }
+  },
+  {
+    "diff": "secondary-file-metadata.diff",
+    "note": "Change the YAML editor modeline in the dedicated secondary policy file.",
+    "expected": {},
+    "known-gap": {
+      "burst-allowance": "whole-file-anchors"
+    }
+  },
+  {
+    "diff": "change-quota-key-scope.diff",
+    "note": "Switch the limiter from workspace buckets to organization buckets.",
+    "expected": {
+      "workspace-rate-limit": {
+        "path": "src/gateway/policy.ts",
+        "line": "  gate.consume(request.orgId, workspace_requests_per_minute);"
+      }
+    }
+  }
+]

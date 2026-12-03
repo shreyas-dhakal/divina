@@ -1,0 +1,7 @@
+diff --git a/src/billing/secondary-policy.yml b/src/billing/secondary-policy.yml
+--- a/src/billing/secondary-policy.yml
++++ b/src/billing/secondary-policy.yml
+@@ -1,2 +1,2 @@
+ refund_settlement_days: 5
+-# vim: set ts=2:
++# vim: set ts=4:

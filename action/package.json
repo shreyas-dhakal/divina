@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@actions/core": "^1.11.1",
-    "@divina/core": "workspace:*"
+    "@divina/core": "workspace:*",
+    "@divina/remote-store": "workspace:*"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

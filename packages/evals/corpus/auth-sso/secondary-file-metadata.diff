@@ -1,0 +1,7 @@
+diff --git a/src/identity/secondary-policy.yml b/src/identity/secondary-policy.yml
+--- a/src/identity/secondary-policy.yml
++++ b/src/identity/secondary-policy.yml
+@@ -1,2 +1,2 @@
+ sso_auth_retry_limit: 4
+-# vim: set ts=2:
++# vim: set ts=4:

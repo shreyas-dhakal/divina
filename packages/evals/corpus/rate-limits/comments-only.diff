@@ -1,0 +1,6 @@
+diff --git a/src/gateway/policy.ts b/src/gateway/policy.ts
+--- a/src/gateway/policy.ts
++++ b/src/gateway/policy.ts
+@@ -1 +1 @@
+-// workspace_requests_per_minute: 600 used by the polciy loader.
++// workspace_requests_per_minute: 600 used by the policy loader.
