@@ -3,20 +3,22 @@ import { compileGlob } from "./glob.js";
 import { effectiveChangedLines, type ChangedLines } from "./lines.js";
 import type { Detect, Diff, DiffFile, Match, MatchReason, PromiseRecord, PromisesForFiles } from "./index.js";
 
-const WORD = /[A-Za-z0-9_]/;
-const DIGIT = /[0-9]/;
+const isWordCode = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95; // [A-Za-z0-9_]
+const isDigitCode = (c: number) => c >= 48 && c <= 57;
 
 function normalizePath(p: string): string {
   return p.replace(/\\/g, "/").replace(/^\.\//, "");
 }
 
-/** True if `ch` counts as part of a "word" next to an anchor edge `edge` (the anchor's first/last char). */
-function glues(ch: string | undefined, edge: string, neighbour: string | undefined): boolean {
-  if (ch === undefined) return false;
-  if (WORD.test(ch)) return WORD.test(edge); // only guard when the anchor edge is itself a word char
+/**
+ * True if the character code `ch` counts as part of a "word" next to an anchor edge `edge`
+ * (the anchor's first/last char code). NaN stands for "no character" (past either end of the line).
+ */
+function glues(ch: number, edge: number, neighbour: number): boolean {
+  if (Number.isNaN(ch)) return false;
+  if (isWordCode(ch)) return isWordCode(edge); // only guard when the anchor edge is itself a word char
   // Decimal point inside a number: "30" must not match in "30.5" or "1.30".
-  if (ch === "." && DIGIT.test(edge) && neighbour !== undefined && DIGIT.test(neighbour)) return true;
-  return false;
+  return ch === 46 && isDigitCode(edge) && isDigitCode(neighbour);
 }
 
 /**
@@ -25,16 +27,14 @@ function glues(ch: string | undefined, edge: string, neighbour: string | undefin
  */
 export function containsWord(line: string, anchor: string): boolean {
   if (anchor.length === 0) return false;
-  const first = anchor[0]!;
-  const last = anchor[anchor.length - 1]!;
+  const first = anchor.charCodeAt(0);
+  const last = anchor.charCodeAt(anchor.length - 1);
   let from = 0;
   for (;;) {
     const i = line.indexOf(anchor, from);
     if (i === -1) return false;
     const end = i + anchor.length;
-    const before = line[i - 1];
-    const after = line[end];
-    if (!glues(before, first, line[i - 2]) && !glues(after, last, line[end + 1])) return true;
+    if (!glues(line.charCodeAt(i - 1), first, line.charCodeAt(i - 2)) && !glues(line.charCodeAt(end), last, line.charCodeAt(end + 1))) return true;
     from = i + 1;
   }
 }

@@ -4,7 +4,8 @@ import { detect, parseUnifiedDiff, type Diff, type PromiseRecord } from "../src/
 import { effectiveChangedLines, normalizeWhitespace } from "../src/lines.js";
 import { effectiveChangedLines as oldEffective, normalizeWhitespace as oldNormalize } from "./reference/lines.js";
 import { parseUnifiedDiff as oldParse } from "./reference/diff.js";
-import { detect as oldDetect } from "./reference/detect.js";
+import { detect as oldDetect, containsWord as oldContainsWord } from "./reference/detect.js";
+import { containsWord } from "../src/detect.js";
 
 /** The detector must give exactly the results it gave before the performance fixes. */
 
@@ -123,6 +124,17 @@ describe("differential: core behaviour is unchanged by the performance fixes", (
       expect(json(parseUnifiedDiff(t))).toBe(json(oldParse(t)));
       const g = `diff --git a/${n} b/${n}\nrename to ${n}\n`;
       expect(json(parseUnifiedDiff(g))).toBe(json(oldParse(g)));
+    }
+  });
+
+  it("containsWord agrees on random lines and anchors drawn from a small gluing alphabet", () => {
+    const r = mulberry32(99);
+    const alphabet = ["3", "0", ".", "a", "_", " ", "-", "\u00e9", "\u{1F600}", "30", "a.b"];
+    const gen = (max: number) => Array.from({ length: Math.floor(r() * max) }, () => rnd(r, alphabet)).join("");
+    for (let i = 0; i < 20000; i++) {
+      const line = gen(14);
+      const anchor = gen(4);
+      expect(containsWord(line, anchor), `${JSON.stringify(line)} ${JSON.stringify(anchor)}`).toBe(oldContainsWord(line, anchor));
     }
   });
 });
