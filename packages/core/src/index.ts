@@ -53,6 +53,14 @@ export type ParseUnifiedDiff = (patch: string) => Diff;
 export { detect, promisesForFiles } from "./detect.js";
 export { parseUnifiedDiff } from "./diff.js";
 export {
+  suggestAnchors,
+  type AnchorEvidence,
+  type AnchorSuggestion,
+  type RepoReader,
+  type SuggestAnchorsOptions,
+} from "./suggest.js";
+export { createFsRepoReader, type FsRepoReaderOptions } from "./suggest-fs.js";
+export {
   LocalStore,
   createLocalStore,
   readPromisesFile,

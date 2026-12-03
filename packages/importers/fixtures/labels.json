@@ -1,0 +1,53 @@
+{
+  "note": "Hand-labelled by the author. Each expected quote appears verbatim in the document (checked by a test).",
+  "documents": [
+    {
+      "id": "tos", "file": "terms-of-service.md", "kind": "terms", "sensitivity": "public", "title": "Acme Cloud Terms of Service",
+      "expected": [
+        "Customers on an annual plan may request a refund within 30 days of the purchase or renewal date, and we will refund the unused portion pro rata.",
+        "Monthly plans are not refundable, except where required by law.",
+        "We will give at least 60 days' notice before increasing the price of an existing subscription.",
+        "After you delete your workspace, we permanently delete your content within 30 days.",
+        "Backups containing deleted content are overwritten within 90 days.",
+        "We retain invoices and billing records for 7 years to comply with tax law."
+      ]
+    },
+    {
+      "id": "sla", "file": "sla.md", "kind": "contract", "sensitivity": "public", "title": "Acme Cloud Service Level Agreement",
+      "expected": [
+        "Acme will make the Service available at least 99.9% of the time in each calendar month, excluding scheduled maintenance.",
+        "Scheduled maintenance will be announced at least 5 business days in advance and will not exceed 4 hours per calendar month.",
+        "If monthly availability falls below 99.9% but is at least 99.0%, Acme will credit 10% of the monthly fee for the affected month.",
+        "If monthly availability falls below 99.0%, Acme will credit 25% of the monthly fee for the affected month.",
+        "Acme will acknowledge a Severity 1 incident within 1 hour of the Customer reporting it, at any time of day.",
+        "Acme will provide a written root cause analysis within 5 business days of resolving a Severity 1 incident."
+      ]
+    },
+    {
+      "id": "dpa", "file": "dpa.md", "kind": "contract", "sensitivity": "public", "title": "Data Processing Addendum",
+      "expected": [
+        "The Processor shall encrypt Personal Data at rest using AES-256 or an equivalent standard.",
+        "The Processor shall notify the Controller of a Personal Data Breach without undue delay and in any event within 72 hours of becoming aware of it.",
+        "The Processor shall give the Controller at least 30 days' written notice before engaging a new sub-processor.",
+        "The Processor shall store Personal Data of Controllers in the EU region only, and shall not transfer it outside the European Economic Area without the Controller's prior written consent.",
+        "Within 30 days after termination, the Processor shall delete or return all Personal Data at the Controller's choice."
+      ]
+    },
+    {
+      "id": "support", "file": "support-policy.md", "kind": "support", "sensitivity": "public", "title": "Acme Cloud Support Policy",
+      "expected": [
+        "Customers on the Standard plan receive a first response within 8 business hours.",
+        "Customers on the Premium plan receive a first response within 2 business hours.",
+        "Premium customers are assigned a named support contact who is notified of every escalated ticket."
+      ]
+    },
+    {
+      "id": "call", "file": "sales-call.md", "kind": "call", "sensitivity": "internal", "title": "Sales call: Acme Cloud and Brightwater Ltd",
+      "expected": [
+        "For an annual plan I can commit to a 45 day refund window for Brightwater, that is in writing in the order form.",
+        "We will host your workspace in our Frankfurt region and we will not move it without telling you first.",
+        "Brightwater will get a named support contact from day one."
+      ]
+    }
+  ]
+}

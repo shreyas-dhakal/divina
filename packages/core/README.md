@@ -44,3 +44,70 @@ promisesForFiles(promises, ["src/billing/refunds/policy.ts"]);
 ```
 
 (Output shown for the refund promise in the [quick start](../../docs/quickstart.md).)
+
+## Suggest anchors
+
+`suggestAnchors(promise, repo, options?)` returns candidates for review, with
+one-based evidence line numbers. Existing anchor lists are retained and new
+entries are ranked after them. A matching key and value on the same line outrank
+a key by itself. When the promise has no structured value, two words from its
+text or scope can suggest a file.
+
+New literals are scoped to a directory or file. The detector counts unrelated
+lines the proposed literal would also match, and the helper warns above
+`maxUnrelatedLiteralMatches` (default 10). `maxSuggestions` caps new entries
+per anchor list (default 10). Review the evidence and warnings before confirming.
+
+Use `createFsRepoReader(root)` to scan a working tree. It applies root and nested
+`.gitignore` rules and skips symlinks, `.git`, `node_modules`, `dist`,
+binary files and files over 256 KiB by default. An in-memory reader works too.
+
+```ts
+import { suggestAnchors } from "@divina/core";
+
+const path = "src/billing/policy.ts";
+const result = suggestAnchors(
+  {
+    id: "annual-refund",
+    promise: "Annual plans have a 30-day refund window.",
+    value: { refund_window_days: 30 },
+    source: "Terms §4.2",
+    severity: "review",
+  },
+  {
+    listFiles: () => [path],
+    readFile: () => "export const refundWindowDays = 30;",
+  },
+);
+```
+
+```json
+{
+  "files": ["src/billing/policy.ts"],
+  "symbols": ["refundWindowDays"],
+  "keys": [],
+  "literals": ["30 near refund|window in src/billing/**"],
+  "ignore": [],
+  "evidence": [
+    {
+      "anchor": "src/billing/policy.ts",
+      "path": "src/billing/policy.ts",
+      "line": 1,
+      "why": "Value key refundWindowDays and value 30 on the same line"
+    },
+    {
+      "anchor": "refundWindowDays",
+      "path": "src/billing/policy.ts",
+      "line": 1,
+      "why": "Value key refundWindowDays and value 30 on the same line"
+    },
+    {
+      "anchor": "30 near refund|window in src/billing/**",
+      "path": "src/billing/policy.ts",
+      "line": 1,
+      "why": "Value key refundWindowDays and value 30 on the same line"
+    }
+  ],
+  "warnings": []
+}
+```
