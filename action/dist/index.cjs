@@ -3544,9 +3544,9 @@ var require_constants2 = __commonJS({
       }
     })();
     var channel;
-    var structuredClone = globalThis.structuredClone ?? // https://github.com/nodejs/node/blob/b27ae24dcc4251bad726d9d84baf678d1f707fed/lib/internal/structured_clone.js
+    var structuredClone2 = globalThis.structuredClone ?? // https://github.com/nodejs/node/blob/b27ae24dcc4251bad726d9d84baf678d1f707fed/lib/internal/structured_clone.js
     // structuredClone was added in v17.0.0, but fetch supports v16.8
-    function structuredClone2(value, options = void 0) {
+    function structuredClone3(value, options = void 0) {
       if (arguments.length === 0) {
         throw new TypeError("missing argument");
       }
@@ -3560,7 +3560,7 @@ var require_constants2 = __commonJS({
     };
     module2.exports = {
       DOMException: DOMException2,
-      structuredClone,
+      structuredClone: structuredClone2,
       subresource,
       forbiddenMethods,
       requestBodyHeader,
@@ -4022,8 +4022,8 @@ var require_util2 = __commonJS({
     function createDeferredPromise() {
       let res;
       let rej;
-      const promise = new Promise((resolve, reject) => {
-        res = resolve;
+      const promise = new Promise((resolve2, reject) => {
+        res = resolve2;
         rej = reject;
       });
       return { promise, resolve: res, reject: rej };
@@ -4466,8 +4466,8 @@ var require_webidl = __commonJS({
           });
         }
         for (const options of converters) {
-          const { key, defaultValue, required, converter } = options;
-          if (required === true) {
+          const { key, defaultValue, required: required2, converter } = options;
+          if (required2 === true) {
             if (!hasOwn(dictionary, key)) {
               throw webidl.errors.exception({
                 header: "Dictionary",
@@ -4480,7 +4480,7 @@ var require_webidl = __commonJS({
           if (hasDefault && value !== null) {
             value = value ?? defaultValue;
           }
-          if (required || hasDefault || value !== void 0) {
+          if (required2 || hasDefault || value !== void 0) {
             value = converter(value);
             if (options.allowedValues && !options.allowedValues.includes(value)) {
               throw webidl.errors.exception({
@@ -5265,7 +5265,7 @@ var require_body = __commonJS({
     var { FormData } = require_formdata();
     var { kState } = require_symbols2();
     var { webidl } = require_webidl();
-    var { DOMException: DOMException2, structuredClone } = require_constants2();
+    var { DOMException: DOMException2, structuredClone: structuredClone2 } = require_constants2();
     var { Blob: Blob2, File: NativeFile } = require("buffer");
     var { kBodyUsed } = require_symbols();
     var assert = require("assert");
@@ -5429,7 +5429,7 @@ Content-Type: ${value.type || "application/octet-stream"}\r
     }
     function cloneBody(body) {
       const [out1, out2] = body.stream.tee();
-      const out2Clone = structuredClone(out2, { transfer: [out2] });
+      const out2Clone = structuredClone2(out2, { transfer: [out2] });
       const [, finalClone] = out2Clone.tee();
       body.stream = out1;
       return {
@@ -5527,8 +5527,8 @@ Content-Type: ${value.type || "application/octet-stream"}\r
                 });
               }
             });
-            const busboyResolve = new Promise((resolve, reject) => {
-              busboy.on("finish", resolve);
+            const busboyResolve = new Promise((resolve2, reject) => {
+              busboy.on("finish", resolve2);
               busboy.on("error", (err) => reject(new TypeError(err)));
             });
             if (this.body !== null) for await (const chunk of consumeBody(this[kState].body)) busboy.write(chunk);
@@ -6062,9 +6062,9 @@ var require_dispatcher_base = __commonJS({
       }
       close(callback) {
         if (callback === void 0) {
-          return new Promise((resolve, reject) => {
+          return new Promise((resolve2, reject) => {
             this.close((err, data) => {
-              return err ? reject(err) : resolve(data);
+              return err ? reject(err) : resolve2(data);
             });
           });
         }
@@ -6102,12 +6102,12 @@ var require_dispatcher_base = __commonJS({
           err = null;
         }
         if (callback === void 0) {
-          return new Promise((resolve, reject) => {
+          return new Promise((resolve2, reject) => {
             this.destroy(err, (err2, data) => {
               return err2 ? (
                 /* istanbul ignore next: should never error */
                 reject(err2)
-              ) : resolve(data);
+              ) : resolve2(data);
             });
           });
         }
@@ -7167,16 +7167,16 @@ var require_client = __commonJS({
         return this[kNeedDrain] < 2;
       }
       async [kClose]() {
-        return new Promise((resolve) => {
+        return new Promise((resolve2) => {
           if (!this[kSize]) {
-            resolve(null);
+            resolve2(null);
           } else {
-            this[kClosedResolve] = resolve;
+            this[kClosedResolve] = resolve2;
           }
         });
       }
       async [kDestroy](err) {
-        return new Promise((resolve) => {
+        return new Promise((resolve2) => {
           const requests = this[kQueue].splice(this[kPendingIdx]);
           for (let i = 0; i < requests.length; i++) {
             const request = requests[i];
@@ -7187,7 +7187,7 @@ var require_client = __commonJS({
               this[kClosedResolve]();
               this[kClosedResolve] = null;
             }
-            resolve();
+            resolve2();
           };
           if (this[kHTTP2Session] != null) {
             util.destroy(this[kHTTP2Session], err);
@@ -7767,7 +7767,7 @@ var require_client = __commonJS({
         });
       }
       try {
-        const socket = await new Promise((resolve, reject) => {
+        const socket = await new Promise((resolve2, reject) => {
           client[kConnector]({
             host,
             hostname,
@@ -7779,7 +7779,7 @@ var require_client = __commonJS({
             if (err) {
               reject(err);
             } else {
-              resolve(socket2);
+              resolve2(socket2);
             }
           });
         });
@@ -8403,12 +8403,12 @@ upgrade: ${upgrade}\r
           cb();
         }
       }
-      const waitForDrain = () => new Promise((resolve, reject) => {
+      const waitForDrain = () => new Promise((resolve2, reject) => {
         assert(callback === null);
         if (socket[kError]) {
           reject(socket[kError]);
         } else {
-          callback = resolve;
+          callback = resolve2;
         }
       });
       if (client[kHTTPConnVersion] === "h2") {
@@ -8753,8 +8753,8 @@ var require_pool_base = __commonJS({
         if (this[kQueue].isEmpty()) {
           return Promise.all(this[kClients].map((c) => c.close()));
         } else {
-          return new Promise((resolve) => {
-            this[kClosedResolve] = resolve;
+          return new Promise((resolve2) => {
+            this[kClosedResolve] = resolve2;
           });
         }
       }
@@ -9332,7 +9332,7 @@ var require_readable = __commonJS({
         if (this.closed) {
           return Promise.resolve(null);
         }
-        return new Promise((resolve, reject) => {
+        return new Promise((resolve2, reject) => {
           const signalListenerCleanup = signal ? util.addAbortListener(signal, () => {
             this.destroy();
           }) : noop;
@@ -9341,7 +9341,7 @@ var require_readable = __commonJS({
             if (signal && signal.aborted) {
               reject(signal.reason || Object.assign(new Error("The operation was aborted"), { name: "AbortError" }));
             } else {
-              resolve(null);
+              resolve2(null);
             }
           }).on("error", noop).on("data", function(chunk) {
             limit -= chunk.length;
@@ -9363,11 +9363,11 @@ var require_readable = __commonJS({
         throw new TypeError("unusable");
       }
       assert(!stream[kConsume]);
-      return new Promise((resolve, reject) => {
+      return new Promise((resolve2, reject) => {
         stream[kConsume] = {
           type,
           stream,
-          resolve,
+          resolve: resolve2,
           reject,
           length: 0,
           body: []
@@ -9402,12 +9402,12 @@ var require_readable = __commonJS({
       }
     }
     function consumeEnd(consume2) {
-      const { type, body, resolve, stream, length } = consume2;
+      const { type, body, resolve: resolve2, stream, length } = consume2;
       try {
         if (type === "text") {
-          resolve(toUSVString(Buffer.concat(body)));
+          resolve2(toUSVString(Buffer.concat(body)));
         } else if (type === "json") {
-          resolve(JSON.parse(Buffer.concat(body)));
+          resolve2(JSON.parse(Buffer.concat(body)));
         } else if (type === "arrayBuffer") {
           const dst = new Uint8Array(length);
           let pos = 0;
@@ -9415,12 +9415,12 @@ var require_readable = __commonJS({
             dst.set(buf, pos);
             pos += buf.byteLength;
           }
-          resolve(dst.buffer);
+          resolve2(dst.buffer);
         } else if (type === "blob") {
           if (!Blob2) {
             Blob2 = require("buffer").Blob;
           }
-          resolve(new Blob2(body, { type: stream[kContentType] }));
+          resolve2(new Blob2(body, { type: stream[kContentType] }));
         }
         consumeFinish(consume2);
       } catch (err) {
@@ -9675,9 +9675,9 @@ var require_api_request = __commonJS({
     };
     function request(opts, callback) {
       if (callback === void 0) {
-        return new Promise((resolve, reject) => {
+        return new Promise((resolve2, reject) => {
           request.call(this, opts, (err, data) => {
-            return err ? reject(err) : resolve(data);
+            return err ? reject(err) : resolve2(data);
           });
         });
       }
@@ -9850,9 +9850,9 @@ var require_api_stream = __commonJS({
     };
     function stream(opts, factory, callback) {
       if (callback === void 0) {
-        return new Promise((resolve, reject) => {
+        return new Promise((resolve2, reject) => {
           stream.call(this, opts, factory, (err, data) => {
-            return err ? reject(err) : resolve(data);
+            return err ? reject(err) : resolve2(data);
           });
         });
       }
@@ -10133,9 +10133,9 @@ var require_api_upgrade = __commonJS({
     };
     function upgrade(opts, callback) {
       if (callback === void 0) {
-        return new Promise((resolve, reject) => {
+        return new Promise((resolve2, reject) => {
           upgrade.call(this, opts, (err, data) => {
-            return err ? reject(err) : resolve(data);
+            return err ? reject(err) : resolve2(data);
           });
         });
       }
@@ -10224,9 +10224,9 @@ var require_api_connect = __commonJS({
     };
     function connect(opts, callback) {
       if (callback === void 0) {
-        return new Promise((resolve, reject) => {
+        return new Promise((resolve2, reject) => {
           connect.call(this, opts, (err, data) => {
-            return err ? reject(err) : resolve(data);
+            return err ? reject(err) : resolve2(data);
           });
         });
       }
@@ -11697,7 +11697,7 @@ var require_headers = __commonJS({
         return headers;
       }
     };
-    var Headers = class _Headers {
+    var Headers2 = class _Headers {
       constructor(init = void 0) {
         if (init === kConstruct) {
           return;
@@ -11892,8 +11892,8 @@ var require_headers = __commonJS({
         return this[kHeadersList];
       }
     };
-    Headers.prototype[Symbol.iterator] = Headers.prototype.entries;
-    Object.defineProperties(Headers.prototype, {
+    Headers2.prototype[Symbol.iterator] = Headers2.prototype.entries;
+    Object.defineProperties(Headers2.prototype, {
       append: kEnumerableProperty,
       delete: kEnumerableProperty,
       get: kEnumerableProperty,
@@ -11928,7 +11928,7 @@ var require_headers = __commonJS({
     };
     module2.exports = {
       fill,
-      Headers,
+      Headers: Headers2,
       HeadersList
     };
   }
@@ -11938,7 +11938,7 @@ var require_headers = __commonJS({
 var require_response = __commonJS({
   "../node_modules/.pnpm/undici@5.29.0/node_modules/undici/lib/fetch/response.js"(exports2, module2) {
     "use strict";
-    var { Headers, HeadersList, fill } = require_headers();
+    var { Headers: Headers2, HeadersList, fill } = require_headers();
     var { extractBody, cloneBody, mixinBody } = require_body();
     var util = require_util();
     var { kEnumerableProperty } = util;
@@ -12030,7 +12030,7 @@ var require_response = __commonJS({
         init = webidl.converters.ResponseInit(init);
         this[kRealm] = { settingsObject: {} };
         this[kState] = makeResponse({});
-        this[kHeaders] = new Headers(kConstruct);
+        this[kHeaders] = new Headers2(kConstruct);
         this[kHeaders][kGuard] = "response";
         this[kHeaders][kHeadersList] = this[kState].headersList;
         this[kHeaders][kRealm] = this[kRealm];
@@ -12318,7 +12318,7 @@ var require_request2 = __commonJS({
   "../node_modules/.pnpm/undici@5.29.0/node_modules/undici/lib/fetch/request.js"(exports2, module2) {
     "use strict";
     var { extractBody, mixinBody, cloneBody } = require_body();
-    var { Headers, fill: fillHeaders, HeadersList } = require_headers();
+    var { Headers: Headers2, fill: fillHeaders, HeadersList } = require_headers();
     var { FinalizationRegistry } = require_dispatcher_weakref()();
     var util = require_util();
     var {
@@ -12562,7 +12562,7 @@ var require_request2 = __commonJS({
             requestFinalizer.register(ac, { signal, abort });
           }
         }
-        this[kHeaders] = new Headers(kConstruct);
+        this[kHeaders] = new Headers2(kConstruct);
         this[kHeaders][kHeadersList] = request.headersList;
         this[kHeaders][kGuard] = "request";
         this[kHeaders][kRealm] = this[kRealm];
@@ -12761,7 +12761,7 @@ var require_request2 = __commonJS({
         const clonedRequestObject = new _Request(kConstruct);
         clonedRequestObject[kState] = clonedRequest;
         clonedRequestObject[kRealm] = this[kRealm];
-        clonedRequestObject[kHeaders] = new Headers(kConstruct);
+        clonedRequestObject[kHeaders] = new Headers2(kConstruct);
         clonedRequestObject[kHeaders][kHeadersList] = clonedRequest.headersList;
         clonedRequestObject[kHeaders][kGuard] = this[kHeaders][kGuard];
         clonedRequestObject[kHeaders][kRealm] = this[kHeaders][kRealm];
@@ -12963,7 +12963,7 @@ var require_fetch = __commonJS({
       filterResponse,
       makeResponse
     } = require_response();
-    var { Headers } = require_headers();
+    var { Headers: Headers2 } = require_headers();
     var { Request, makeRequest } = require_request2();
     var zlib = require("zlib");
     var {
@@ -13848,7 +13848,7 @@ var require_fetch = __commonJS({
       async function dispatch({ body }) {
         const url = requestCurrentURL(request);
         const agent = fetchParams.controller.dispatcher;
-        return new Promise((resolve, reject) => agent.dispatch(
+        return new Promise((resolve2, reject) => agent.dispatch(
           {
             path: url.pathname + url.search,
             origin: url.origin,
@@ -13876,7 +13876,7 @@ var require_fetch = __commonJS({
               }
               let codings = [];
               let location = "";
-              const headers = new Headers();
+              const headers = new Headers2();
               if (Array.isArray(headersList)) {
                 for (let n = 0; n < headersList.length; n += 2) {
                   const key = headersList[n + 0].toString("latin1");
@@ -13924,7 +13924,7 @@ var require_fetch = __commonJS({
                   }
                 }
               }
-              resolve({
+              resolve2({
                 status,
                 statusText,
                 headersList: headers[kHeadersList],
@@ -13961,13 +13961,13 @@ var require_fetch = __commonJS({
               if (status !== 101) {
                 return;
               }
-              const headers = new Headers();
+              const headers = new Headers2();
               for (let n = 0; n < headersList.length; n += 2) {
                 const key = headersList[n + 0].toString("latin1");
                 const val = headersList[n + 1].toString("latin1");
                 headers[kHeadersList].append(key, val);
               }
-              resolve({
+              resolve2({
                 status,
                 statusText: STATUS_CODES[status],
                 headersList: headers[kHeadersList],
@@ -15788,10 +15788,10 @@ var require_cookies = __commonJS({
     var { parseSetCookie } = require_parse();
     var { stringify } = require_util6();
     var { webidl } = require_webidl();
-    var { Headers } = require_headers();
+    var { Headers: Headers2 } = require_headers();
     function getCookies(headers) {
       webidl.argumentLengthCheck(arguments, 1, { header: "getCookies" });
-      webidl.brandCheck(headers, Headers, { strict: false });
+      webidl.brandCheck(headers, Headers2, { strict: false });
       const cookie = headers.get("cookie");
       const out = {};
       if (!cookie) {
@@ -15805,7 +15805,7 @@ var require_cookies = __commonJS({
     }
     function deleteCookie(headers, name, attributes) {
       webidl.argumentLengthCheck(arguments, 2, { header: "deleteCookie" });
-      webidl.brandCheck(headers, Headers, { strict: false });
+      webidl.brandCheck(headers, Headers2, { strict: false });
       name = webidl.converters.DOMString(name);
       attributes = webidl.converters.DeleteCookieAttributes(attributes);
       setCookie(headers, {
@@ -15817,7 +15817,7 @@ var require_cookies = __commonJS({
     }
     function getSetCookies(headers) {
       webidl.argumentLengthCheck(arguments, 1, { header: "getSetCookies" });
-      webidl.brandCheck(headers, Headers, { strict: false });
+      webidl.brandCheck(headers, Headers2, { strict: false });
       const cookies = headers.getSetCookie();
       if (!cookies) {
         return [];
@@ -15826,7 +15826,7 @@ var require_cookies = __commonJS({
     }
     function setCookie(headers, cookie) {
       webidl.argumentLengthCheck(arguments, 2, { header: "setCookie" });
-      webidl.brandCheck(headers, Headers, { strict: false });
+      webidl.brandCheck(headers, Headers2, { strict: false });
       cookie = webidl.converters.Cookie(cookie);
       const str = stringify(cookie);
       if (str) {
@@ -16319,7 +16319,7 @@ var require_connection = __commonJS({
     var { CloseEvent } = require_events();
     var { makeRequest } = require_request2();
     var { fetching } = require_fetch();
-    var { Headers } = require_headers();
+    var { Headers: Headers2 } = require_headers();
     var { getGlobalDispatcher } = require_global2();
     var { kHeadersList } = require_symbols();
     var channels = {};
@@ -16344,7 +16344,7 @@ var require_connection = __commonJS({
         redirect: "error"
       });
       if (options.headers) {
-        const headersList = new Headers(options.headers)[kHeadersList];
+        const headersList = new Headers2(options.headers)[kHeadersList];
         request.headersList = headersList;
       }
       const keyValue = crypto.randomBytes(16).toString("base64");
@@ -17321,11 +17321,11 @@ var require_lib = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve) {
-          resolve(value);
+        return value instanceof P ? value : new P(function(resolve2) {
+          resolve2(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve, reject) {
+      return new (P || (P = Promise))(function(resolve2, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -17341,7 +17341,7 @@ var require_lib = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -17383,11 +17383,11 @@ var require_lib = __commonJS({
       HttpCodes2[HttpCodes2["ServiceUnavailable"] = 503] = "ServiceUnavailable";
       HttpCodes2[HttpCodes2["GatewayTimeout"] = 504] = "GatewayTimeout";
     })(HttpCodes || (exports2.HttpCodes = HttpCodes = {}));
-    var Headers;
-    (function(Headers2) {
-      Headers2["Accept"] = "accept";
-      Headers2["ContentType"] = "content-type";
-    })(Headers || (exports2.Headers = Headers = {}));
+    var Headers2;
+    (function(Headers3) {
+      Headers3["Accept"] = "accept";
+      Headers3["ContentType"] = "content-type";
+    })(Headers2 || (exports2.Headers = Headers2 = {}));
     var MediaTypes;
     (function(MediaTypes2) {
       MediaTypes2["ApplicationJson"] = "application/json";
@@ -17427,26 +17427,26 @@ var require_lib = __commonJS({
       }
       readBody() {
         return __awaiter(this, void 0, void 0, function* () {
-          return new Promise((resolve) => __awaiter(this, void 0, void 0, function* () {
+          return new Promise((resolve2) => __awaiter(this, void 0, void 0, function* () {
             let output = Buffer.alloc(0);
             this.message.on("data", (chunk) => {
               output = Buffer.concat([output, chunk]);
             });
             this.message.on("end", () => {
-              resolve(output.toString());
+              resolve2(output.toString());
             });
           }));
         });
       }
       readBodyBuffer() {
         return __awaiter(this, void 0, void 0, function* () {
-          return new Promise((resolve) => __awaiter(this, void 0, void 0, function* () {
+          return new Promise((resolve2) => __awaiter(this, void 0, void 0, function* () {
             const chunks = [];
             this.message.on("data", (chunk) => {
               chunks.push(chunk);
             });
             this.message.on("end", () => {
-              resolve(Buffer.concat(chunks));
+              resolve2(Buffer.concat(chunks));
             });
           }));
         });
@@ -17542,7 +17542,7 @@ var require_lib = __commonJS({
        */
       getJson(requestUrl, additionalHeaders = {}) {
         return __awaiter(this, void 0, void 0, function* () {
-          additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
+          additionalHeaders[Headers2.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers2.Accept, MediaTypes.ApplicationJson);
           const res = yield this.get(requestUrl, additionalHeaders);
           return this._processResponse(res, this.requestOptions);
         });
@@ -17550,8 +17550,8 @@ var require_lib = __commonJS({
       postJson(requestUrl, obj, additionalHeaders = {}) {
         return __awaiter(this, void 0, void 0, function* () {
           const data = JSON.stringify(obj, null, 2);
-          additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
-          additionalHeaders[Headers.ContentType] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.ContentType, MediaTypes.ApplicationJson);
+          additionalHeaders[Headers2.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers2.Accept, MediaTypes.ApplicationJson);
+          additionalHeaders[Headers2.ContentType] = this._getExistingOrDefaultHeader(additionalHeaders, Headers2.ContentType, MediaTypes.ApplicationJson);
           const res = yield this.post(requestUrl, data, additionalHeaders);
           return this._processResponse(res, this.requestOptions);
         });
@@ -17559,8 +17559,8 @@ var require_lib = __commonJS({
       putJson(requestUrl, obj, additionalHeaders = {}) {
         return __awaiter(this, void 0, void 0, function* () {
           const data = JSON.stringify(obj, null, 2);
-          additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
-          additionalHeaders[Headers.ContentType] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.ContentType, MediaTypes.ApplicationJson);
+          additionalHeaders[Headers2.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers2.Accept, MediaTypes.ApplicationJson);
+          additionalHeaders[Headers2.ContentType] = this._getExistingOrDefaultHeader(additionalHeaders, Headers2.ContentType, MediaTypes.ApplicationJson);
           const res = yield this.put(requestUrl, data, additionalHeaders);
           return this._processResponse(res, this.requestOptions);
         });
@@ -17568,8 +17568,8 @@ var require_lib = __commonJS({
       patchJson(requestUrl, obj, additionalHeaders = {}) {
         return __awaiter(this, void 0, void 0, function* () {
           const data = JSON.stringify(obj, null, 2);
-          additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
-          additionalHeaders[Headers.ContentType] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.ContentType, MediaTypes.ApplicationJson);
+          additionalHeaders[Headers2.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers2.Accept, MediaTypes.ApplicationJson);
+          additionalHeaders[Headers2.ContentType] = this._getExistingOrDefaultHeader(additionalHeaders, Headers2.ContentType, MediaTypes.ApplicationJson);
           const res = yield this.patch(requestUrl, data, additionalHeaders);
           return this._processResponse(res, this.requestOptions);
         });
@@ -17655,14 +17655,14 @@ var require_lib = __commonJS({
        */
       requestRaw(info2, data) {
         return __awaiter(this, void 0, void 0, function* () {
-          return new Promise((resolve, reject) => {
+          return new Promise((resolve2, reject) => {
             function callbackForResult(err, res) {
               if (err) {
                 reject(err);
               } else if (!res) {
                 reject(new Error("Unknown error"));
               } else {
-                resolve(res);
+                resolve2(res);
               }
             }
             this.requestRawWithCallback(info2, data, callbackForResult);
@@ -17844,12 +17844,12 @@ var require_lib = __commonJS({
         return __awaiter(this, void 0, void 0, function* () {
           retryNumber = Math.min(ExponentialBackoffCeiling, retryNumber);
           const ms = ExponentialBackoffTimeSlice * Math.pow(2, retryNumber);
-          return new Promise((resolve) => setTimeout(() => resolve(), ms));
+          return new Promise((resolve2) => setTimeout(() => resolve2(), ms));
         });
       }
       _processResponse(res, options) {
         return __awaiter(this, void 0, void 0, function* () {
-          return new Promise((resolve, reject) => __awaiter(this, void 0, void 0, function* () {
+          return new Promise((resolve2, reject) => __awaiter(this, void 0, void 0, function* () {
             const statusCode = res.message.statusCode || 0;
             const response = {
               statusCode,
@@ -17857,7 +17857,7 @@ var require_lib = __commonJS({
               headers: {}
             };
             if (statusCode === HttpCodes.NotFound) {
-              resolve(response);
+              resolve2(response);
             }
             function dateTimeDeserializer(key, value) {
               if (typeof value === "string") {
@@ -17896,7 +17896,7 @@ var require_lib = __commonJS({
               err.result = response.result;
               reject(err);
             } else {
-              resolve(response);
+              resolve2(response);
             }
           }));
         });
@@ -17913,11 +17913,11 @@ var require_auth = __commonJS({
     "use strict";
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve) {
-          resolve(value);
+        return value instanceof P ? value : new P(function(resolve2) {
+          resolve2(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve, reject) {
+      return new (P || (P = Promise))(function(resolve2, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -17933,7 +17933,7 @@ var require_auth = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -18017,11 +18017,11 @@ var require_oidc_utils = __commonJS({
     "use strict";
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve) {
-          resolve(value);
+        return value instanceof P ? value : new P(function(resolve2) {
+          resolve2(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve, reject) {
+      return new (P || (P = Promise))(function(resolve2, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -18037,7 +18037,7 @@ var require_oidc_utils = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -18115,11 +18115,11 @@ var require_summary = __commonJS({
     "use strict";
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve) {
-          resolve(value);
+        return value instanceof P ? value : new P(function(resolve2) {
+          resolve2(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve, reject) {
+      return new (P || (P = Promise))(function(resolve2, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -18135,7 +18135,7 @@ var require_summary = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -18144,7 +18144,7 @@ var require_summary = __commonJS({
     exports2.summary = exports2.markdownSummary = exports2.SUMMARY_DOCS_URL = exports2.SUMMARY_ENV_VAR = void 0;
     var os_1 = require("os");
     var fs_1 = require("fs");
-    var { access, appendFile, writeFile } = fs_1.promises;
+    var { access, appendFile, writeFile: writeFile2 } = fs_1.promises;
     exports2.SUMMARY_ENV_VAR = "GITHUB_STEP_SUMMARY";
     exports2.SUMMARY_DOCS_URL = "https://docs.github.com/actions/using-workflows/workflow-commands-for-github-actions#adding-a-job-summary";
     var Summary = class {
@@ -18202,7 +18202,7 @@ var require_summary = __commonJS({
         return __awaiter(this, void 0, void 0, function* () {
           const overwrite = !!(options === null || options === void 0 ? void 0 : options.overwrite);
           const filePath = yield this.filePath();
-          const writeFunc = overwrite ? writeFile : appendFile;
+          const writeFunc = overwrite ? writeFile2 : appendFile;
           yield writeFunc(filePath, this._buffer, { encoding: "utf8" });
           return this.emptyBuffer();
         });
@@ -18481,11 +18481,11 @@ var require_io_util = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve) {
-          resolve(value);
+        return value instanceof P ? value : new P(function(resolve2) {
+          resolve2(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve, reject) {
+      return new (P || (P = Promise))(function(resolve2, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -18501,7 +18501,7 @@ var require_io_util = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -18654,11 +18654,11 @@ var require_io = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve) {
-          resolve(value);
+        return value instanceof P ? value : new P(function(resolve2) {
+          resolve2(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve, reject) {
+      return new (P || (P = Promise))(function(resolve2, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -18674,7 +18674,7 @@ var require_io = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -18902,11 +18902,11 @@ var require_toolrunner = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve) {
-          resolve(value);
+        return value instanceof P ? value : new P(function(resolve2) {
+          resolve2(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve, reject) {
+      return new (P || (P = Promise))(function(resolve2, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -18922,7 +18922,7 @@ var require_toolrunner = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -19150,7 +19150,7 @@ var require_toolrunner = __commonJS({
             this.toolPath = path.resolve(process.cwd(), this.options.cwd || process.cwd(), this.toolPath);
           }
           this.toolPath = yield io.which(this.toolPath, true);
-          return new Promise((resolve, reject) => __awaiter(this, void 0, void 0, function* () {
+          return new Promise((resolve2, reject) => __awaiter(this, void 0, void 0, function* () {
             this._debug(`exec tool: ${this.toolPath}`);
             this._debug("arguments:");
             for (const arg of this.args) {
@@ -19233,7 +19233,7 @@ var require_toolrunner = __commonJS({
               if (error) {
                 reject(error);
               } else {
-                resolve(exitCode);
+                resolve2(exitCode);
               }
             });
             if (this.options.input) {
@@ -19386,11 +19386,11 @@ var require_exec = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve) {
-          resolve(value);
+        return value instanceof P ? value : new P(function(resolve2) {
+          resolve2(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve, reject) {
+      return new (P || (P = Promise))(function(resolve2, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -19406,7 +19406,7 @@ var require_exec = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -19497,11 +19497,11 @@ var require_platform = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve) {
-          resolve(value);
+        return value instanceof P ? value : new P(function(resolve2) {
+          resolve2(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve, reject) {
+      return new (P || (P = Promise))(function(resolve2, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -19517,7 +19517,7 @@ var require_platform = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -19616,11 +19616,11 @@ var require_core = __commonJS({
     };
     var __awaiter = exports2 && exports2.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve) {
-          resolve(value);
+        return value instanceof P ? value : new P(function(resolve2) {
+          resolve2(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve, reject) {
+      return new (P || (P = Promise))(function(resolve2, reject) {
         function fulfilled(value) {
           try {
             step(generator.next(value));
@@ -19636,7 +19636,7 @@ var require_core = __commonJS({
           }
         }
         function step(result) {
-          result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -19664,10 +19664,10 @@ var require_core = __commonJS({
       (0, command_1.issueCommand)("set-env", { name }, convertedVal);
     }
     exports2.exportVariable = exportVariable;
-    function setSecret(secret) {
+    function setSecret2(secret) {
       (0, command_1.issueCommand)("add-mask", {}, secret);
     }
-    exports2.setSecret = setSecret;
+    exports2.setSecret = setSecret2;
     function addPath(inputPath) {
       const filePath = process.env["GITHUB_PATH"] || "";
       if (filePath) {
@@ -21439,7 +21439,7 @@ var require_picomatch = __commonJS({
     var parse = require_parse2();
     var utils = require_utils3();
     var constants = require_constants6();
-    var isObject = (val) => val && typeof val === "object" && !Array.isArray(val);
+    var isObject2 = (val) => val && typeof val === "object" && !Array.isArray(val);
     var picomatch2 = (glob, options, returnState = false) => {
       if (Array.isArray(glob)) {
         const fns = glob.map((input) => picomatch2(input, options, returnState));
@@ -21452,7 +21452,7 @@ var require_picomatch = __commonJS({
         };
         return arrayMatcher;
       }
-      const isState = isObject(glob) && glob.tokens && glob.input;
+      const isState = isObject2(glob) && glob.tokens && glob.input;
       if (glob === "" || typeof glob !== "string" && !isState) {
         throw new TypeError("Expected pattern to be a non-empty string");
       }
@@ -21589,8 +21589,8 @@ var require_picomatch2 = __commonJS({
 });
 
 // src/index.ts
-var import_promises2 = require("node:fs/promises");
-var import_core = __toESM(require_core(), 1);
+var import_promises3 = require("node:fs/promises");
+var import_core3 = __toESM(require_core(), 1);
 
 // ../packages/spec/dist/literal.js
 function tokenize(raw) {
@@ -22188,9 +22188,19 @@ function createReport(promises, matches, failOnEnforced) {
 function escapeMarkdown(value) {
   return value.replace(/\s+/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[\\`*_{}[\]()#+!|~]/g, "\\$&").replace(/@/g, "&#64;").replace(/^-(?= )/, "\\-").replace(/^(\d+)\.(?= )/, "$1\\.");
 }
+function sourceNotes(report) {
+  if (!report.source) return [];
+  const notes = [`Promise source \xB7 hosted project ${escapeMarkdown(report.source.project)}`];
+  if (report.source.offlineSnapshot) {
+    notes.push(
+      "> **Warning: the Divina server was unreachable.** This review used an offline snapshot (the last cached copy or the exported promises file), which may be out of date. Promises changed on the server since then were not checked."
+    );
+  }
+  return notes;
+}
 function renderComment(report) {
-  const heading = `${COMMENT_MARKER}
-## Divina promise review`;
+  const heading = [`${COMMENT_MARKER}
+## Divina promise review`, ...sourceNotes(report)].join("\n\n");
   if (report.touchedCount === 0) {
     return `${heading}
 
@@ -22276,19 +22286,360 @@ function createGitHubReview(config, fetcher = fetch) {
 // src/review.ts
 async function reviewPullRequest(options, ports) {
   const patch = await ports.getDiff();
-  const promises = await ports.createLocalStore(options.promisesPath).list();
+  const handle = ports.openStore();
+  const promises = await handle.store.list();
   const matches = ports.detect(promises, ports.parseUnifiedDiff(patch));
   const report = createReport(promises, matches, options.failOnEnforced);
-  if (report.touchedCount > 0 || options.commentWhenClean) {
+  if (handle.remote) {
+    report.source = { project: handle.remote.project, offlineSnapshot: handle.remote.fellBack() !== void 0 };
+  }
+  if (report.touchedCount > 0 || options.commentWhenClean || report.source?.offlineSnapshot) {
     await ports.upsertComment(renderComment(report));
   }
   return report;
 }
 
+// ../packages/remote-store/dist/config.js
+var import_node_fs = require("node:fs");
+var import_node_os2 = require("node:os");
+var import_node_path2 = require("node:path");
+
+// ../packages/remote-store/dist/remote-store.js
+var import_node_crypto = require("node:crypto");
+var import_promises2 = require("node:fs/promises");
+var import_node_os = require("node:os");
+var import_node_path = require("node:path");
+var RECORD_FIELDS = /* @__PURE__ */ new Set(["id", "promise", "source", "severity", "owner", "enforce", "value", "scope", "anchors"]);
+var ANCHOR_FIELDS2 = /* @__PURE__ */ new Set(["files", "symbols", "keys", "literals", "ignore", "confirmed"]);
+var HTTP_MESSAGES = {
+  401: "token missing, invalid or expired",
+  403: "token lacks access to these promises",
+  404: "project or promises endpoint was not found",
+  429: "rate limit exceeded"
+};
+var UnavailableError = class extends Error {
+};
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function decodePromise(raw) {
+  if (!isObject(raw))
+    throw new Error("Invalid Divina promise: expected an object");
+  const fields = Object.fromEntries(Object.entries(raw).filter(([key]) => RECORD_FIELDS.has(key)));
+  if (isObject(fields.anchors)) {
+    fields.anchors = Object.fromEntries(Object.entries(fields.anchors).filter(([key]) => ANCHOR_FIELDS2.has(key)));
+  }
+  return { record: validatePromiseRecord(fields, "Divina promise"), meta: isObject(raw.meta) ? raw.meta : void 0 };
+}
+function decodePage(body) {
+  if (!isObject(body) || !Array.isArray(body.items) || body.nextCursor !== null && (typeof body.nextCursor !== "string" || body.nextCursor === "")) {
+    throw new Error("Invalid Divina promises page");
+  }
+  return { items: body.items.map(decodePromise), nextCursor: body.nextCursor };
+}
+function compareIds(a, b) {
+  return a.id < b.id ? -1 : Number(a.id > b.id);
+}
+var RemoteStore = class {
+  collectionUrl;
+  snapshot;
+  cacheDir;
+  cachePath;
+  timeoutMs;
+  token;
+  onUnavailable;
+  collection;
+  pendingList;
+  items = /* @__PURE__ */ new Map();
+  metadata = /* @__PURE__ */ new Map();
+  fallbackNotice;
+  constructor(options) {
+    const base = new URL(options.url);
+    const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(base.hostname);
+    if (base.protocol !== "https:" && !(loopback && base.protocol === "http:")) {
+      throw new Error("Divina remote URL must use HTTPS");
+    }
+    if (base.username || base.password || base.search || base.hash) {
+      throw new Error("Divina remote URL cannot contain credentials, a query or a fragment");
+    }
+    for (const slug of [options.org, options.project]) {
+      if (!slug.trim() || slug === "." || slug === "..")
+        throw new Error("Divina org and project must be valid slugs");
+    }
+    if (!options.token.trim())
+      throw new Error("Divina bearer token is required");
+    const org = encodeURIComponent(options.org);
+    const project = encodeURIComponent(options.project);
+    base.pathname = `${base.pathname.replace(/\/+$/, "")}/v1/orgs/${org}/projects/${project}/promises`;
+    this.collectionUrl = base;
+    this.token = options.token;
+    this.timeoutMs = options.timeoutMs ?? 1e4;
+    this.onUnavailable = options.onUnavailable ?? "snapshot";
+    this.snapshot = new LocalStore(options.snapshotPath ?? DEFAULT_PROMISES_PATH);
+    this.cacheDir = options.cacheDir ?? (0, import_node_path.join)((0, import_node_os.homedir)(), ".cache", "divina");
+    const cacheKey = (0, import_node_crypto.createHash)("sha256").update(JSON.stringify([base.href, this.token])).digest("hex");
+    this.cachePath = (0, import_node_path.join)(this.cacheDir, `${cacheKey}.json`);
+  }
+  async list() {
+    this.pendingList ??= this.loadListWithSnapshot().finally(() => {
+      this.pendingList = void 0;
+    });
+    this.fallbackNotice = void 0;
+    return (await this.pendingList).map(({ record }) => structuredClone(record));
+  }
+  async get(id) {
+    if (id === "" || id === "." || id === "..")
+      return void 0;
+    const url = new URL(`${this.collectionUrl.href}/${encodeURIComponent(id)}`);
+    this.fallbackNotice = void 0;
+    const cached = this.items.get(id);
+    let item;
+    try {
+      const response = await this.request(url, cached?.etag, true);
+      if (response.kind === "unchanged")
+        item = cached?.value;
+      if (response.kind === "found") {
+        item = decodePromise(response.body);
+        if (item.record.id !== id)
+          throw new Error("Divina returned a different promise ID");
+        this.items.set(id, { value: item, etag: response.etag });
+      }
+      if (response.kind === "missing")
+        this.items.delete(id);
+    } catch (error) {
+      item = (await this.offlineSnapshot(error)).find(({ record }) => record.id === id);
+    }
+    if (item?.meta)
+      this.metadata.set(id, item.meta);
+    else
+      this.metadata.delete(id);
+    return structuredClone(item?.record);
+  }
+  /** Set when the most recent read used an offline snapshot because the server was unreachable. */
+  get fellBack() {
+    return this.fallbackNotice;
+  }
+  /** Metadata from the most recent read that included this promise. */
+  meta(id) {
+    return structuredClone(this.metadata.get(id));
+  }
+  async loadList() {
+    const cached = this.collection;
+    const url = new URL(this.collectionUrl);
+    let response = await this.request(url, cached?.etag);
+    if (response.kind === "unchanged" && cached)
+      return cached.value;
+    if (response.kind !== "found")
+      throw new Error("Divina returned an unexpected promises response");
+    const etag = response.etag;
+    const cursors = /* @__PURE__ */ new Set();
+    const items = [];
+    let previousId;
+    while (true) {
+      const page = decodePage(response.body);
+      for (const item of page.items) {
+        const { id } = item.record;
+        if (previousId !== void 0 && id <= previousId) {
+          throw new Error("Divina returned duplicate or out-of-order promise IDs");
+        }
+        items.push(item);
+        previousId = id;
+      }
+      if (page.nextCursor === null)
+        break;
+      if (cursors.has(page.nextCursor))
+        throw new Error("Divina repeated a pagination cursor");
+      cursors.add(page.nextCursor);
+      url.searchParams.set("cursor", page.nextCursor);
+      response = await this.request(url);
+      if (response.kind !== "found" || response.etag !== etag) {
+        throw new Error("Divina promises changed during pagination; retry the read");
+      }
+    }
+    this.collection = { value: items, etag };
+    await this.writeSnapshot(items, etag);
+    return items;
+  }
+  async request(url, etag, item = false) {
+    const headers = new Headers({ Accept: "application/json", Authorization: `Bearer ${this.token}` });
+    if (etag)
+      headers.set("If-None-Match", etag);
+    const signal = AbortSignal.timeout(this.timeoutMs);
+    let response;
+    try {
+      response = await fetch(url, { headers, signal, redirect: "manual" });
+    } catch (error) {
+      throw this.unavailable(signal, error);
+    }
+    const format = response.headers.get("X-Divina-Format");
+    if ((response.ok || response.status === 304) && format !== null && format !== "0") {
+      if (response.body)
+        await response.body.cancel();
+      throw new Error(`Unsupported Divina promise format ${format}; expected 0`);
+    }
+    if (response.status === 304 && etag)
+      return { kind: "unchanged" };
+    if (!response.ok) {
+      if (response.body)
+        await response.body.cancel();
+      if (item && response.status === 404)
+        return { kind: "missing" };
+      const detail = HTTP_MESSAGES[response.status] ?? (response.status >= 500 ? "server error" : response.statusText);
+      throw new Error(`Divina request failed (HTTP ${response.status}): ${detail}`);
+    }
+    try {
+      return { kind: "found", body: await response.json(), etag: response.headers.get("ETag") };
+    } catch (error) {
+      if (error instanceof SyntaxError)
+        throw new Error("Divina returned invalid JSON", { cause: error });
+      throw this.unavailable(signal, error);
+    }
+  }
+  unavailable(signal, cause) {
+    const message = signal.aborted ? `request timed out after ${this.timeoutMs} ms` : "network request failed";
+    return new UnavailableError(`Divina ${message} (${this.collectionUrl.origin})`, { cause });
+  }
+  async loadListWithSnapshot() {
+    let items;
+    try {
+      items = await this.loadList();
+    } catch (error) {
+      items = await this.offlineSnapshot(error);
+    }
+    this.metadata.clear();
+    for (const { record, meta } of items) {
+      if (meta)
+        this.metadata.set(record.id, meta);
+    }
+    return items;
+  }
+  async offlineSnapshot(error) {
+    if (!(error instanceof UnavailableError) || this.onUnavailable === "fail")
+      throw error;
+    let items;
+    try {
+      const cached = JSON.parse(await (0, import_promises2.readFile)(this.cachePath, "utf8"));
+      const page = decodePage(cached);
+      if (page.nextCursor !== null || page.items.some(({ record }, index) => {
+        const previous = page.items[index - 1];
+        return previous !== void 0 && compareIds(previous.record, record) >= 0;
+      }))
+        throw new Error("Invalid Divina collection snapshot");
+      items = page.items;
+    } catch (cacheError) {
+      try {
+        items = (await this.snapshot.list()).sort(compareIds).map((record) => ({ record }));
+      } catch (fileError) {
+        throw new Error(`${error.message}; no usable offline snapshot`, {
+          cause: new AggregateError([error, cacheError, fileError])
+        });
+      }
+    }
+    this.fallbackNotice = `${error.message}; using an offline snapshot`;
+    console.warn(this.fallbackNotice);
+    return items;
+  }
+  async writeSnapshot(items, etag) {
+    const temporaryPath = `${this.cachePath}.${(0, import_node_crypto.randomUUID)()}.tmp`;
+    try {
+      await (0, import_promises2.mkdir)(this.cacheDir, { recursive: true, mode: 448 });
+      const body = { etag, nextCursor: null, items: items.map(({ record, meta }) => ({ ...record, meta })) };
+      await (0, import_promises2.writeFile)(temporaryPath, JSON.stringify(body), { mode: 384, flag: "wx" });
+      await (0, import_promises2.rename)(temporaryPath, this.cachePath);
+    } catch {
+      await (0, import_promises2.rm)(temporaryPath, { force: true }).catch(() => {
+      });
+      console.warn(`Divina could not save the offline snapshot in ${this.cacheDir}`);
+    }
+  }
+};
+
+// ../packages/remote-store/dist/config.js
+function configObject(value, key) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`${key} must be an object`);
+  }
+  return value;
+}
+function readConfig(cwd) {
+  const path = (0, import_node_path2.resolve)(cwd, "divina.json");
+  try {
+    return configObject(JSON.parse((0, import_node_fs.readFileSync)(path, "utf8")), "divina.json");
+  } catch (error) {
+    if (error.code === "ENOENT")
+      return {};
+    throw new Error(`Cannot load ${path}: ${error.message}`, { cause: error });
+  }
+}
+function required(value, key) {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(`${key} must be a non-empty string`);
+  }
+  return value;
+}
+function resolveConfig(env = process.env, cwd = process.cwd(), flags = {}) {
+  const file = readConfig(cwd);
+  const store = flags.store ?? env.DIVINA_STORE ?? file.store ?? "local";
+  if (store !== "local" && store !== "remote")
+    throw new Error('store must be "local" or "remote"');
+  const fileLocal = configObject(file.local ?? {}, "local");
+  const path = required(flags.file ?? env.DIVINA_PROMISES ?? fileLocal.path ?? DEFAULT_PROMISES_PATH, "local.path");
+  const local = { path: (0, import_node_path2.resolve)(cwd, path) };
+  if (store === "local")
+    return { store, local };
+  const fileRemote = configObject(file.remote ?? {}, "remote");
+  const url = required(flags.remoteUrl ?? env.DIVINA_URL ?? fileRemote.url, "remote.url");
+  if (!URL.canParse(url))
+    throw new Error("remote.url must be an HTTPS URL");
+  const parsed = new URL(url);
+  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname);
+  if (parsed.protocol !== "https:" && !(loopback && parsed.protocol === "http:")) {
+    throw new Error("remote.url must be an HTTPS URL (plain http is accepted only for localhost)");
+  }
+  const org = required(flags.org ?? env.DIVINA_ORG ?? fileRemote.org, "remote.org");
+  const project = required(flags.project ?? env.DIVINA_PROJECT ?? fileRemote.project, "remote.project");
+  const tokenEnv = required(fileRemote.tokenEnv ?? "DIVINA_TOKEN", "remote.tokenEnv");
+  const token = required(env[tokenEnv], tokenEnv);
+  const onUnavailable = fileRemote.onUnavailable ?? "snapshot";
+  if (onUnavailable !== "snapshot" && onUnavailable !== "fail") {
+    throw new Error('remote.onUnavailable must be "snapshot" or "fail"');
+  }
+  const cachePath = required(fileRemote.cacheDir ?? "~/.cache/divina", "remote.cacheDir");
+  const cacheDir = cachePath.startsWith("~/") ? (0, import_node_path2.resolve)((0, import_node_os2.homedir)(), cachePath.slice(2)) : (0, import_node_path2.resolve)(cwd, cachePath);
+  return { store, local, remote: { url, org, project, tokenEnv, token, onUnavailable, cacheDir } };
+}
+function createStore(config) {
+  if (config.store === "local")
+    return createLocalStore(config.local.path);
+  return new RemoteStore({ ...config.remote, snapshotPath: config.local.path });
+}
+
+// src/store.ts
+function openStore(inputs, env, cwd) {
+  if (inputs.store !== "" && inputs.store !== "local" && inputs.store !== "remote") {
+    throw new Error('Input "store" must be "local" or "remote".');
+  }
+  const flags = {
+    store: inputs.store === "" ? void 0 : inputs.store,
+    file: inputs.promisesPath || void 0,
+    remoteUrl: inputs.serverUrl || void 0,
+    org: inputs.org || void 0,
+    project: inputs.project || void 0
+  };
+  const withToken = inputs.token ? { ...env, DIVINA_TOKEN: inputs.token } : env;
+  const config = resolveConfig(withToken, cwd, flags);
+  const store = createStore(config);
+  if (config.store === "local" || !(store instanceof RemoteStore)) return { store };
+  return {
+    store,
+    remote: { project: `${config.remote.org}/${config.remote.project}`, fellBack: () => store.fellBack }
+  };
+}
+
 // src/index.ts
 async function main() {
   if (process.env.GITHUB_EVENT_NAME !== "pull_request") {
-    (0, import_core.info)("Divina runs on pull_request events. Skipping.");
+    (0, import_core3.info)("Divina runs on pull_request events. Skipping.");
     return;
   }
   const eventPath = process.env.GITHUB_EVENT_PATH;
@@ -22297,7 +22648,7 @@ async function main() {
   if (!eventPath || !repository || !apiUrl) {
     throw new Error("GitHub did not provide the pull request environment.");
   }
-  const event = JSON.parse(await (0, import_promises2.readFile)(eventPath, "utf8"));
+  const event = JSON.parse(await (0, import_promises3.readFile)(eventPath, "utf8"));
   if (!event.pull_request || !Number.isSafeInteger(event.number) || event.number <= 0) {
     throw new Error("GitHub did not provide a pull request number.");
   }
@@ -22308,33 +22659,44 @@ async function main() {
     apiUrl,
     repository,
     pullNumber: event.number,
-    token: (0, import_core.getInput)("github-token", { required: true }),
+    token: (0, import_core3.getInput)("github-token", { required: true }),
     allowReadOnlyComments: isFork || isDependabot
   });
+  const token = (0, import_core3.getInput)("token");
+  if (token) (0, import_core3.setSecret)(token);
   const report = await reviewPullRequest({
-    promisesPath: (0, import_core.getInput)("promises-path") || DEFAULT_PROMISES_PATH,
-    failOnEnforced: (0, import_core.getBooleanInput)("fail-on-enforced"),
-    commentWhenClean: (0, import_core.getBooleanInput)("comment-when-clean")
+    failOnEnforced: (0, import_core3.getBooleanInput)("fail-on-enforced"),
+    commentWhenClean: (0, import_core3.getBooleanInput)("comment-when-clean")
   }, {
-    createLocalStore,
+    openStore: () => openStore({
+      store: (0, import_core3.getInput)("store"),
+      serverUrl: (0, import_core3.getInput)("server-url"),
+      org: (0, import_core3.getInput)("org"),
+      project: (0, import_core3.getInput)("project"),
+      token,
+      promisesPath: (0, import_core3.getInput)("promises-path")
+    }, process.env, process.cwd()),
     detect,
     parseUnifiedDiff,
     getDiff: github.getDiff,
     async upsertComment(body) {
       if (!await github.upsertComment(body)) {
-        (0, import_core.warning)("GitHub's read-only token could not publish the Divina comment.");
+        (0, import_core3.warning)("GitHub's read-only token could not publish the Divina comment.");
       }
     }
   });
-  (0, import_core.setOutput)("touched-count", report.touchedCount);
-  (0, import_core.setOutput)("blocking-count", report.blockingCount);
-  (0, import_core.info)(`Divina found ${report.touchedCount} touched promise(s), including ${report.blockingCount} enforced blocking promise(s).`);
+  if (report.source?.offlineSnapshot) {
+    (0, import_core3.warning)(`The Divina server (project ${report.source.project}) was unreachable; this review used an offline snapshot of the promises and may be out of date.`);
+  }
+  (0, import_core3.setOutput)("touched-count", report.touchedCount);
+  (0, import_core3.setOutput)("blocking-count", report.blockingCount);
+  (0, import_core3.info)(`Divina found ${report.touchedCount} touched promise(s), including ${report.blockingCount} enforced blocking promise(s).`);
   if (report.shouldFail) {
-    (0, import_core.setFailed)(`This pull request touches ${report.blockingCount} enforced blocking promise(s).`);
+    (0, import_core3.setFailed)(`This pull request touches ${report.blockingCount} enforced blocking promise(s).`);
   }
 }
 main().catch((error) => {
-  (0, import_core.setFailed)(error instanceof Error ? error.message : String(error));
+  (0, import_core3.setFailed)(error instanceof Error ? error.message : String(error));
 });
 /*! Bundled license information:
 

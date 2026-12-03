@@ -43,6 +43,7 @@
   },
   "dependencies": {
     "@divina/core": "workspace:*",
+    "@divina/remote-store": "workspace:*",
     "@divina/spec": "workspace:*"
   }
 }

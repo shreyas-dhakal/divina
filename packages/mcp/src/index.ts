@@ -26,11 +26,12 @@ const anchorsSchema = z.toJSONSchema(anchorSchema);
 const idInput = { id: z.string().min(1).describe("ID of an existing promise.") };
 const readOnly = { readOnlyHint: true, openWorldHint: false };
 
-function result(data: Record<string, unknown>): CallToolResult {
-  return {
-    structuredContent: data,
-    content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-  };
+export interface ServerOptions {
+  /**
+   * Which store serves the results, e.g. `local:PROMISES.md` or `remote:acme/web-app`.
+   * Added to every tool result as `source`. Must not contain secrets. Omitted when not set.
+   */
+  source?: string | (() => string);
 }
 
 function summarize({ id, promise, severity, source, owner }: PromiseRecord) {
@@ -48,8 +49,18 @@ function describeMatches(promises: PromiseRecord[], matches: Match[]) {
   });
 }
 
-export function createServer(store: PromiseStore): McpServer {
+export function createServer(store: PromiseStore, options: ServerOptions = {}): McpServer {
   const server = new McpServer({ name: "divina", version: "0.0.0" });
+
+  /** Called after the store was read, so a snapshot fallback shows up in `source`. */
+  function result(data: Record<string, unknown>): CallToolResult {
+    const label = typeof options.source === "function" ? options.source() : options.source;
+    const body = label === undefined ? data : { ...data, source: label };
+    return {
+      structuredContent: body,
+      content: [{ type: "text", text: JSON.stringify(body, null, 2) }],
+    };
+  }
 
   async function getPromise(id: string): Promise<PromiseRecord> {
     const promise = await store.get(id);
