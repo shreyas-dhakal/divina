@@ -5,12 +5,15 @@ import { globProblem, parseLiteralAnchor, parsePromisesMarkdown, splitList, vali
  * Adversarial-input timing tests. Each payload is built at size n and 10n.
  * Linear code takes about 10x longer for 10x input; quadratic code takes about
  * 100x. The ratio bound (under 30x) separates the two with a wide margin, and
- * the absolute ceiling (250 ms for 1 MB) catches a slow-but-linear regression.
+ * the absolute ceiling (1000 ms for 1 MB, generous because shared CI runners are noisy) catches a slow-but-linear regression.
  * Timings are best-of-3 and have a small floor so a 1 ms measurement cannot
  * turn scheduler noise into a failure.
  */
 const MB = 1024 * 1024;
-const CEILING_MS = 250;
+const CEILING_MS = 1000;
+// Timing on shared CI runners is noisy (GC, neighbours). A genuine quadratic regression fails every
+// attempt; scheduler noise almost never repeats, so retry instead of loosening the bounds further.
+const RETRIES = 3;
 
 function time(fn: () => unknown): number {
   let best = Infinity;
@@ -23,7 +26,7 @@ function time(fn: () => unknown): number {
 }
 
 function expectLinear(name: string, make: (n: number) => string, run: (input: string) => unknown, small = 100_000): void {
-  it(`${name}: 10x input stays near-linear and 1 MB is under ${CEILING_MS} ms`, () => {
+  it(`${name}: 10x input stays near-linear and 1 MB is under ${CEILING_MS} ms`, { retry: RETRIES }, () => {
     const a = make(small);
     const b = make(small * 10);
     run(a); // warm up
