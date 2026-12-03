@@ -2,16 +2,11 @@
 
 The [hosted design](../docs/hosted/design.md#74-deployment-options-and-soc-2) uses the same server and web images for cloud and self-hosting. This Compose bundle gives one customer organisation its own Postgres 16 volume and keeps the API, web app and database on private Docker networks. Caddy is optional and is the only service that publishes host ports.
 
-## Application contracts pending on main
+## What the bundle runs
 
-This bundle targets M5. Main has a read-only catalogue and no `apps/server` at the time this bundle was written. Use it with a release that satisfies these contracts.
+The migration and bootstrap commands use the owner connection, `DATABASE_ADMIN_URL`, assembled from `POSTGRES_PASSWORD`. The API uses `DATABASE_URL`, assembled from the separate `DIVINA_DB_PASSWORD` for the restricted `divina_app` login. The migrator includes the numbered SQL files and applies [the runtime grants](scripts/runtime-grants.sql) in the migration transaction on every run.
 
-| Component | What the bundle expects |
-| --- | --- |
-| Server | A buildable private workspace named `@divina/server`. `node dist/main.js` reads `HOST`, `PORT` and `DATABASE_URL`, and serves unauthenticated readiness at `GET /healthz`. `DIVINA_DEPLOYMENT=self_hosted` selects and enforces one organisation with deployment `self_hosted` while retaining transaction-scoped RLS. These deployment settings still need to be confirmed against the server implementation. |
-| Migration | `node dist/migrate.js` uses `DATABASE_URL`, applies the server's versioned migrations, tolerates retries, and exits successfully when the schema is current. Both compiled entry points and their migration assets must ship under `dist/`. [The design SQL](../docs/hosted/schema.sql) is a reference for the first migration. |
-| Web | `@divina/web` enables Next.js `output: "standalone"` and sets `outputFileTracingRoot` to the workspace root, yielding `.next/standalone/apps/web/server.js`. The production app uses runtime `DIVINA_API_URL` for server-side requests and same-origin `/v1` for browser requests. The catalogue on main reads a local promises file. |
-| Provisioning and imports | Follow the release's documented admin bootstrap and session configuration to create the first user, organisation and project. The bundle wires the applications and Postgres. Uploaded documents need a customer-managed object store and key management once the server's configuration is available. Leave uploads, model importers and external connectors disabled until configured. |
+The web app serves the local promise catalogue from the example packaged in its image. API clients use the Postgres-backed catalogue under `/v1`. Each stack has its own database, and the operator provisions its organisation explicitly with bootstrap. The current server has no single-organisation enforcement or web session provisioning.
 
 ## Installation
 
@@ -26,7 +21,7 @@ This bundle targets M5. Main has a read-only catalogue and no `apps/server` at t
    ```
 
    Keep `.env` private and out of version control. The passwords initialize the volume on its first boot. Changing only `.env` on an initialized volume will break connections. Rotate the roles' passwords in Postgres and update `.env` together during a maintenance window.
-3. From `infra/compose`, validate the configuration. Build from a compatible source checkout, or set `DIVINA_SERVER_IMAGE` and `DIVINA_WEB_IMAGE` to matching immutable tags and use the pull command instead.
+3. From `infra/compose`, validate the configuration. Build from the source checkout, or set `DIVINA_SERVER_IMAGE` and `DIVINA_WEB_IMAGE` to matching immutable tags and use the pull command instead.
 
    ```sh
    cd infra/compose
@@ -39,7 +34,16 @@ This bundle targets M5. Main has a read-only catalogue and no `apps/server` at t
    ```
 
    Omit `--profile proxy` for a private stack. For an existing TLS proxy, attach its container to the Compose `application` network (default name `divina_application`) using its persistent configuration. Forward `/v1` and its descendants and `/healthz` to `server:8080`, preserving the request path, and forward other paths to `web:3000`. Leave that proxy on its own ingress network as well.
-4. Confirm that `migrate` exited with code 0 and that the applications are healthy. For a configured TLS domain, run `curl -fsS "https://<your-domain>/healthz"` and open the site in your browser. Use `docker compose logs migrate server web` to investigate startup failures. Before accepting customer traffic, run the release's M1 conformance suite against this single-tenant deployment and verify client access.
+4. Confirm that `migrate` exited with code 0 and that the applications are healthy. Use `docker compose logs migrate server web` to investigate startup failures. From `infra/compose`, create an organisation and project and issue a project-scoped token. Replace the example slugs and domain with yours.
+
+   ```sh
+   DIVINA_TOKEN=$(docker compose run --rm --no-deps migrate node dist/bootstrap.js acme web promises:read 7)
+   curl -fsS https://divina.example.com/healthz
+   curl -fsS -H "Authorization: Bearer $DIVINA_TOKEN" \
+     https://divina.example.com/v1/orgs/acme/projects/web/promises
+   ```
+
+   Bootstrap prints the token once. Store it in your secret manager. A new project starts with an empty promises list.
 5. Point your CLI, MCP client or CI at the stack. Set `store: "remote"` and `remote.url` to your HTTPS origin in `divina.json`, along with `remote.org` and `remote.project`. Provide the scoped token through `DIVINA_TOKEN` in your client environment or CI secret store.
 
 ## Back up and restore Postgres
@@ -77,9 +81,33 @@ Start the restored stack with the release matching the backup. Reapply any exter
 The detector runs on developer machines or CI. The Divina API receives promise requests and, where enabled, finding metadata such as promise IDs, matched paths and anchors, PR references and decision summaries. Source files, diffs and changed lines stay with the developer or CI. The self-hosted server keeps its promise catalogue, account records, findings, approvals and audit history in the customer's database. Configured imports and notifications may contact external systems. Use a customer-controlled model endpoint or keep model extraction disabled. Caddy contacts a certificate authority for public TLS.
 
 - Keep Docker and all image versions patched. Restrict host access, Docker socket access and inbound ports. Keep API, web and database ports unpublished.
-- Keep the API on the dedicated `divina_app` role. In this bundle, the Postgres administrator owns migrations and runs backups and restores. The app role has table and sequence access via default privileges and cannot bypass RLS. If introducing a different schema owner or non-public schema, update the role grants as part of the migration.
+- Keep the API on the dedicated `divina_app` role. In this bundle, the Postgres administrator owns migrations and runs backups and restores. The app role is subject to RLS and has explicit grants for the current schema. It has no access to `users` or migration history. Machine and human authentication use read access to their RLS-protected credential columns. Sync can append audit events, and existing events cannot be updated or deleted by the app role.
 - Restrict access to Compose secrets and database dumps. Avoid sharing rendered Compose output because it expands credentials. Enable disk and backup encryption, and protect object-store keys separately.
-- Review identity and token scopes, configure token expiry and rotation, and restrict outbound connections. The default internal application and database networks keep application egress isolated. Add a controlled network path if the release needs a private identity provider, object store or importer endpoint.
+- Review identity and token scopes, configure token expiry and rotation, and restrict outbound connections. The database and shared application networks are internal. The API also joins an egress network for configured outbound HTTPS webhooks and document fetches. Restrict outbound destinations using your host or network policy.
 - Monitor health, migration failures, backup success, certificate renewal and access logs. Keep bodies, tokens and sensitive decision summaries out of logs. Rehearse recovery before production use.
 
 Divina does not claim SOC 2 Type I or Type II. Server licensing remains undecided.
+
+## Verified on
+
+Local macOS with Node 26.12.0, pnpm 12.25.1, PostgreSQL 18.4 and Docker Compose
+5.5.1.
+
+- Ran `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and
+  `pnpm test` with PostgreSQL enabled for the server tests.
+- Ran `docker compose config --quiet` with throwaway settings, with and without
+  the Caddy profile, and checked the three shell scripts with `sh -n`.
+- Ran the server Dockerfile's pnpm build and deploy commands and the web
+  Dockerfile's standalone Next.js build in separate local build contexts.
+- Ran `init-postgres.sh` against a scratch database, applied all six migrations
+  twice with the packaged CLI and `DATABASE_ADMIN_URL`, and checked the
+  runtime grants. Ran bootstrap, served the API with `DATABASE_URL`, and got
+  HTTP 200 from `/healthz` and an authenticated promises request. The local
+  standalone web bundle returned HTTP 200 from `/` and `/promises`.
+- Ran local `pg_dump --format=custom` and `pg_restore --single-transaction`
+  and checked that the restored scratch database contained the bootstrap token
+  record.
+
+`docker info` could not reach the Docker daemon. Docker image builds, Compose
+startup and teardown, Caddy routing, and the Docker backup and restore scripts
+remain unverified.

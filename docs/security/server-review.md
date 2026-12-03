@@ -110,6 +110,7 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 - Where: `infra/scripts/init-postgres.sh:10` (`ALTER DEFAULT PRIVILEGES … GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO divina_app`). The tests and the README grant column-level privileges; the compose stack does not, so the deployed privilege set is never tested.
 - Observed with the compose-style grants: RLS still isolated tenants (below), the app role cannot execute the definer functions, and an `audit_events` insert without a tenant is rejected by RLS. But `users` (email PII) has no RLS and is fully writable, and `api_tokens`, `approval_sessions` and `memberships` can be rewritten by any SQL executed as the app role (for example after a future injection bug).
 - Fix: replace default privileges with the README's explicit grants, plus `revoke` on `users` and `schema_migrations`.
+- Status: The bundle revokes the previous blanket defaults and applies explicit grants. Human authentication still requires tenant-scoped reads of the session lookup columns.
 
 ### F-09 (Low): no statement timeout; DB connection held during outbound HTTP
 
@@ -130,6 +131,7 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 - `infra/compose/docker-compose.yml:36` passes `DATABASE_URL` to the migrate service, but `apps/server/src/migrate.ts:33` only reads `DATABASE_ADMIN_URL` and exits 1; `infra/README.md:12` also says `DATABASE_URL`. `Dockerfile.server:20-22` copies only `dist`, `node_modules` and `package.json` into the runtime stage, but `migrate.ts` reads `../migrations/` relative to `dist`. `server` depends on migrate completing, so the stack stays down. Not verified by building the image (no Docker here); based on reading.
 - Verified by query: `divina_app` cannot execute `approval_maintenance_orgs()` (revoked from public), so the `onReady` check in `approvals.ts:389` leaves the maintenance timer off and webhook jobs would never be delivered in that deployment. Approval and exception expiry are computed at read time, so no security decision depends on the timer.
+- Status: Fixed in the bundle and verified with local PostgreSQL and Compose configuration validation. Container builds, startup and proxy routing await a Docker daemon.
 
 ### F-13 (Info)
 

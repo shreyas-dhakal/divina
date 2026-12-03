@@ -28,12 +28,11 @@ services:
     image: "${DIVINA_SERVER_IMAGE:-divina/server:local}"
     pull_policy: never
     restart: "no"
-    # TODO(server): run the versioned migrations and exit. Retries must be safe.
-    command: ["node", "dist/migrate.js"]
+    command: ["node", "dist/migrate.js", "--runtime-grants", "/app/runtime-grants.sql"]
     healthcheck:
       disable: true
     environment:
-      DATABASE_URL: "postgresql://divina_admin:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/divina"
+      DATABASE_ADMIN_URL: "postgresql://divina_admin:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/divina"
     networks: [database]
     depends_on:
       postgres:
@@ -48,9 +47,7 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       DATABASE_URL: "postgresql://divina_app:${DIVINA_DB_PASSWORD:?Set DIVINA_DB_PASSWORD in .env}@postgres:5432/divina"
-      # TODO(server): enforce this mode at bootstrap and on all org-creation paths.
-      DIVINA_DEPLOYMENT: self_hosted
-    networks: [database, application]
+    networks: [database, application, egress]
     depends_on:
       postgres:
         condition: service_healthy
@@ -64,9 +61,6 @@ services:
       dockerfile: infra/docker/Dockerfile.web
     restart: unless-stopped
     security_opt: [no-new-privileges:true]
-    environment:
-      # TODO(web): read this runtime URL on the server side. Browser API calls use /v1.
-      DIVINA_API_URL: http://server:8080
     networks: [application]
     depends_on:
       server:
@@ -98,6 +92,8 @@ networks:
     internal: true
   application:
     internal: true
+  # The API needs outbound HTTPS for configured webhooks and source imports.
+  egress:
   ingress:
 
 volumes:
