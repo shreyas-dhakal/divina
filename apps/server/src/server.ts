@@ -3,6 +3,7 @@ import { STATUS_CODES } from "node:http";
 import Fastify, { LogController, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from "fastify";
 import Negotiator from "negotiator";
 import type { Pool, PoolClient } from "pg";
+import { registerApprovals } from "./approvals.js";
 import { authenticate, TokenLimiter, type Scope, type Token } from "./auth.js";
 import { assertRuntimeRole, transaction } from "./db.js";
 import { renderPromises } from "./markdown.js";
@@ -202,5 +203,6 @@ export async function buildServer(pool: Pool, options: {
     return reply.header("cache-control", "no-store").send(body);
   });
 
+  registerApprovals(app, pool, limiter);
   return app;
 }
