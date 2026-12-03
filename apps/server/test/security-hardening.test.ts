@@ -291,7 +291,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     await owner.query(`insert into approval_idempotency_keys (org_id, actor, operation, key, request_hash, created_at)
       values ($1,'system:fixture','approval','old',decode(repeat('00',32), 'hex'),now() - interval '31 days')`, [expired.orgId]);
     await runApprovalMaintenance(runtime, { async send() { throw new Error("Unexpected delivery"); } }, true);
-    expect((await owner.query("select key from idempotency_keys where org_id = $1 order by key", [expired.orgId]))
+    expect((await owner.query("select key from idempotency_keys where org_id = $1 order by key collate \"C\"", [expired.orgId]))
       .rows.map(({ key }) => key)).toEqual([" sync-base:new", "new-key"]);
     for (const table of ["check_idempotency_keys", "approval_idempotency_keys"]) {
       expect((await owner.query(`select from ${table} where org_id = $1`, [expired.orgId])).rowCount).toBe(0);
