@@ -27,7 +27,10 @@ function indentSensitive(path: string): boolean {
  *   whitespace is kept verbatim too, so a tab/space or depth change differs.
  */
 export function normalizeWhitespace(line: string, path = ""): string {
-  const keepIndent = indentSensitive(path);
+  return normalizeLine(line, indentSensitive(path));
+}
+
+function normalizeLine(line: string, keepIndent: boolean): string {
   const lead = keepIndent ? (/^[ \t]*/.exec(line)?.[0] ?? "") : "";
   const body = line.slice(lead.length);
   let out = "";
@@ -50,8 +53,8 @@ export function normalizeWhitespace(line: string, path = ""): string {
     out += ch;
     if (ch === '"' || ch === "'" || ch === "`") quote = ch;
   }
-  // An unterminated quote swallows trailing whitespace as content; keep it as is.
-  if (quote) return lead + out + (pendingSpace ? body.slice(body.search(/\s*$/)) : "");
+  // An unterminated quote keeps the rest of the line verbatim, trailing whitespace included
+  // (pendingSpace is never set while a quote is open, so there is nothing more to append).
   return lead + out;
 }
 
@@ -102,8 +105,7 @@ const DIRECTIVE = /^(?:#!|\/\/\s*(?:go:|@ts-|eslint|prettier-ignore|\+build|noli
  * and must only be set when `lines` are consecutive in the file (one side of
  * one change block).
  */
-function commentFlags(path: string, lines: string[], track: boolean): boolean[] {
-  const style = commentStyle(path);
+function commentFlags(style: CommentStyle | undefined, lines: string[], track: boolean): boolean[] {
   if (!style) return lines.map(() => false);
   let inBlock = false;
   return lines.map((raw) => {
@@ -145,9 +147,11 @@ function commentFlags(path: string, lines: string[], track: boolean): boolean[] 
  * lines that swapped places (a reorder), still count as changed.
  */
 function cancelWhitespaceOnly(file: DiffFile, skipComments: boolean): ChangedLines {
+  const style = skipComments ? commentStyle(file.path) : undefined;
+  const keepIndent = indentSensitive(file.path);
   if (!file.hunks) {
     const keep = (lines: string[]) => {
-      const flags = skipComments ? commentFlags(file.path, lines, false) : [];
+      const flags = skipComments ? commentFlags(style, lines, false) : [];
       return lines.filter((_, i) => !flags[i]);
     };
     return { added: keep(file.added), removed: keep(file.removed), headings: [] };
@@ -158,24 +162,33 @@ function cancelWhitespaceOnly(file: DiffFile, skipComments: boolean): ChangedLin
   for (const hunk of file.hunks) {
     const before = added.length + removed.length;
     for (const block of hunk.blocks) {
-      const addedFlags = skipComments ? commentFlags(file.path, block.added, true) : [];
-      const removedFlags = skipComments ? commentFlags(file.path, block.removed, true) : [];
-      const keys = block.added.map((l) => normalizeWhitespace(l, file.path));
+      const addedFlags = skipComments ? commentFlags(style, block.added, true) : [];
+      const removedFlags = skipComments ? commentFlags(style, block.removed, true) : [];
+      const keys = block.added.map((l) => normalizeLine(l, keepIndent));
+      const removedKeys = block.removed.map((l) => normalizeLine(l, keepIndent));
       const used = new Array<boolean>(block.added.length).fill(false);
       const paired = new Array<boolean>(block.removed.length).fill(false);
+      // Positions of each key among the added lines, ascending. Pairing each removed line with the
+      // first unused equal added line at or after `from` is then a pointer walk, not a rescan of
+      // every added line (which is quadratic when a large block shares no lines).
+      const positions = new Map<string, { at: number[]; next: number }>();
+      keys.forEach((key, j) => {
+        const entry = positions.get(key);
+        if (entry) entry.at.push(j);
+        else positions.set(key, { at: [j], next: 0 });
+      });
       let from = 0;
-      block.removed.forEach((line, r) => {
-        const key = normalizeWhitespace(line, file.path);
-        for (let j = from; j < keys.length; j++) {
-          if (keys[j] === key) {
-            used[j] = paired[r] = true;
-            from = j + 1;
-            return;
-          }
-        }
+      removedKeys.forEach((key, r) => {
+        const entry = positions.get(key);
+        if (!entry) return;
+        while (entry.next < entry.at.length && entry.at[entry.next]! < from) entry.next++;
+        if (entry.next === entry.at.length) return;
+        const j = entry.at[entry.next]!;
+        used[j] = paired[r] = true;
+        from = j + 1;
       });
       const leftAdded = new Set(keys.filter((_, j) => !used[j]));
-      const reordered = block.removed.some((l, r) => !paired[r] && leftAdded.has(normalizeWhitespace(l, file.path)));
+      const reordered = removedKeys.some((key, r) => !paired[r] && leftAdded.has(key));
       // Leftover lines that still equal each other mean lines were reordered: cancel nothing.
       if (reordered) {
         paired.fill(false);

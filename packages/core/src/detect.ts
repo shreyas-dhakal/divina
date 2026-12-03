@@ -1,6 +1,6 @@
 import { parseLiteralAnchor } from "@divina/spec";
-import picomatch from "picomatch";
-import { effectiveChangedLines } from "./lines.js";
+import { compileGlob } from "./glob.js";
+import { effectiveChangedLines, type ChangedLines } from "./lines.js";
 import type { Detect, Diff, DiffFile, Match, MatchReason, PromiseRecord, PromisesForFiles } from "./index.js";
 
 const WORD = /[A-Za-z0-9_]/;
@@ -40,12 +40,15 @@ export function containsWord(line: string, anchor: string): boolean {
 }
 
 function isIgnoredBy(globs: string[] | undefined): (path: string) => boolean {
-  const matchers = (globs ?? []).filter(Boolean).map((g) => picomatch(g, { dot: true }));
+  const matchers = (globs ?? []).filter(Boolean).map((g) => compileGlob(g, { dot: true }));
   return (path) => matchers.some((m) => m(normalizePath(path)));
 }
 
-/** Does `line` of `path` satisfy a literal anchor (`text [near a|b] [in glob]`)? */
-function literalMatcher(raw: string): (path: string, line: string) => boolean {
+/**
+ * A literal anchor (`text [near a|b] [in glob]`) split into a per-file test
+ * (the `in` glob, evaluated once per file) and a per-line test.
+ */
+function literalMatcher(raw: string): { fileOk: (path: string) => boolean; lineOk: (line: string) => boolean } {
   let lit;
   try {
     lit = parseLiteralAnchor(raw);
@@ -53,13 +56,15 @@ function literalMatcher(raw: string): (path: string, line: string) => boolean {
     // Not valid grammar (record built without validation): treat as plain text.
     lit = { text: raw, near: [] as string[], in: undefined };
   }
-  const inGlob = lit.in ? picomatch(lit.in, { dot: true }) : undefined;
-  return (path, line) => {
-    if (inGlob && !inGlob(normalizePath(path))) return false;
-    if (!containsWord(line, lit.text)) return false;
-    if (lit.near.length === 0) return true;
-    const lower = line.toLowerCase();
-    return lit.near.some((w) => lower.includes(w));
+  const inGlob = lit.in ? compileGlob(lit.in, { dot: true }) : undefined;
+  return {
+    fileOk: (path) => !inGlob || inGlob(normalizePath(path)),
+    lineOk: (line) => {
+      if (!containsWord(line, lit.text)) return false;
+      if (lit.near.length === 0) return true;
+      const lower = line.toLowerCase();
+      return lit.near.some((w) => lower.includes(w));
+    },
   };
 }
 
@@ -67,7 +72,7 @@ function fileReasons(globs: string[] | undefined, paths: string[]): MatchReason[
   const out: MatchReason[] = [];
   for (const glob of globs ?? []) {
     if (!glob) continue;
-    const isMatch = picomatch(glob, { dot: true });
+    const isMatch = compileGlob(glob, { dot: true });
     for (const path of paths) {
       if (isMatch(normalizePath(path))) out.push({ kind: "file", anchor: glob, path });
     }
@@ -75,16 +80,31 @@ function fileReasons(globs: string[] | undefined, paths: string[]): MatchReason[
   return out;
 }
 
-function changedLines(file: DiffFile, comments?: "include"): string[] {
-  const { added, removed } = effectiveChangedLines(file, comments);
-  return [...added, ...removed];
+/**
+ * The changed lines of each file, computed once per `detect` call. Whitespace
+ * cancelling and comment detection touch every line, so redoing them for every
+ * anchor made the cost anchors x lines instead of lines.
+ */
+class ChangedLinesCache {
+  private readonly cache = new Map<DiffFile, { effective: ChangedLines; all: string[] }>();
+  constructor(private readonly comments?: "include") {}
+  get(file: DiffFile): { effective: ChangedLines; all: string[] } {
+    let entry = this.cache.get(file);
+    if (!entry) {
+      const effective = effectiveChangedLines(file, this.comments);
+      entry = { effective, all: effective.added.concat(effective.removed) };
+      this.cache.set(file, entry);
+    }
+    return entry;
+  }
 }
 
 /** Headings of hunks that have a real change, for symbol anchors that did not already match a changed line. */
-function headingReasons(file: DiffFile, anchor: string, comments?: "include"): MatchReason[] {
-  const direct = changedLines(file, comments).some((line) => containsWord(line, anchor));
+function headingReasons(file: DiffFile, anchor: string, cache: ChangedLinesCache): MatchReason[] {
+  const { effective, all } = cache.get(file);
+  const direct = all.some((line) => containsWord(line, anchor));
   if (direct) return [];
-  return effectiveChangedLines(file, comments).headings
+  return effective.headings
     .filter((heading) => containsWord(heading, anchor))
     .map((heading) => ({ kind: "symbol", anchor, path: file.path, line: heading, via: "hunk-heading" }));
 }
@@ -110,6 +130,7 @@ export const detect: Detect = (promises: PromiseRecord[], diff: Diff): Match[] =
     const ignored = isIgnoredBy(a.ignore);
     const files = diff.files.filter((f) => !ignored(f.path));
     const reasons = fileReasons(a.files, files.map((f) => f.path));
+    const cache = new ChangedLinesCache(a.comments);
     const plain = [
       ["symbol", a.symbols],
       ["key", a.keys],
@@ -117,18 +138,21 @@ export const detect: Detect = (promises: PromiseRecord[], diff: Diff): Match[] =
     for (const [kind, anchors] of plain) {
       for (const anchor of anchors ?? []) {
         for (const file of files) {
-          for (const line of changedLines(file, a.comments)) {
+          for (const line of cache.get(file).all) {
             if (containsWord(line, anchor)) reasons.push({ kind, anchor, path: file.path, line });
           }
-          if (kind === "symbol" && a.headings === "include") reasons.push(...headingReasons(file, anchor, a.comments));
+          if (kind === "symbol" && a.headings === "include") {
+            for (const reason of headingReasons(file, anchor, cache)) reasons.push(reason);
+          }
         }
       }
     }
     for (const anchor of a.literals ?? []) {
-      const matches = literalMatcher(anchor);
+      const { fileOk, lineOk } = literalMatcher(anchor);
       for (const file of files) {
-        for (const line of changedLines(file, a.comments)) {
-          if (matches(file.path, line)) reasons.push({ kind: "literal", anchor, path: file.path, line });
+        if (!fileOk(file.path)) continue;
+        for (const line of cache.get(file).all) {
+          if (lineOk(line)) reasons.push({ kind: "literal", anchor, path: file.path, line });
         }
       }
     }

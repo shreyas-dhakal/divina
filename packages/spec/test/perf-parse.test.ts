@@ -82,7 +82,11 @@ describe("glob limits", () => {
     expect(globProblem("x/".repeat(300))).toMatch(/too long/);
     expect(globProblem("{a,b}".repeat(9))).toMatch(/too many/);
     expect(globProblem("a/**/*.test.*")).toBeUndefined();
-    expect(globProblem("**/**/**/**/**/x")).toBeUndefined();
+    expect(globProblem("**/**/**/x")).toMatch(/too many \*\* segments/);
+    expect(globProblem("**/a/**/x")).toBeUndefined();
+    expect(globProblem("+(a*)+(a*)b")).toMatch(/inside a \( \) group/);
+    expect(globProblem("+(a|(b|c))")).toMatch(/nested/);
+    expect(globProblem("src/app/(auth)/**/page.tsx")).toBeUndefined();
     expect(globProblem("src/{a,b}/**/*foo*bar*")).toBeUndefined();
   });
 

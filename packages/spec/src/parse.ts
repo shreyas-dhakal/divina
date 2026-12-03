@@ -39,15 +39,31 @@ function unwrap(s: string): string {
 }
 
 function distance(a: string, b: string): number {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)] as number[]);
-  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
-  for (let i = 1; i <= a.length; i++)
+  // Two rolling rows instead of a full (a.length+1) x (b.length+1) table.
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
     for (let j = 1; j <= b.length; j++)
-      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
-  return d[a.length]![b.length]!;
+      row[j] = Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length]!;
 }
 
+const suggestions = new Map<string, string>();
+
 function suggest(name: string, known: string[]): string {
+  // Repeated unknown names (a file full of the same typo) cost one edit-distance pass, not one per line.
+  const memoKey = known === TOP_FIELDS ? "t:" + name : "a:" + name;
+  const cached = suggestions.get(memoKey);
+  if (cached !== undefined) return cached;
+  const result = suggestUncached(name, known);
+  if (suggestions.size >= 2000) suggestions.clear();
+  if (name.length <= 64) suggestions.set(memoKey, result);
+  return result;
+}
+
+function suggestUncached(name: string, known: string[]): string {
   const lower = name.toLowerCase();
   // The edit distance is at least the length difference, so names more than two
   // characters away from `lower` can never be suggested. Skipping them keeps a
