@@ -1,0 +1,2 @@
+sso_auth_retry_limit: 4
+# vim: set ts=2:

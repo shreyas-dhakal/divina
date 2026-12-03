@@ -1,0 +1,1 @@
+const ssoIconWidth = 480;

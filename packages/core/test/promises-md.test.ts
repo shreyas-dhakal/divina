@@ -66,7 +66,7 @@ describe("literal anchors: near and in", () => {
     expect(detect([p({ literals: [raw] })], d("src/billing/r.ts", ["x = 30"]))).toEqual([]);
   });
   it("backticked multi-word literal", () => {
-    expect(detect([p({ literals: ["`grace period`"] })], d("x.ts", ["// grace period ends"]))).toHaveLength(1);
+    expect(detect([p({ literals: ["`grace period`"] })], d("x.ts", ["const msg = \"grace period ends\";"]))).toHaveLength(1);
   });
   it("an invalid literal on an unvalidated record falls back to plain text instead of throwing", () => {
     expect(() => detect([p({ literals: ["30 near"] })], d("x.ts", ["a"]))).not.toThrow();

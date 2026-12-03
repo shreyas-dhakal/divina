@@ -1,0 +1,13 @@
+diff --git a/src/retention/policy.ts b/src/retention/policy.ts
+index 7647fbc..6440f52 100644
+--- a/src/retention/policy.ts
++++ b/src/retention/policy.ts
+@@ -15,7 +15,7 @@ export function applyEventRetentionDays({ event, eligibleForPurge }: { event: {
+ export const policyFooter = "end of policy";
+ 
+ export function describeFooter(prefix: string) {
+-  const text = prefix;
++  const text = prefix.trim();
+   const more = text;
+   const last = more;
+   return last;

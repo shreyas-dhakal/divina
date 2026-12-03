@@ -1,0 +1,13 @@
+diff --git a/src/billing/policy.ts b/src/billing/policy.ts
+index cb4e7ea..c355cfd 100644
+--- a/src/billing/policy.ts
++++ b/src/billing/policy.ts
+@@ -15,7 +15,7 @@ export function applyRefundWindowDays({ purchase, withinWindow }: { purchase: {
+ export const policyFooter = "end of policy";
+ 
+ export function describeFooter(prefix: string) {
+-  const text = prefix;
++  const text = prefix.trim();
+   const more = text;
+   const last = more;
+   return last;

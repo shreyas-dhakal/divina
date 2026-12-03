@@ -1,4 +1,4 @@
-import type { Diff, DiffFile, ParseUnifiedDiff } from "./index.js";
+import type { Diff, DiffChangeBlock, DiffFile, DiffHunk, ParseUnifiedDiff } from "./index.js";
 
 /** Unquote a git path ("a/\"x\"" style C-quoting) and strip the a/ b/ prefix. */
 function cleanPath(raw: string, strip: boolean): string | undefined {
@@ -35,7 +35,13 @@ function pathsFromGitHeader(rest: string): string | undefined {
   return q ? cleanPath(q[2]!, true) : undefined;
 }
 
-const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/;
+const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@(?: (.*))?/;
+
+function newBlock(hunk: DiffHunk): DiffChangeBlock {
+  const block: DiffChangeBlock = { removed: [], added: [] };
+  hunk.blocks.push(block);
+  return block;
+}
 
 /**
  * Parse `git diff` / unified diff output into a {@link Diff}. Handles
@@ -92,6 +98,14 @@ export const parseUnifiedDiff: ParseUnifiedDiff = (patch: string): Diff => {
         let rem = m[1] === undefined ? 1 : Number(m[1]);
         let add = m[2] === undefined ? 1 : Number(m[2]);
         i++;
+        const hunk: DiffHunk = { blocks: [] };
+        const heading = m[3]?.trim();
+        if (heading) {
+          hunk.heading = heading;
+          (f.hunkHeadings ??= []).push(heading);
+        }
+        let block: DiffChangeBlock | undefined;
+        (f.hunks ??= []).push(hunk);
         while (i < lines.length && (rem > 0 || add > 0)) {
           const l = lines[i]!.replace(/\r$/, "");
           if (l.startsWith("\\")) {
@@ -101,11 +115,14 @@ export const parseUnifiedDiff: ParseUnifiedDiff = (patch: string): Diff => {
           const c = l[0];
           if (c === "+") {
             f.added.push(l.slice(1));
+            (block ??= newBlock(hunk)).added.push(l.slice(1));
             add--;
           } else if (c === "-") {
             f.removed.push(l.slice(1));
+            (block ??= newBlock(hunk)).removed.push(l.slice(1));
             rem--;
           } else if (c === " " || l === "") {
+            block = undefined;
             rem--;
             add--;
           } else break;
