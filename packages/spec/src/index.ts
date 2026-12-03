@@ -20,6 +20,12 @@ export interface Anchors {
   literals?: string[];
   /** File globs excluded from all matching for this promise (tests, fixtures, ...) */
   ignore?: string[];
+  /**
+   * `"include"` lets `symbols`, `keys` and `literals` match whole-line comments
+   * too. By default the detector ignores changed lines that are only a comment.
+   * Use it when the comment text itself is contractual. `files` is unaffected.
+   */
+  comments?: "include";
   /** True once a human confirmed agent-proposed anchors */
   confirmed?: boolean;
 }

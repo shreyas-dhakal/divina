@@ -122,10 +122,7 @@
   {
     "diff": "comments-only.diff",
     "note": "Correct prose in a code comment quoting the production key and value.",
-    "expected": {},
-    "known-gap": {
-      "preview-rollout-cap": "comments-as-code"
-    }
+    "expected": {}
   },
   {
     "diff": "format-only.diff",

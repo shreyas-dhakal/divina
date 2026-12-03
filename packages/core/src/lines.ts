@@ -55,18 +55,109 @@ export function normalizeWhitespace(line: string, path = ""): string {
   return lead + out;
 }
 
+interface CommentStyle {
+  /** Line-comment markers, e.g. "//" or "#". */
+  line: string[];
+  /** `/* ... *\/` blocks. */
+  block: boolean;
+  /** `<!-- ... -->` comments. */
+  html: boolean;
+}
+
+const C_LIKE = new Set(["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "java", "kt", "kts", "scala", "go", "rs", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "cs", "swift", "dart", "groovy", "gradle", "proto", "sol", "scss", "less"]);
+const HASH = new Set(["py", "pyi", "rb", "sh", "bash", "zsh", "fish", "yml", "yaml", "toml", "conf", "cfg", "ini", "env", "properties", "pl", "pm", "r", "ps1", "tf", "tfvars", "hcl", "mk", "cmake", "nim", "ex", "exs", "jl", "coffee", "gitignore", "dockerignore"]);
+const HASH_NAME = /^(?:(?:gnu)?makefile|dockerfile|\.env(?:\..*)?|\.gitignore|\.dockerignore)$/i;
+const SEMI = new Set(["ini", "cfg", "lisp", "clj", "cljs", "el", "scm", "asm"]);
+const DASH = new Set(["sql", "lua", "hs", "elm"]);
+const HTML = new Set(["html", "htm", "xhtml", "xml", "svg", "vue", "md", "markdown"]);
+
+/** Comment syntax of a file by name; undefined (nothing is a comment) for unknown types. */
+function commentStyle(path: string): CommentStyle | undefined {
+  const ext = extension(path);
+  const name = baseName(path);
+  const line: string[] = [];
+  let block = false;
+  let html = false;
+  if (C_LIKE.has(ext)) {
+    line.push("//");
+    block = true;
+  } else if (ext === "php") {
+    line.push("//", "#");
+    block = true;
+  } else if (ext === "css") block = true;
+  if (HASH.has(ext) || HASH_NAME.test(name)) line.push("#");
+  if (SEMI.has(ext)) line.push(";");
+  if (DASH.has(ext)) line.push("--");
+  if (HTML.has(ext)) html = true;
+  return line.length || block || html ? { line, block, html } : undefined;
+}
+
+/** Comments that act on tools (shebangs, lint/compiler pragmas, source maps) are code, not prose. */
+const DIRECTIVE = /^(?:#!|\/\/\s*(?:go:|@ts-|eslint|prettier-ignore|\+build|nolint|istanbul|c8\b)|\/\/[#@]|#\s*(?:-\*-|type:|noqa|pylint|pragma|frozen_string_literal|rubocop|shellcheck|nosec)|\/\*[#@]|<!--\s*(?:#|\[if))/i;
+
+/**
+ * Which lines are *entirely* a comment. Conservative: a line with any code on
+ * it (including a trailing comment, or a comment marker inside a string) is
+ * never flagged. `track` follows `/* ... *\/` blocks across consecutive lines
+ * and must only be set when `lines` are consecutive in the file (one side of
+ * one change block).
+ */
+function commentFlags(path: string, lines: string[], track: boolean): boolean[] {
+  const style = commentStyle(path);
+  if (!style) return lines.map(() => false);
+  let inBlock = false;
+  return lines.map((raw) => {
+    const t = raw.trim();
+    if (t === "") return false;
+    if (inBlock) {
+      const end = t.indexOf("*/");
+      if (end === -1) return true;
+      inBlock = false;
+      return end + 2 === t.length; // text after "*/" is code
+    }
+    if (DIRECTIVE.test(t)) return false;
+    if (style.line.some((m) => t.startsWith(m))) return true;
+    if (style.html && t.startsWith("<!--")) {
+      const end = t.indexOf("-->");
+      return end === -1 || end + 3 === t.length;
+    }
+    if (style.block) {
+      if (t.startsWith("/*")) {
+        const end = t.indexOf("*/", 2);
+        if (end === -1) {
+          inBlock = track;
+          return true;
+        }
+        return end + 2 === t.length;
+      }
+      // Stray block-comment lines whose opener is outside the diff: only unambiguous forms,
+      // because `* x` can also be a continued multiplication.
+      if (t === "*" || t === "*/" || /^\* @\w/.test(t)) return true;
+    }
+    return false;
+  });
+}
+
 /**
  * Drop removed/added pairs that are identical after {@link normalizeWhitespace}.
  * Pairing is in order and only inside one change block (a run of -/+ lines with
  * no unchanged context between), so a line that moved past other code, or two
  * lines that swapped places (a reorder), still count as changed.
  */
-function cancelWhitespaceOnly(file: DiffFile): { added: string[]; removed: string[] } {
-  if (!file.hunks) return { added: file.added, removed: file.removed };
+function cancelWhitespaceOnly(file: DiffFile, skipComments: boolean): { added: string[]; removed: string[] } {
+  if (!file.hunks) {
+    const keep = (lines: string[]) => {
+      const flags = skipComments ? commentFlags(file.path, lines, false) : [];
+      return lines.filter((_, i) => !flags[i]);
+    };
+    return { added: keep(file.added), removed: keep(file.removed) };
+  }
   const added: string[] = [];
   const removed: string[] = [];
   for (const hunk of file.hunks) {
     for (const block of hunk.blocks) {
+      const addedFlags = skipComments ? commentFlags(file.path, block.added, true) : [];
+      const removedFlags = skipComments ? commentFlags(file.path, block.removed, true) : [];
       const keys = block.added.map((l) => normalizeWhitespace(l, file.path));
       const used = new Array<boolean>(block.added.length).fill(false);
       const paired = new Array<boolean>(block.removed.length).fill(false);
@@ -85,22 +176,25 @@ function cancelWhitespaceOnly(file: DiffFile): { added: string[]; removed: strin
       const reordered = block.removed.some((l, r) => !paired[r] && leftAdded.has(normalizeWhitespace(l, file.path)));
       // Leftover lines that still equal each other mean lines were reordered: cancel nothing.
       if (reordered) {
-        removed.push(...block.removed);
-        added.push(...block.added);
-        continue;
+        paired.fill(false);
+        used.fill(false);
       }
       block.removed.forEach((l, r) => {
-        if (!paired[r]) removed.push(l);
+        if (!paired[r] && !removedFlags[r]) removed.push(l);
       });
       block.added.forEach((l, j) => {
-        if (!used[j]) added.push(l);
+        if (!used[j] && !addedFlags[j]) added.push(l);
       });
     }
   }
   return { added, removed };
 }
 
-/** The lines of `file` that count as changed once whitespace-only pairs are removed. */
-export function effectiveChangedLines(file: DiffFile): { added: string[]; removed: string[] } {
-  return cancelWhitespaceOnly(file);
+/**
+ * The lines of `file` that count as changed: whitespace-only removed/added
+ * pairs are dropped and, unless `comments` is "include", so are lines that are
+ * only a comment (see {@link commentFlags}).
+ */
+export function effectiveChangedLines(file: DiffFile, comments?: "include"): { added: string[]; removed: string[] } {
+  return cancelWhitespaceOnly(file, comments !== "include");
 }

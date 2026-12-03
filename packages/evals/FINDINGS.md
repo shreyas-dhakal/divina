@@ -41,6 +41,8 @@ The ranked findings cover all 48 mismatched promise/diff pairs in the [baseline]
 
 ## Comments as code
 
+**Status: fixed (detector precision v1, step 2).** Whole-line comments are skipped by `symbols`, `keys` and `literals` unless the promise sets `comments: include`; `files` anchors are unchanged. All 8 pairs now pass. The text below is the original finding.
+
 **4 · Comment corrections flag quoted policies · 8 false alarms.** Changed lines in comments match `refund_window_days` and the literal constraint even though the policy implementation is untouched. [Full fixture](corpus/billing-refunds/comments-only.diff)
 
 ```diff

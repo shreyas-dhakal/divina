@@ -75,8 +75,8 @@ function fileReasons(globs: string[] | undefined, paths: string[]): MatchReason[
   return out;
 }
 
-function changedLines(file: DiffFile): string[] {
-  const { added, removed } = effectiveChangedLines(file);
+function changedLines(file: DiffFile, comments?: "include"): string[] {
+  const { added, removed } = effectiveChangedLines(file, comments);
   return [...added, ...removed];
 }
 
@@ -85,7 +85,9 @@ function changedLines(file: DiffFile): string[] {
  * diff touches, with every reason: `files` globs against changed paths, and
  * `symbols` / `keys` / `literals` as whole-word matches against both added and
  * removed lines (so deleting a `30` still counts). Removed/added line pairs
- * that differ only in whitespace are ignored (see normalizeWhitespace). Literals may carry `near`
+ * that differ only in whitespace are ignored (see normalizeWhitespace), and so
+ * are changed lines that are only a comment unless `anchors.comments` is
+ * "include". `files` anchors are never affected by either rule. Literals may carry `near`
  * and `in` constraints (see parseLiteralAnchor). Files matching `ignore` globs
  * are skipped. Promises without anchors never match.
  */
@@ -104,7 +106,7 @@ export const detect: Detect = (promises: PromiseRecord[], diff: Diff): Match[] =
     for (const [kind, anchors] of plain) {
       for (const anchor of anchors ?? []) {
         for (const file of files) {
-          for (const line of changedLines(file)) {
+          for (const line of changedLines(file, a.comments)) {
             if (containsWord(line, anchor)) reasons.push({ kind, anchor, path: file.path, line });
           }
         }
@@ -113,7 +115,7 @@ export const detect: Detect = (promises: PromiseRecord[], diff: Diff): Match[] =
     for (const anchor of a.literals ?? []) {
       const matches = literalMatcher(anchor);
       for (const file of files) {
-        for (const line of changedLines(file)) {
+        for (const line of changedLines(file, a.comments)) {
           if (matches(file.path, line)) reasons.push({ kind: "literal", anchor, path: file.path, line });
         }
       }

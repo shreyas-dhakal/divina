@@ -49,6 +49,7 @@ export function validatePromiseRecord(raw: unknown, where = "record"): PromiseRe
         bad(`"anchors.literals": ${(e as Error).message}`);
       }
     }
+    if (a.comments !== undefined && a.comments !== "include") bad(`"anchors.comments" must be "include"`);
     if (a.confirmed !== undefined && typeof a.confirmed !== "boolean") bad(`"anchors.confirmed" must be a boolean`);
   }
   return raw as unknown as PromiseRecord;
