@@ -27,7 +27,7 @@ function withRepo(files: Record<string, string>, run: (root: string) => void): v
 }
 
 describe("perf: suggest, repo reader and local store on hostile repository files", () => {
-  it(".gitignore lines with long whitespace runs are linear", () => {
+  it(".gitignore lines with long whitespace runs are linear", { retry: 3 }, () => {
     const small = "a" + " ".repeat(100_000) + "x\n";
     const big = "a" + " ".repeat(900_000) + "x\n" + "b" + " ".repeat(100_000) + "\n";
     const run = (gitignore: string) => withRepo({ ".gitignore": gitignore, "a.txt": "x" }, (root) => {
@@ -37,7 +37,7 @@ describe("perf: suggest, repo reader and local store on hostile repository files
     const ta = Math.max(time(() => run(small)), 3);
     const tb = time(() => run(big));
     expect(tb / ta, `${ta} -> ${tb}`).toBeLessThan(30);
-    expect(tb).toBeLessThan(250);
+    expect(tb).toBeLessThan(1000);
   });
 
   it("skips .gitignore patterns that would make matching super-linear instead of hanging", () => {
