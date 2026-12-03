@@ -13,6 +13,22 @@ pnpm --filter @divina/mcp... build
 
 The package also exposes the `divina-mcp` executable when installed. The examples below run the built entry point from a checkout. Replace both absolute paths with your own. Set `DIVINA_PROMISES` to the local promise file for the project. If you omit it, the default is `PROMISES.md`, relative to the server's working directory. See [the format](../../docs/promises-format.md).
 
+### Local or hosted promises
+
+With no other settings the server reads the local file, exactly as above. To read a hosted project instead, set `DIVINA_STORE=remote` (or `"store": "remote"` in a `divina.json` in the server's working directory) together with `DIVINA_URL`, `DIVINA_ORG`, `DIVINA_PROJECT` and a token in `DIVINA_TOKEN`. **A token alone never switches the store.** The token is read only from the environment. Keys, precedence and the offline behaviour are in [`packages/remote-store/README.md`](../remote-store/README.md). The server registers the same five tools either way.
+
+```json
+"env": {
+  "DIVINA_STORE": "remote",
+  "DIVINA_URL": "https://divina.example.com",
+  "DIVINA_ORG": "acme",
+  "DIVINA_PROJECT": "web-app",
+  "DIVINA_TOKEN": "<set in your shell or secret store, not in the file>"
+}
+```
+
+If the hosted server cannot be reached, the default `remote.onUnavailable: "snapshot"` uses the last cached copy or the local file and the `source` below says so; with `"fail"` the tool returns an error.
+
 ### Claude Code and Cursor
 
 Add this entry to `.mcp.json` in the Claude Code project root or `.cursor/mcp.json` for a Cursor project. [Claude Code MCP configuration](https://code.claude.com/docs/en/mcp) · [Cursor MCP configuration](https://cursor.com/docs/mcp)
@@ -57,4 +73,4 @@ DIVINA_PROMISES = "/absolute/path/to/project/PROMISES.md"
 
 For an anchor proposal, inspect the repository and reply with specific file globs, symbols, config keys, or literals that tie the promise to its implementation. Leave `confirmed` unset or false until a human confirms the proposal. The tool reads the promise and provides context for this step.
 
-Tool results are available as structured MCP content and as JSON text. To embed the server with a custom store, call `createServer(store)` with a `PromiseStore` from `@divina/core` and connect it to an MCP transport.
+Tool results are available as structured MCP content and as JSON text. Every result carries a short `source` string that says which store served it, never a URL or token: `local:PROMISES.md` (path relative to the working directory), `remote:acme/web-app`, or `remote:acme/web-app (offline snapshot; server unreachable)`. For example, `list_promises` returns `{ "promises": [...], "source": "local:PROMISES.md" }`. To embed the server with a custom store, call `createServer(store, { source })` with a `PromiseStore` from `@divina/core` (`source` is optional, a string or a function, and is omitted from results when not set) and connect it to an MCP transport.

@@ -18,7 +18,7 @@ function setup(touched = true) {
     ports: {
       getDiff: vi.fn(async () => "patch"),
       upsertComment: vi.fn(async (_body: string) => {}),
-      createLocalStore: vi.fn(() => ({ list, get: async () => promise })),
+      openStore: vi.fn(() => ({ store: { list, get: async () => promise } })),
       parseUnifiedDiff: vi.fn(() => diff),
       detect: vi.fn(() => touched ? [{ promiseId: promise.id, reasons: [] }] : []),
     },
@@ -26,13 +26,13 @@ function setup(touched = true) {
 }
 
 describe("reviewPullRequest", () => {
-  it("passes the configured policy path and API patch to core and publishes review results", async () => {
+  it("passes the API patch to core and publishes review results", async () => {
     const { ports, list } = setup();
     const report = await reviewPullRequest({
-      promisesPath: "policies.json", failOnEnforced: true, commentWhenClean: false,
+      failOnEnforced: true, commentWhenClean: false,
     }, ports);
 
-    expect(ports.createLocalStore).toHaveBeenCalledWith("policies.json");
+    expect(ports.openStore).toHaveBeenCalledOnce();
     expect(list).toHaveBeenCalledOnce();
     expect(ports.parseUnifiedDiff).toHaveBeenCalledWith("patch");
     expect(ports.detect).toHaveBeenCalledWith([promise], diff);
@@ -43,7 +43,7 @@ describe("reviewPullRequest", () => {
   it.each([true, false])("posts a clean result only when comment-when-clean is %s", async (commentWhenClean) => {
     const { ports } = setup(false);
     const report = await reviewPullRequest({
-      promisesPath: "policies.json", failOnEnforced: true, commentWhenClean,
+      failOnEnforced: true, commentWhenClean,
     }, ports);
 
     expect(report).toMatchObject({ touchedCount: 0, blockingCount: 0, shouldFail: false });
