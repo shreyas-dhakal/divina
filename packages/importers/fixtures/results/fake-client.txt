@@ -1,0 +1,10 @@
+FAKE CLIENT: replays hand-written responses (fixtures/recorded/recorded.json). No model was called. These numbers test the harness only and say NOTHING about real model accuracy.
+extractor: recorded-fake
+
+tos        expected  6  candidates  6  matched  5  recall  83.3%  precision  83.3%  rejected 1  unconverted 1
+sla        expected  6  candidates  6  matched  6  recall 100.0%  precision 100.0%  rejected 0  unconverted 1
+dpa        expected  5  candidates  4  matched  4  recall  80.0%  precision 100.0%  rejected 0  unconverted 1
+support    expected  3  candidates  3  matched  2  recall  66.7%  precision  66.7%  rejected 0  unconverted 1
+call       expected  3  candidates  4  matched  3  recall 100.0%  precision  75.0%  rejected 0  unconverted 1
+
+OVERALL    expected 23  candidates 23  matched 20  recall 87.0%  precision 87.0%

@@ -1,0 +1,26 @@
+{
+  "name": "@divina/importers",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Server-side importers: turn source documents into candidate promises for human confirmation. Not published.",
+  "engines": { "node": ">=20" },
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "files": ["dist", "fixtures"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "eval": "tsc -p tsconfig.json && node dist/eval/cli.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "@divina/spec": "workspace:*",
+    "zod": "^3.23.8"
+  }
+}
