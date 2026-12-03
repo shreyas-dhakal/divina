@@ -182,6 +182,8 @@ describe("SSRF guard (no database)", () => {
   });
 });
 
+const ignorePoolError = () => undefined; // idle clients are terminated when the test database is dropped
+
 describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
   const suffix = randomBytes(6).toString("hex");
   const database = `divina_imp_${suffix}`;
@@ -234,11 +236,13 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
   beforeAll(async () => {
     const adminUrl = new URL(databaseUrl!);
     control = new Pool({ connectionString: adminUrl.href });
+    control.on("error", ignorePoolError);
     const password = randomBytes(32).toString("hex");
     await control.query(`create database ${database}`);
     await control.query(`create role ${role} login password '${password}'`);
     adminUrl.pathname = `/${database}`;
     owner = new Pool({ connectionString: adminUrl.href });
+    owner.on("error", ignorePoolError);
     await migrate(owner);
     await owner.query(`grant usage on schema public to ${role};
       grant select on orgs, projects, api_tokens, promise_sources, promises, promise_revisions, promise_anchors,
@@ -255,6 +259,7 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
     appUrl.username = role;
     appUrl.password = password;
     pool = new Pool({ connectionString: appUrl.href, max: 4 });
+    pool.on("error", ignorePoolError);
     const scopes = ["promises:read", "promises:write", "admin"] as const;
     const acme = await bootstrap(owner, "acme", "web", [...scopes]);
     const second = await bootstrap(owner, "other", "web", [...scopes]);

@@ -1,0 +1,1 @@
+const workspaceLabelRefresh = 600;

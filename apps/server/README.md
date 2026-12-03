@@ -70,6 +70,42 @@ DATABASE_URL=postgresql://localhost/postgres pnpm --filter @divina/server test
 
 Use a connection URL with a username and password if your local instance requires them. With `DATABASE_URL` unset the integration suite prints a skip message locally. CI requires the URL and uses a PostgreSQL 16 service.
 
+## Repository sync
+
+Run the migrations and add these grants to the M1 runtime privileges to enable sync writes.
+
+```sql
+grant select (org_id, owner, group_id) on owner_routes to divina_app;
+grant select (id, org_id, promise_id, kind, status, proposed_change, requested_by, requested_at)
+  on approvals to divina_app;
+grant insert (org_id, kind, promise_id, summary, proposed_change, routed_group_id, requested_by)
+  on approvals to divina_app;
+grant select (org_id, seq, hash), insert on audit_events to divina_app;
+grant usage on sequence audit_events_seq_seq to divina_app;
+```
+
+### Read the sync base
+
+`GET /export` returns `X-Divina-Base-Hash` with either representation, including on a `304`. Save that hash with the exported file and send it on import. It identifies the project's server-owned promise revisions. Anchor-only updates leave it unchanged. The regular HTTP ETag still validates the selected representation.
+
+Markdown exports include a parser-safe `<!-- divina:sync rev=… base=… -->` comment per promise. It shows the business revision and a short hash of its business fields. The project base passed to import uses the full hash from the response header.
+
+### Import a repository file
+
+`POST /sync/import` requires `sync:write`. Send `Content-Type: text/markdown` with the file as the body and `X-Divina-Base-Hash` with the last export's base. For JSON, send `{ "baseHash": "...", "markdown": "..." }` or `{ "baseHash": "...", "promises": [...] }` with plain PromiseRecords. A file without an export base can omit the hash. Its business fields are compared with the current server fields.
+
+The response contains `status`, `baseHash`, `stale`, `changedOnServer` and `items`. `changedOnServer` contains the sorted promise IDs whose business revisions or project membership differ from a known base. Each item has the promise `id` and a status of `unchanged`, `updated`, `conflict` or `unknown`. Known items include `anchorRevision`. A conflict includes `approvalId`, `anchorsUpdated` and the edited `fields` as `{ server, repo }` pairs. An optional field's absence is represented by `null` in a pair.
+
+The file controls anchors and their confirmation. A changed set creates a project anchor revision. An edited business field creates a pending `repo_edit` approval routed through the server-side owner mapping when available. The server keeps its business value. On a stale base, differences caused solely by server edits appear in `changedOnServer` without creating an approval. Unknown IDs appear in the response without creating records. Reimporting the same export returns `unchanged`.
+
+An unrecognized base returns `409 unknown_base_hash` with the current hash in `X-Divina-Base-Hash`. Markdown validation errors return `400` with `PROMISES.md:<line>` diagnostics.
+
+### Replace the anchors for one promise
+
+`PUT /promises/{id}/anchors` accepts either `sync:write` or `promises:write`. Send `{ "anchors": { ... } }` to replace the project's anchors or `{ "anchors": null }` to clear them. Use the numeric `X-Divina-Anchor-Revision` from `GET /promises/{id}` as a quoted `If-Match` value, for example `If-Match: "1"`. The route returns `{ id, anchors, revision }` and an ETag for the returned anchor revision. A missing precondition returns `428`. A stale revision returns `412` with the current anchor ETag.
+
+Both sync writes accept `Idempotency-Key` and use the 64 KiB request limit. JSON requests can include `repoSha` (a full Git commit SHA) and `confirmedBy` (the reported commit author). A new confirmed anchor revision records that provenance and appends an `anchors.confirmed` audit event. In the absence of an author, the authenticated token is recorded as the confirmer. Confirmation records what the repo reported.
+
 ## Document import (M4)
 
 Turns a source document (terms, contract, policy) into **candidate** promises that a person confirms one by one. Models run only here, through `@divina/importers`, and never see code, diffs or account data. A candidate is never served by `GET /promises`, `GET /promises/{id}` or `GET /export`; only a confirmed candidate becomes a promise.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseLiteralAnchor, parsePromisesMarkdown, splitList } from "../src/index.js";
+import { parseLiteralAnchor, parsePromisesMarkdown, splitList, validatePromiseRecord } from "../src/index.js";
 
 const FULL = `# Our promises
 
@@ -147,5 +147,40 @@ describe("examples/PROMISES.md", () => {
     const { promises, errors } = parsePromisesMarkdown(text);
     expect(errors).toEqual([]);
     expect(promises.map((p) => p.id)).toEqual(["refund-window-annual", "uptime-sla", "log-retention", "export-no-ads", "onboarding-call-acme"]);
+  });
+});
+
+describe("anchors.comments", () => {
+  const doc = (v: string) => `## p\n- promise: x\n- source: s\n- severity: review\n- anchors:\n  - keys: k\n  - comments: ${v}\n`;
+  it("parses `comments: include`", () => {
+    const { promises, errors } = parsePromisesMarkdown(doc("include"));
+    expect(errors).toEqual([]);
+    expect(promises[0]!.anchors).toMatchObject({ keys: ["k"], comments: "include" });
+  });
+  it("rejects other values", () => {
+    const { promises, errors } = parsePromisesMarkdown(doc("exclude"));
+    expect(promises).toEqual([]);
+    expect(errors[0]!.message).toMatch(/"comments" must be include/);
+  });
+  it("validatePromiseRecord checks it", () => {
+    const rec = { id: "p", promise: "x", source: "s", severity: "review" };
+    expect(validatePromiseRecord({ ...rec, anchors: { comments: "include" } }).anchors?.comments).toBe("include");
+    expect(() => validatePromiseRecord({ ...rec, anchors: { comments: "exclude" } })).toThrow(/anchors.comments/);
+    expect(() => validatePromiseRecord({ ...rec, anchors: { comments: true } })).toThrow(/anchors.comments/);
+  });
+});
+
+describe("anchors.headings", () => {
+  const doc = (v: string) => `## p\n- promise: x\n- source: s\n- severity: review\n- anchors:\n  - symbols: f\n  - headings: ${v}\n`;
+  it("parses `headings: include` and rejects other values", () => {
+    expect(parsePromisesMarkdown(doc("include")).promises[0]!.anchors).toMatchObject({ symbols: ["f"], headings: "include" });
+    const bad = parsePromisesMarkdown(doc("yes"));
+    expect(bad.promises).toEqual([]);
+    expect(bad.errors[0]!.message).toMatch(/"headings" must be include/);
+  });
+  it("validatePromiseRecord checks it", () => {
+    const rec = { id: "p", promise: "x", source: "s", severity: "review" };
+    expect(validatePromiseRecord({ ...rec, anchors: { headings: "include" } }).anchors?.headings).toBe("include");
+    expect(() => validatePromiseRecord({ ...rec, anchors: { headings: "exclude" } })).toThrow(/anchors.headings/);
   });
 });

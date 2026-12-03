@@ -1,0 +1,13 @@
+diff --git a/src/flags/policy.ts b/src/flags/policy.ts
+index 3b9db57..d630727 100644
+--- a/src/flags/policy.ts
++++ b/src/flags/policy.ts
+@@ -15,7 +15,7 @@ export function applyPreviewRolloutPercent({ account, underRolloutCap }: { accou
+ export const policyFooter = "end of policy";
+ 
+ export function describeFooter(prefix: string) {
+-  const text = prefix;
++  const text = prefix.trim();
+   const more = text;
+   const last = more;
+   return last;

@@ -1,0 +1,1 @@
+const marketingIconWidth = 180;

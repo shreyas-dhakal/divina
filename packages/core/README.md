@@ -11,11 +11,13 @@ The `PromiseStore` interface, the local store that reads `PROMISES.md`, a unifie
 | `PromiseStore` | `list()` and `get(id)`. Everything reads promises through this; a hosted store is planned, not built. |
 | `LocalStore`, `createLocalStore(path?)` | `PromiseStore` over a promises file (default `PROMISES.md`, see `DEFAULT_PROMISES_PATH`). Re-reads the file on each call; throws, listing every error, if the file is invalid. |
 | `readPromisesFile(path?)` | Reads and validates a file, returning `{ promises, errors }` with `path:line: message` errors. |
-| `parseUnifiedDiff(patch)` | `git diff` output to a `Diff` (`files` with `path`, `added`, `removed`). |
+| `parseUnifiedDiff(patch)` | `git diff` output to a `Diff` (`files` with `path`, `added`, `removed`, plus optional `hunks` and `hunkHeadings`). |
 | `detect(promises, diff)` | Which promises the diff touches, as `Match[]` (`promiseId`, `reasons`). |
 | `promisesForFiles(promises, paths)` | The same, for files you are about to edit (file anchors only; there is no diff yet). |
-| `Diff`, `DiffFile`, `Match`, `MatchReason`, `MatchReasonKind`, `PromiseRecord` | Types. A reason has `kind` (`file`, `symbol`, `key`, `literal`), the matching `anchor`, `path` and, where relevant, the changed `line`. |
+| `Diff`, `DiffFile`, `Match`, `MatchReason`, `MatchReasonKind`, `PromiseRecord` | Types. A reason has `kind` (`file`, `symbol`, `key`, `literal`), the matching `anchor`, `path` and, where relevant, the changed `line`; `via: "hunk-heading"` marks a symbol matched on a hunk heading. |
 | `validatePromiseRecord` | Re-exported from `@divina/spec`. |
+
+`symbols`, `keys` and `literals` ignore two kinds of change that cannot alter a promise: removed/added line pairs that differ only in whitespace (kept when the whitespace is inside a string, or is leading indentation in YAML, Python or Makefile files) and lines that are only a comment (opt back in per promise with `comments: include`). `files` anchors always match. `headings: include` lets symbols match a hunk's heading. The rules, and what they deliberately leave alone, are in [docs/promises-format.md](../../docs/promises-format.md).
 
 The detector says a promise is *touched* and why; it does not say whether it is broken. That is for the coding agent.
 
@@ -54,8 +56,14 @@ a key by itself. When the promise has no structured value, two words from its
 text or scope can suggest a file.
 
 New literals are scoped to a directory or file. The detector counts unrelated
-lines the proposed literal would also match, and the helper warns above
-`maxUnrelatedLiteralMatches` (default 10). `maxSuggestions` caps new entries
+lines the proposed literal would also match. By default a literal that matches
+any unrelated line (`refundIconWidth = 30` for `30 near refund`) is withheld
+with a warning that names the line; pass `maxUnrelatedLiteralMatches` to keep it
+and warn only above that limit. A whole-file `files` anchor is suggested only
+for a file whose every non-blank line is evidence for the promise; a file with
+a neighbouring setting, a comment or an editor modeline is withheld with a
+warning, because any edit would flag the promise. Anchors already in the
+promise are never removed. `maxSuggestions` caps new entries
 per anchor list (default 10). Review the evidence and warnings before confirming.
 
 Use `createFsRepoReader(root)` to scan a working tree. It applies root and nested
