@@ -69,3 +69,89 @@ DATABASE_URL=postgresql://localhost/postgres pnpm --filter @divina/server test
 ```
 
 Use a connection URL with a username and password if your local instance requires them. With `DATABASE_URL` unset the integration suite prints a skip message locally. CI requires the URL and uses a PostgreSQL 16 service.
+
+## Findings and account impact
+
+| Route | Required bearer access | Response |
+| --- | --- | --- |
+| `POST /v1/orgs/{org}/projects/{project}/findings` | `findings:write` for the project | `201`, a finding, and its `Location`. |
+| `GET /v1/orgs/{org}/projects/{project}/findings` | `findings:read` for the project | `{ items, nextCursor }` ordered newest first. Use the opaque `cursor` from `nextCursor`, which is `null` on the last page. Filters are `repo`, `pr_ref`, `ref`, `severity`, and `promise`. The default `limit` is 100 and the maximum is 500. |
+| `GET /v1/orgs/{org}/projects/{project}/findings/{id}` | `findings:read` for the project | The finding with that UUID. |
+| `POST /v1/orgs/{org}/accounts/import` | Organization-wide `admin` | `200` and `{ "imported": 4 }` for a four-row CSV. |
+| `GET /v1/orgs/{org}/projects/{project}/impact?promises=a,b,c` | `impact:read` for the project | Counts for current project promises when enabled, or a link-only response. Use this route for repository integrations. |
+| `GET /v1/orgs/{org}/impact?promises=a,b,c` | Organization-wide `impact:read` | Counts for current org promises. |
+| `POST /v1/orgs/{org}/impact` | Organization-wide `impact:read` | The same counts with an optional hypothetical override. |
+
+An organization-wide token has no project restriction. Bootstrap issues project-restricted tokens. Operators can issue organization-wide tokens using `issueToken(pool, orgId, null, scopes)` from the server bootstrap module.
+
+Apply migration 0020 and extend the runtime role's grants.
+
+```sql
+grant select on accounts, promise_account_scope, findings, finding_matches, check_idempotency_keys to divina_app;
+grant select (org_id, id, finding_id, status, requested_at) on approvals to divina_app;
+grant insert on accounts, findings, finding_matches, check_idempotency_keys to divina_app;
+grant update (display_name, attributes, synced_at) on accounts to divina_app;
+grant update (response) on check_idempotency_keys to divina_app;
+```
+
+### Finding payloads
+
+```json
+{
+  "repo": "acme/web",
+  "prRef": "acme/web#12",
+  "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "via": "action",
+  "severity": "review",
+  "verdict": "Check whether the annual refund terms still apply.",
+  "matches": [{
+    "promiseId": "refund-window-annual",
+    "reasons": [{"kind": "file", "path": "src/refunds.ts", "anchor": "**/refunds.ts", "excerpt": "[redacted]"}]
+  }]
+}
+```
+
+Send `repo` as `owner/name` and at least one of `prRef`, `ref`, or `headSha`. Use `action`, `agent`, or `cli` for `via` and `ok`, `info`, `review`, or `block` for the reported `severity`. The server derives `reportedBy` from the authenticated bearer as `token:<uuid>`. A finding records a client outcome. It has no effect on merge enforcement.
+
+Finding requests use JSON and are capped at 64 KiB. Each request supports up to 100 distinct project promise IDs and up to 20 reasons per match. Reason kinds are `file`, `symbol`, `key`, and `literal`. To omit paths and anchors, send an empty `reasons` array. Text fields are single-line UTF-8. The limits are 256 bytes for `repo`, `ref`, and `anchor`, 280 for `prRef`, 512 for `path`, 120 for the optional `excerpt`, and 2,048 for the optional `verdict`. A commit SHA is 40 or 64 hexadecimal characters.
+
+Send only detector metadata. If you include an excerpt, redact source content on the client and truncate the remaining line to 120 bytes. Describe verdicts in business terms. The server rejects unknown fields at every nesting level, including `diff`, `patch`, and `files`, and rejects oversized text. Clients must display verdicts and reason text as plain text and escape them for the destination. They are untrusted strings carried in JSON.
+
+A finding contains the submitted fields, `id`, `reportedBy`, `createdAt`, and `approvalState` (an array of linked `{ id, status }` records). Unset optional finding fields are `null`. Matches are sorted by promise ID and include the published `promiseRev` selected when the server accepted the report. The response includes the `impact` snapshot only with `impact:read` and applies the project's current exposure policy on every read. For each token and project, a repeated `Idempotency-Key` with the same report yields the original finding ID and its current representation. A different report under the same key returns `409`.
+
+### CSV format
+
+```csv
+id,display_name,plan,region,term.refund_window_days
+opaque-001,,annual,au,30
+```
+
+Use a `text/csv` body in UTF-8, with optional BOM, comma separators, LF or CRLF endings, and doubled quotes inside quoted cells. The body limit is 64 KiB with at most 1,000 data rows and 64 columns. Each cell is single-line and at most 512 bytes. The header must contain `id` and `plan`. Each row needs a unique nonempty `id` and nonempty `plan` without surrounding whitespace. The server upserts by `id` (stored as `external_ref`) within the org. Each row replaces its stored name and attributes. Omit `display_name` or leave it blank for opaque mode.
+
+Other columns are attributes with case-sensitive names and string values. Blank attribute cells are omitted. Names start with an ASCII letter or underscore, followed by up to 63 ASCII letters, digits, underscores, periods, or hyphens. The names `external_ref` and `contract_terms` are reserved. Prefix a contract term column with `term.` followed by a promise value key, such as `term.refund_window_days`. Each populated term cell contains a JSON scalar. For example, use `30` for a number, `true` for a boolean, or `"""enterprise"""` for a JSON string in CSV quoting. The stored term attribute is `contract_terms`, an object keyed by promise value key.
+
+The import is atomic. Reuse an `Idempotency-Key` with identical CSV bytes to replay its row count. Changing the CSV under the same key returns `409`. Both write endpoints accept 1 to 128 visible ASCII characters for the key.
+
+### Impact responses and privacy
+
+Accept up to 100 distinct promise slugs. Scope keys match account attributes by case-sensitive equality. All keys must match and a promise with no scope covers all accounts. A scope key absent from all tenant accounts produces a warning regardless of the requested scope value. An explicit stored commitment includes the account. An explicit exclusion removes it. For an in-scope account, a stored explicit contract term takes precedence over the same CSV term key. An account contributes one conflict if at least one existing term differs from the matching promise value. A missing term contributes no conflict.
+
+The optional JSON `POST` body has shape `{ "promiseIds": ["refund-window-annual"], "proposed": { "refund-window-annual": { "refund_window_days": 14 } } }`. Proposed keys overlay the current promise value for that request. The body is capped at 64 KiB. Each requested promise may supply up to 64 proposed keys using attribute-name syntax. String values are capped at 512 bytes.
+
+```json
+{
+  "mode": "counts",
+  "promises": [{
+    "id": "refund-window-annual",
+    "accounts": {"inScope": 412},
+    "conflicting": {"count": 3},
+    "warnings": []
+  }]
+}
+```
+
+Entries follow request order. An unmapped key produces a warning such as `scope key plan has no matching account attribute`. Project-scoped reports and count lookups use published promises with anchors belonging to that project.
+
+Projects default to `projects.impact_exposure = 'link-only'`. Keep that setting for public repositories to suppress all counts, including small counts. A trusted database operator can opt a private project into `counts`. In link-only mode, the project route and finding snapshot return `{ "mode": "link-only", "url": "/v1/orgs/acme/impact?promises=refund-window-annual" }`. The URL is relative to the hosted server and requires organization-wide `impact:read`. Render just the link in public comments. A finding with zero matches has `impact: null` in link-only mode. Findings created in link-only mode have no stored counts, so switching to counts leaves their snapshots `null`. Org-wide counts are for authenticated internal use.
+
+Machine tokens receive finding metadata and, with `impact:read`, counts or a link. The admin import returns only the number of rows processed. These endpoints expose zero account identifiers, names, individual attributes, or contract terms to any bearer, including admin tokens. Account identity views belong to the separately authenticated UI.
