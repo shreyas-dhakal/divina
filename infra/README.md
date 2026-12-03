@@ -11,13 +11,14 @@ The web app defaults to the example catalogue packaged in its image. Enable the 
 ## Installation
 
 1. Install Docker Engine with the Compose v2 plugin on a dedicated host. Work from the root of a checkout containing this bundle. For Caddy, point the domain's A record (and AAAA if used) at the host, allow inbound TCP 80 and 443, and optionally allow UDP 443 for HTTP/3. Caddy needs outbound access to obtain and renew certificates.
-2. Create the Compose environment file once. Generate two independent values and paste them into `POSTGRES_PASSWORD` and `DIVINA_DB_PASSWORD`. Use hex so the values work in connection URLs. Set `DIVINA_DOMAIN` to your bare DNS name, such as `divina.example.com`, if using Caddy.
+2. Create the Compose environment file once. Generate two independent hex values for `POSTGRES_PASSWORD` and `DIVINA_DB_PASSWORD` (hex keeps them valid in connection URLs). Generate `DIVINA_WEBHOOK_ENCRYPTION_KEY` in a different format: the server requires exactly 32 bytes in unpadded base64url and rejects hex at startup. Set `DIVINA_DOMAIN` to your bare DNS name, such as `divina.example.com`, if using Caddy.
 
    ```sh
    umask 077
    cp -n infra/compose/.env.example infra/compose/.env
-   openssl rand -hex 32
-   openssl rand -hex 32
+   openssl rand -hex 32                                         # POSTGRES_PASSWORD
+   openssl rand -hex 32                                         # DIVINA_DB_PASSWORD
+   openssl rand -base64 32 | tr '+/' '-_' | tr -d '='           # DIVINA_WEBHOOK_ENCRYPTION_KEY
    ```
 
    Keep `.env` private and out of version control. The passwords initialize the volume on its first boot. Changing only `.env` on an initialized volume will break connections. Rotate the roles' passwords in Postgres and update `.env` together during a maintenance window.
@@ -45,6 +46,34 @@ The web app defaults to the example catalogue packaged in its image. Enable the 
 
    Bootstrap prints the token once. Store it in your secret manager. A new project starts with an empty promises list.
 5. Point your CLI, MCP client or CI at the stack. Set `store: "remote"` and `remote.url` to your HTTPS origin in `divina.json`, along with `remote.org` and `remote.project`. Provide the scoped token through `DIVINA_TOKEN` in your client environment or CI secret store.
+
+## Environment reference
+
+| Variable | Service | Required | Notes |
+| --- | --- | --- | --- |
+| `POSTGRES_PASSWORD` | postgres, migrate | yes (`:?`) | Owner role `divina_admin`; used for migrations, bootstrap, backups. Never given to the API. |
+| `DIVINA_DB_PASSWORD` | postgres, server | yes (`:?`) | Restricted `divina_app` login; the API's `DATABASE_URL` uses only this. |
+| `DIVINA_WEBHOOK_ENCRYPTION_KEY` | server only | yes (`:?`) | 32 random bytes, unpadded base64url. Without it webhook secret configuration returns 503. Not read by migrate, web or Caddy, and the server does not log it. |
+| `DIVINA_TRUST_PROXY` | server | no | Comma-separated IPs/CIDRs allowed to set `X-Forwarded-For`. Defaults to Caddy's fixed address `172.29.80.10`. |
+| `DIVINA_DOMAIN` | proxy | with `--profile proxy` | Bare DNS name. Empty makes Caddy refuse its Caddyfile, so it fails closed. |
+| `DIVINA_WEB_SOURCE`, `DIVINA_ORG`, `DIVINA_PROJECT` | web | for server mode | Web validates them at boot; `local` is the default. |
+| `DIVINA_SESSION_SECRET` | web | for server mode, no default | At least 32 characters; the web app refuses to start in server mode without it. Generate with `openssl rand -hex 32`. |
+| `DIVINA_COOKIE_SECURE` | web | no | Defaults to `true`. Caddy terminates TLS, so cookies stay `Secure`. Use `false` only for a plain-HTTP trial without the proxy (login cookies are otherwise dropped by browsers). |
+| `DIVINA_EXTRACTION`, `ANTHROPIC_API_KEY` | server | no | Model extraction is off by default; the key is empty unless you set it. |
+
+`PORT`, `HOST` and `NODE_ENV` are set in the images, and `DATABASE_ADMIN_URL`, `DATABASE_URL` and `DIVINA_SERVER_URL` are assembled by Compose. Other server tunables (`DIVINA_DB_STATEMENT_TIMEOUT_MS`, `DIVINA_DB_IDLE_TRANSACTION_TIMEOUT_MS`, `DIVINA_SOURCE_MAX_BYTES`, `DIVINA_EXTRACT_*`, `DIVINA_EXTRACTION_ALLOW_RESTRICTED`) keep the server's own defaults and are not wired through Compose. The web `DIVINA_PROMISES` override is for local mode only.
+
+### Client addresses and the proxy
+
+The server limits unauthenticated requests per remote address (900 a minute, including `/healthz`). Behind Caddy every connection arrives from Caddy, so the `application` network has a fixed subnet (`172.29.80.0/24`) and Caddy a fixed address (`172.29.80.10`), and the server trusts exactly that address and no other. Caddy overwrites `X-Forwarded-For` from untrusted clients with the real peer address, so a forged header from the Internet does not select a rate-limit bucket. Never set `DIVINA_TRUST_PROXY=true` or a whole subnet: any other container on the network could then choose its own bucket. If the subnet clashes with your host's networks, change both the subnet and the `ipv4_address` in `docker-compose.yml` and `DIVINA_TRUST_PROXY` together. An external proxy attached to the `application` network is not trusted by default; add its address to `DIVINA_TRUST_PROXY` (comma-separated) only if it overwrites `X-Forwarded-For` itself.
+
+### Rotating the webhook encryption key
+
+The server supports one key only; it stores a version byte but no key identifier, and it cannot decrypt with an old key and re-encrypt with a new one. To rotate, put the new key in `.env`, restart the server, then re-enter every webhook signing secret through the routing endpoint (and rotate the receivers' copies). Secrets sealed with the old key will fail to open until re-entered, so webhook delivery for them is paused in the meantime. Do not lose or change the key by accident: restoring a backup needs the matching key. Keep the key with your secrets, not in database backups.
+
+### Proxy limits and headers
+
+Caddy sets HSTS (in the TLS site block only), `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy`, removes the `Server` header, caps API request bodies at 128 KB (the server's own limit is 64 KiB, so the server still answers oversized bodies with its problem+json error) and web bodies at 1 MB, and sets header, body, write and idle timeouts. It does not set a Content-Security-Policy; the web app's own policy is unchanged. The Caddy admin endpoint is disabled and only `/v1`, `/healthz` and the web paths are proxied, so the server's other routes and any metrics are not reachable from outside.
 
 ## Back up and restore Postgres
 
@@ -92,26 +121,13 @@ Divina does not claim SOC 2 Type I or Type II. Server licensing remains undecide
 
 ## Verified on
 
-Local macOS with Node 26.12.0, pnpm 12.25.1, PostgreSQL 18.4 and Docker Compose
-5.5.1.
+Local macOS (Node 26.12.0, pnpm 12.25.1, Docker CLI 29.8.1, Docker Compose 5.5.1). **The Docker daemon was not reachable** (`docker info`: cannot connect to `/var/run/docker.sock`), and it was left stopped on purpose.
 
-- Ran `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and
-  `pnpm test` with PostgreSQL enabled for the server tests. The API suites use
-  the same SQL grants as the bundle.
-- Ran `docker compose config --quiet` with throwaway settings, with and without
-  the Caddy profile, and checked the three shell scripts with `sh -n`.
-- Ran the server Dockerfile's pnpm build and deploy commands and the web
-  Dockerfile's standalone Next.js build in separate local build contexts.
-- Ran `init-postgres.sh` against a scratch database, applied all eight migrations
-  twice with the packaged CLI and `DATABASE_ADMIN_URL`, and checked the
-  runtime grants. Ran bootstrap, served the API with `DATABASE_URL`, and got
-  HTTP 200 from `/healthz` and an authenticated promises request. The local
-  standalone web bundle returned HTTP 200 from `/` and `/promises` in local
-  mode and from `/login` and authenticated `/settings/tokens` in server mode.
-- Ran local `pg_dump --format=custom` and `pg_restore --single-transaction`
-  and checked that the restored scratch database contained the bootstrap token
-  record.
+Ran:
 
-`docker info` could not reach the Docker daemon. Docker image builds, Compose
-startup and teardown, Caddy routing, and the Docker backup and restore scripts
-remain unverified.
+- `docker compose config` with throwaway values for every required variable, with and without `--profile proxy`: renders with no warnings, shows `DIVINA_TRUST_PROXY=172.29.80.10`, the key on the server service only, and cookies secure. With `DIVINA_WEBHOOK_ENCRYPTION_KEY` removed, `config` fails with the `:?` message.
+- The server's `webhookEncryptionKey` against a key made by the documented command (accepted, 32 bytes) and against `openssl rand -hex 32` (rejected).
+- Fastify with `trustProxy: ["172.29.80.10"]` through `inject`: a request from that peer takes the forwarded address; the same header from any other peer is ignored.
+- `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and `pnpm test` from the repo root: pass. No `DATABASE_URL` was set, so the Postgres-backed server tests (including the packaged migration test) were skipped.
+
+Not verified (needs a daemon): both image builds, the boot, the Caddyfile (Caddy was not available to run `caddy validate`, so its syntax, `defer` header behaviour and that Caddy overwrites an inbound `X-Forwarded-For` are unchecked), `/healthz` through the proxy, bootstrap and promises through the proxy, per-client rate-limit buckets and spoofed-header behaviour end to end, the Docker backup and restore scripts, `init-postgres.sh` and the migrations in this change set. shellcheck and hadolint are not installed.
