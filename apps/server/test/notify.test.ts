@@ -12,8 +12,12 @@ describe("approval webhooks", () => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(Buffer.from(chunk));
       const body = Buffer.concat(chunks);
-      const signature = createHmac("sha256", message.secret).update(body).digest("hex");
-      res.statusCode = req.headers["x-divina-signature"] === `sha256=${signature}`
+      const header = req.headers["x-divina-signature"];
+      const match = typeof header === "string" && /^t=(\d+),v1=([a-f0-9]{64})$/.exec(header);
+      const timestamp = match ? match[1] : undefined;
+      const signature = createHmac("sha256", message.secret).update(`${timestamp}.${message.id}.`).update(body).digest("hex");
+      res.statusCode = timestamp !== undefined && Math.abs(Number(timestamp) - Date.now() / 1000) <= 300
+        && header === `t=${timestamp},v1=${signature}`
         && req.headers["x-divina-delivery"] === message.id
         && body.toString() === JSON.stringify(message.payload) ? 204 : 400;
       res.end();

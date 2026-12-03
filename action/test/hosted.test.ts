@@ -145,7 +145,7 @@ describe("account impact in the comment", () => {
   });
 
   it("drops impact with a warning if the server sends a value the client cannot decode", async () => {
-    divina.state.impact = { mode: "counts", promises: [{ id: promise.id, accounts: { inScope: "<5" }, conflicting: { count: 1 }, warnings: [] }] };
+    divina.state.impact = { mode: "counts", promises: [{ id: promise.id, accounts: { inScope: "5" }, conflicting: { count: 1 }, warnings: [] }] };
     const { comment, warnings } = await run();
     expect(comment).not.toContain("Account impact");
     expect(warnings.join("\n")).toContain("could not read account impact");

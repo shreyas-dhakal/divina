@@ -174,7 +174,7 @@ describe("HostedClient over HTTP", () => {
 
   it("rejects malformed bodies, format changes and redirects without replaying requests", async () => {
     responses.push(
-      { body: { ...counts, promises: [{ accounts: { inScope: "2" } }] } },
+      { body: { ...counts, promises: [{ ...counts.promises[0], accounts: { inScope: "2" } }] } },
       { body: counts, headers: { "x-divina-format": "1" } },
       { status: 307, headers: { location: project + "/impact" } },
     );

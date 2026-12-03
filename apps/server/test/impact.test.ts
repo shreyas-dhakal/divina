@@ -87,6 +87,8 @@ describe.skipIf(!databaseUrl)("findings and account impact with PostgreSQL", () 
         accounts, findings, finding_matches, check_idempotency_keys to ${role};
       grant select (org_id, id, finding_id, status, requested_at) on approvals to ${role};
       grant insert on accounts, findings, finding_matches, check_idempotency_keys to ${role};
+      grant select, insert on impact_preview_budget to ${role};
+      grant update (used) on impact_preview_budget to ${role};
       grant update (display_name, attributes, synced_at) on accounts to ${role};
       grant update (response) on check_idempotency_keys to ${role}`);
     adminUrl.username = role;
@@ -106,6 +108,7 @@ describe.skipIf(!databaseUrl)("findings and account impact with PostgreSQL", () 
     readerOnly = await issueToken(owner, acmeId, projectId, ["findings:read"]);
     await owner.query("insert into projects (org_id, slug) values ($1, 'public-web')", [acmeId]);
     await owner.query("update projects set impact_exposure = 'counts' where id = $1", [projectId]);
+    await owner.query("update projects set impact_count_floor = 0 where id = any($1::uuid[])", [[projectId, foreignProjectId]]);
     for (const [orgId, id] of [[acmeId, projectId], [otherId, foreignProjectId]]) {
       for (const [slug, scope, value] of [
         ["annual", { plan: "annual" }, { refund_window_days: 30 }],

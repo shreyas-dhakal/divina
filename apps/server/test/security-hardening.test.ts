@@ -10,6 +10,7 @@ import { WebhookNotifier } from "../src/notify.js";
 import { buildServer } from "../src/server.js";
 
 const databaseUrl = process.env.DATABASE_URL;
+const ignorePoolError = (): void => {};
 if (!databaseUrl && process.env.CI) throw new Error("DATABASE_URL is required for server hardening tests in CI");
 
 describe.skipIf(!databaseUrl)("hosted server hardening", () => {
@@ -33,10 +34,12 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     const url = new URL(databaseUrl!);
     const password = randomBytes(24).toString("hex");
     control = new Pool({ connectionString: url.href });
+    control.on("error", ignorePoolError);
     await control.query(`create database ${database}`);
     await control.query(`create role ${role} login password '${password}'`);
     url.pathname = "/" + database;
     owner = new Pool({ connectionString: url.href });
+    owner.on("error", ignorePoolError);
     await migrate(owner);
     await owner.query(`grant usage on schema public to ${role};
       grant select, insert, update, delete on all tables in schema public to ${role};
@@ -55,6 +58,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     url.username = role;
     url.password = password;
     runtime = new Pool({ connectionString: url.href, max: 1 });
+    runtime.on("error", ignorePoolError);
     app = await buildServer(runtime, { logger: false });
   }, 20_000);
 
@@ -197,6 +201,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     const pool = new Pool({ connectionString: connectionString.href, ...db.runtimeTimeouts({
       DIVINA_DB_STATEMENT_TIMEOUT_MS: "3210", DIVINA_DB_IDLE_TRANSACTION_TIMEOUT_MS: "4560",
     }) });
+    pool.on("error", ignorePoolError);
     try {
       expect((await pool.query("show statement_timeout")).rows[0]).toEqual({ statement_timeout: "3210ms" });
       expect((await pool.query("show idle_in_transaction_session_timeout")).rows[0])
