@@ -9,6 +9,7 @@ import { assertRuntimeRole, transaction } from "./db.js";
 import { registerFindings } from "./findings.js";
 import { invalid, Problem } from "./problem.js";
 import { etag, getPromise, listPromises, projectETag, writePromise } from "./promises.js";
+import { registerImports, type ImportOptions } from "./imports.js";
 import { anchorRevision, anchorRevisionHeader, baseHashHeader, prepareExport, registerSyncRoutes } from "./sync.js";
 import { listQuery, ORG_SLUG, PROJECT_SLUG, readRecord } from "./validation.js";
 
@@ -57,6 +58,7 @@ function problemBody(problem: Problem) {
 export async function buildServer(pool: Pool, options: {
   logger?: FastifyServerOptions["logger"];
   requestsPerMinute?: number;
+  imports?: ImportOptions;
 } = {}) {
   await assertRuntimeRole(pool);
   const app = Fastify({
@@ -230,5 +232,7 @@ export async function buildServer(pool: Pool, options: {
   app.register((routes) => registerSyncRoutes(routes, projectRoute, withProject));
   app.register((routes) => registerFindings(routes, projectRoute, withOrg, withProject));
   app.register((routes) => registerApprovals(routes, pool, limiter, withOrg));
+  registerImports(app, pool, withProject, options.imports);
+
   return app;
 }

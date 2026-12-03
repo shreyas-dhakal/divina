@@ -14,6 +14,7 @@
     "bootstrap": "node dist/bootstrap.js"
   },
   "dependencies": {
+    "@divina/importers": "workspace:*",
     "@divina/spec": "workspace:*",
     "fastify": "^5.8.0",
     "negotiator": "^1.0.0",

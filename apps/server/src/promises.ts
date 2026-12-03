@@ -105,7 +105,7 @@ export async function getPromise(client: PoolClient, project: string, slug: stri
 
 export async function writePromise(
   client: PoolClient, token: Token, project: string, record: PromiseRecord,
-  create: boolean, idempotencyKey?: string,
+  create: boolean, idempotencyKey?: string, origin: PromiseRow["origin"] = "api",
 ): Promise<HostedPromise> {
   const requestHash = sha256(renderSection(record));
   if (idempotencyKey !== undefined) {
@@ -143,10 +143,10 @@ export async function writePromise(
     insert into promise_revisions
       (org_id, promise_id, rev, promise, value, scope, source, severity, enforce, enforce_specified,
        owner, origin, content_hash, created_by, created_at)
-    values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'api', $12, $13, statement_timestamp())`,
+    values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $14, $12, $13, statement_timestamp())`,
     [token.org_id, identity.id, identity.current_rev, record.promise,
       record.value ?? null, record.scope ?? null, record.source, record.severity,
-      record.enforce ?? false, record.enforce !== undefined, record.owner ?? null, requestHash, actor]);
+      record.enforce ?? false, record.enforce !== undefined, record.owner ?? null, requestHash, actor, origin]);
   await client.query(`
     insert into promise_anchors (org_id, promise_id, project_id, rev, anchors, confirmed, confirmed_by, created_at)
     select $1, $2, $3, coalesce(max(rev), 0) + 1, $4, $5, $6, statement_timestamp()

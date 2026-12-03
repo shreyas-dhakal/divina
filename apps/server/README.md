@@ -276,3 +276,80 @@ When a route has a webhook, the server queues `requested` and `decided` events. 
 Verify `X-Divina-Signature` by computing HMAC-SHA256 over the exact received body bytes using the decoded 32-byte project secret, then comparing with the hex digest after the `sha256=` prefix. Secret rotation affects later delivery attempts.
 
 Audit events are appended transactionally for approval lifecycle changes, votes, routing, delivery attempts, and token and promise writes. Each export row includes `hash` and `prevHash` as hex strings plus the exact `canonical` JSON string used to hash the row. Compute SHA-256 over the previous hash's decoded bytes (empty for the first event), followed by UTF-8 bytes of `canonical`. Sequence numbers are global and may have gaps. The server also compares the final row to the independently stored org checkpoint to detect a missing tail. Update, delete and truncate are blocked at the database boundary.
+
+## Document import (M4)
+
+Turns a source document (terms, contract, policy) into **candidate** promises that a person confirms one by one. Models run only here, through `@divina/importers`, and never see code, diffs or account data. A candidate is never served by `GET /promises`, `GET /promises/{id}` or `GET /export`; only a confirmed candidate becomes a promise.
+
+```
+POST sources -> POST sources/{id}/extract -> (background job) -> candidates: proposed
+   -> PATCH candidates/{id} (optional edits) -> POST confirm  => promise, origin "import", no enforce, no anchors
+                                              -> POST reject   => remembered, not proposed again
+```
+
+### Endpoints
+
+All under `/v1/orgs/{org}/projects/{project}`. They need **both** `admin` and `promises:write`: source text and quotes can be contract content, so a read-only detector token (`promises:read`) gets `403`. Design section 1.4 says these are session-only; until the web login exists the admin token is the human step, as for `POST /promises`. Errors are `application/problem+json` with a stable `code`. Mutating routes accept `Idempotency-Key`.
+
+| Route | Behavior |
+| --- | --- |
+| `POST /sources` | Register a document. Body: `{ title, kind, sensitivity?, text }` **or** `{ title, kind, sensitivity: "public", url }`. `kind`: `terms contract compliance policy support call other`. `sensitivity`: `public internal restricted` (default `internal`). `201` new; `200` with `change: "unchanged"` for identical text or `change: "updated"` (new `version`, `previousSha256`) when the same `title` is registered with different text. Re-registering with another `kind` or `sensitivity` is `409 source_metadata_mismatch`. Text is stored with its SHA-256. |
+| `GET /sources`, `GET /sources/{id}` | Metadata and the latest import (never the text). Up to 200. |
+| `POST /sources/{id}/extract` | Starts a background extraction, `202` with `import` and a `Location`. If the newest import already covers this exact text it is returned (`reused: true`, no model call). A changed document needs a new call. |
+| `GET /imports/{id}` | `status` (`queued running ready failed`), `stats` (`chunks candidates unconverted skippedKnown rejected droppedFields`), `errorCode`, and `sourceChangedSince`. |
+| `GET /sources/{id}/candidates?state=&limit=` | `state`: `proposed` (default), `confirmed`, `rejected`, `superseded`, `all`. Each item has the proposed fields, exact `quote`, `quoteLocation {start,end,locator}`, `confidence` (the model's own number, not calibrated), `rationale`, `adjustments`, and who resolved it. `unconverted` lists clauses that look like commitments but were not structured, so omissions are visible. |
+| `PATCH /candidates/{id}` | Edit `id promise severity owner value scope` of a `proposed` candidate (`null` removes an optional field). `enforce` and `anchors` are rejected. |
+| `POST /candidates/{id}/confirm` | Optionally with the same edit fields. Publishes through the same `writePromise` path as `POST /promises`, with `origin: "import"`, links `promise_sources` to the quote, and stores `token:<id>` as `resolved_by_actor`. `201`; confirming again returns `200 replay: true` and writes nothing. Id collision is `409 promise_exists`; fix with an edited `id`. |
+| `POST /candidates/{id}/reject` | Body `{ reason }`. The clause is remembered: re-importing the document does not propose it again. |
+
+**Imported promises are not enforced.** Confirming sets no `enforce` and no anchors, so the promise is listed (`severity` as reviewed) but nothing blocks on it until anchors are confirmed in the repo and a person sets `enforce: true` on a `block` promise. Importers never set either.
+
+### Flags, configuration and limits
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `DIVINA_EXTRACTION` | `off` | The feature flag. Anything but `on` answers extraction with `503 extraction_unavailable` (sources can still be registered). |
+| `ANTHROPIC_API_KEY` | unset | With the flag on, the default client is `AnthropicModelClient` (model from `DIVINA_IMPORT_MODEL`). With no key: `503 extraction_unavailable`. A different `ModelClient` can be passed to `buildServer(pool, { imports: { modelClient } })`. |
+| `DIVINA_EXTRACTION_ALLOW_RESTRICTED` | off | Set `on` to flag the default client `allowRestricted`. Otherwise a `restricted` source is refused with `403 restricted_not_allowed` before any model call. |
+| `DIVINA_SOURCE_MAX_BYTES` | 1 MiB | Largest uploaded or fetched text (`413 source_too_large`); the JSON body limit for this route is this plus 64 KiB. |
+| `DIVINA_EXTRACT_MAX_CHARS` | 200000 | Largest source sent to a model (`413 source_too_large_for_extraction`). |
+| `DIVINA_EXTRACT_PER_HOUR` | 20 | Extractions an org may start per rolling hour (`429 extraction_rate_limited`, with `Retry-After`). |
+| `DIVINA_EXTRACT_ACTIVE_PER_ORG` | 2 | Queued plus running jobs per org (`429 extraction_busy`). |
+| `DIVINA_EXTRACT_CONCURRENCY` | 2 | Jobs one server process runs at once. |
+
+The request cost of a model call is the caller's org; there is no spend cap beyond these counts.
+
+### URL fetch is SSRF-safe
+
+Only `public` sources can be fetched by URL (internal and restricted text is uploaded). `src/fetch-source.ts`: `https` only, default port only, no credentials in the URL; every address the host resolves to must be public (loopback, private, link-local including `169.254.169.254`, CGNAT, multicast, reserved, IPv4-mapped IPv6 are refused); the connection is pinned to the checked address, so DNS cannot change between check and connect; redirects are followed manually (at most 3) and every hop is re-checked; 10 s total timeout; response capped at the source size limit; only `text/plain`, `text/markdown` and `text/html` (converted to plain text with a small built-in converter, not a renderer) with identity encoding and valid UTF-8; the request carries a fixed set of headers, never cookies or authorization. Failures: `400 url_blocked|url_scheme|url_credentials|url_port|url_invalid`, `422 fetch_*`. Not covered: a public site that serves different text to the server than to a browser, and PDF/DOCX (not supported yet).
+
+### The job queue and its limits
+
+`imports` rows are the durable state (`queued`, `running`, `ready`, `failed`). Execution is **in-process**: a bounded FIFO in the API server that sets the org for each job and runs under the same row-level security. This is deliberately simple. Limits: a job running when the process dies is not resumed; its row is marked `failed` / `interrupted` after 15 minutes the next time that org starts an extraction, and the caller starts it again. There is no cross-process worker, so several API replicas each run their own jobs and a restart loses queued ones. A shared worker needs a claim function that can look across orgs (the runtime role cannot, by design), which is not built. If the source text changes while a job runs, the job fails with `source_changed` rather than storing offsets for old text. Failures record only an `errorCode`; provider error text and document text are not stored or logged.
+
+### Review semantics worth knowing
+
+Re-import: a clause already proposed, confirmed or rejected for the same source is not proposed again (`skippedKnown`); a still-`proposed` candidate whose quote has left the document becomes `superseded`. Matching is by exact quote text, so a reworded clause is a new candidate. "Update this existing promise?" matching against active promises is not built.
+
+### Audit
+
+Every resolution records the actor (`token:<id>`) and time on the candidate (`resolved_by_actor`, `resolved_at`, `edited_by`), and the promise revision's `created_by` carries the same actor, exactly as `POST /promises` does. Creating the promise on confirm writes `promise.created`, `promise.revised` and `anchors.revised` events to the hash-chained `audit_events` through the database triggers from `0030_approval_audit.sql`, attributed to the same `token:<id>`. Candidate edits, rejections and the confirm/reject decision itself are recorded on the candidate row only, not in `audit_events` (the runtime role cannot call `append_audit_event`).
+
+### Not done
+
+Approver role for confirming `block` promises (no roles on tokens yet), per-source group visibility, encrypted storage of restricted text (stored as plain text in Postgres, rely on disk/database encryption), PDF/DOCX/paste-clause input, the review UI, support-ticket importer, extraction-quality numbers from a real model (only the fake-client harness in `packages/importers` exists).
+
+### Database grants for the runtime role
+
+Add to the M1 grants:
+
+```sql
+grant select, insert on source_documents, imports, import_candidates, import_unconverted to divina_app;
+grant insert on promise_sources to divina_app;
+grant update (body, sha256, uri, version, updated_at) on source_documents to divina_app;
+grant update (status, stats, error_code, finished_at) on imports to divina_app;
+grant update (state, proposed, edited_by, resolved_by_actor, resolved_at, resulting_promise_id, reject_reason)
+  on import_candidates to divina_app;
+```
+
+Migration `0040_import_pipeline.sql` extends `source_documents`, `imports` and `import_candidates` and adds `import_unconverted`, all with the tenant RLS policy.

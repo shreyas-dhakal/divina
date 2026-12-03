@@ -213,6 +213,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@divina/importers':
+        specifier: workspace:*
+        version: link:../../packages/importers
       '@divina/spec':
         specifier: workspace:*
         version: link:../../packages/spec
