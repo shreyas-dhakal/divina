@@ -1,0 +1,1 @@
+const retentionIconWidth = 90;

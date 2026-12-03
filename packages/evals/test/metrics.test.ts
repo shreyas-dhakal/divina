@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countOutcomes, outcome, score, thresholdFailures } from "../src/metrics.js";
+import { countOutcomes, outcome, score, thresholdFailures, allPairsFailures } from "../src/metrics.js";
 
 describe("detector metrics", () => {
   it("classifies each promise and diff pair", () => {
@@ -25,5 +25,14 @@ describe("detector metrics", () => {
     expect(thresholdFailures({ precision: 0.75, recall: 0.8, falseAlarmRate: 0 }, thresholds)).toEqual([]);
     expect(thresholdFailures({ precision: 0.74, recall: null, falseAlarmRate: 0 }, thresholds))
       .toEqual(["precision", "recall"]);
+  });
+
+  it("enforces all-pairs floors and a false-alarm ceiling", () => {
+    const t = { precision: 0.7, recall: 0.8, falseAlarmRate: 0.2 };
+    expect(allPairsFailures({ precision: 0.7, recall: 0.8, falseAlarmRate: 0.2 }, t)).toEqual([]);
+    expect(allPairsFailures({ precision: 0.69, recall: 0.79, falseAlarmRate: 0.21 }, t))
+      .toEqual(["precision", "recall", "falseAlarmRate"]);
+    expect(allPairsFailures({ precision: null, recall: null, falseAlarmRate: null }, t))
+      .toEqual(["precision", "recall", "falseAlarmRate"]);
   });
 });

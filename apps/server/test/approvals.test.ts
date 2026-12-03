@@ -9,6 +9,7 @@ import { buildServer } from "../src/server.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl && process.env.CI) throw new Error("DATABASE_URL is required for approval tests in CI");
+const ignorePoolError = (): void => {};
 
 describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
   const suffix = randomBytes(6).toString("hex");
@@ -54,10 +55,13 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     const url = new URL(databaseUrl!);
     const password = randomBytes(15).toString("hex");
     control = new Pool({ connectionString: url.href });
+    // Detaching the throwaway database can terminate idle clients during teardown.
+    control.on("error", ignorePoolError);
     await control.query(`create database ${db}`);
     await control.query(`create role ${role} login password '${password}'`);
     url.pathname = `/${db}`;
     owner = new Pool({ connectionString: url.href });
+    owner.on("error", ignorePoolError);
     await migrate(owner);
     await owner.query(`grant usage on schema public to ${role};
       grant select on orgs, projects, api_tokens, promise_sources, promises, promise_revisions,
@@ -80,6 +84,7 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     url.username = role;
     url.password = password;
     pool = new Pool({ connectionString: url.href });
+    pool.on("error", ignorePoolError);
     acme = await bootstrap(owner, "acme", "web", ["promises:write", "admin"]);
     other = await bootstrap(owner, "other", "web", ["promises:write", "admin", "approvals:request"]);
     await owner.query("insert into groups (org_id, id, name) values ($1, $2, 'Legal')", [acme.orgId, groupId]);

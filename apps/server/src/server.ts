@@ -6,9 +6,9 @@ import type { Pool, PoolClient } from "pg";
 import { registerApprovals } from "./approvals.js";
 import { authenticate, TokenLimiter, type Scope, type Token } from "./auth.js";
 import { assertRuntimeRole, transaction } from "./db.js";
-import { renderPromises } from "./markdown.js";
 import { invalid, Problem } from "./problem.js";
 import { etag, getPromise, listPromises, projectETag, writePromise } from "./promises.js";
+import { anchorRevision, anchorRevisionHeader, baseHashHeader, prepareExport, registerSyncRoutes } from "./sync.js";
 import { listQuery, ORG_SLUG, PROJECT_SLUG, readRecord } from "./validation.js";
 
 const projectRoute = "/v1/orgs/:org/projects/:project";
@@ -108,13 +108,16 @@ export async function buildServer(pool: Pool, options: {
   app.addHook("onClose", async () => clearInterval(timer));
 
   async function withProject<T>(
-    request: RouteRequest, scopes: Scope[],
+    request: RouteRequest, scopes: readonly (Scope | readonly Scope[])[],
     work: (client: PoolClient, token: Token, project: string) => Promise<T>,
+    readOnly = request.method === "GET" || request.method === "HEAD",
   ): Promise<T> {
     return transaction(pool, async (client) => {
       const token = await authenticate(client, request.headers.authorization);
       limiter.check(token.id);
-      if (scopes.some((scope) => !token.scopes.includes(scope))) {
+      if (scopes.some((scope) => typeof scope === "string"
+        ? !token.scopes.includes(scope)
+        : !scope.some((option) => token.scopes.includes(option)))) {
         throw new Problem(403, "insufficient_scope", "Bearer token lacks the required scope");
       }
       const { org, project, id } = request.params;
@@ -132,7 +135,7 @@ export async function buildServer(pool: Pool, options: {
       }
       if (!projectId) throw new Problem(404, "project_not_found", "Project not found");
       return work(client, token, projectId);
-    }, request.method === "GET" || request.method === "HEAD");
+    }, readOnly);
   }
 
   app.get("/healthz", async () => {
@@ -159,23 +162,27 @@ export async function buildServer(pool: Pool, options: {
   });
 
   app.get<{ Params: RouteParams }>(`${promiseRoute}/:id`, async (request, reply) => {
-    const body = await withProject(request, ["promises:read"], (client, _token, project) =>
-      getPromise(client, project, request.params.id!));
+    const { body, revision } = await withProject(request, ["promises:read"], async (client, _token, project) => ({
+      body: await getPromise(client, project, request.params.id!),
+      revision: await anchorRevision(client, project, request.params.id!),
+    }));
     const validator = etag(JSON.stringify(body));
     cacheHeaders(reply, validator);
+    reply.header(anchorRevisionHeader, revision);
     return fresh(request, validator) ? reply.code(304).send() : body;
   });
 
   app.get<{ Params: RouteParams }>(`${projectRoute}/export`, async (request, reply) => {
-    const result = await withProject(request, ["promises:read"], async (client, _token, project) => {
+    const result = await withProject(request, ["promises:read"], async (client, token, project) => {
       const type = new Negotiator(request).mediaType(["application/json", "text/markdown"]);
       if (!type) throw new Problem(406, "not_acceptable", "Export supports application/json and text/markdown");
       const items = await listPromises(client, project);
-      const body = type === "text/markdown" ? renderPromises(items) : JSON.stringify({ items });
-      return { body, type, validator: etag(body) };
-    });
+      const { baseHash, markdown } = await prepareExport(client, token, project, items);
+      const body = type === "text/markdown" ? markdown() : JSON.stringify({ items });
+      return { body, type, baseHash, validator: etag(body) };
+    }, false);
     cacheHeaders(reply, result.validator);
-    reply.header("vary", "accept");
+    reply.header("vary", "accept").header(baseHashHeader, result.baseHash);
     if (fresh(request, result.validator)) return reply.code(304).send();
     return reply.type(`${result.type}; charset=utf-8`).send(result.body);
   });
@@ -203,6 +210,7 @@ export async function buildServer(pool: Pool, options: {
     return reply.header("cache-control", "no-store").send(body);
   });
 
+  app.register((routes) => registerSyncRoutes(routes, projectRoute, withProject));
   registerApprovals(app, pool, limiter);
   return app;
 }
