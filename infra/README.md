@@ -82,6 +82,7 @@ The detector runs on developer machines or CI. The Divina API receives promise r
 
 - Keep Docker and all image versions patched. Restrict host access, Docker socket access and inbound ports. Keep API, web and database ports unpublished.
 - Keep the API on the dedicated `divina_app` role. In this bundle, the Postgres administrator owns migrations and runs backups and restores. The app role is subject to RLS and has explicit grants for the current schema. It has no access to `users` or migration history. Machine and human authentication use read access to their RLS-protected credential columns. Sync can append audit events, and existing events cannot be updated or deleted by the app role.
+- Human authentication currently reads `approval_sessions.org_id`, `user_id`, `secret_hash`, `revoked_at` and `expires_at` and joins `memberships` for the role. The runtime has read privileges for those columns and cannot issue, change or delete sessions. Removing direct session reads requires a migration and a change to `authenticateHuman` in `apps/server/src/audit.ts`. Use an owner-owned `SECURITY DEFINER` lookup with a fixed search path that checks the candidate org against the transaction tenant, matches the supplied hash for an unrevoked, unexpired session, joins the membership on both org and user, and returns only org ID, user ID and role. Revoke public execution and direct runtime reads of `approval_sessions`, and grant runtime execution of this lookup alone.
 - Restrict access to Compose secrets and database dumps. Avoid sharing rendered Compose output because it expands credentials. Enable disk and backup encryption, and protect object-store keys separately.
 - Review identity and token scopes, configure token expiry and rotation, and restrict outbound connections. The database and shared application networks are internal. The API also joins an egress network for configured outbound HTTPS webhooks and document fetches. Restrict outbound destinations using your host or network policy.
 - Monitor health, migration failures, backup success, certificate renewal and access logs. Keep bodies, tokens and sensitive decision summaries out of logs. Rehearse recovery before production use.
@@ -94,7 +95,8 @@ Local macOS with Node 26.12.0, pnpm 12.25.1, PostgreSQL 18.4 and Docker Compose
 5.5.1.
 
 - Ran `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and
-  `pnpm test` with PostgreSQL enabled for the server tests.
+  `pnpm test` with PostgreSQL enabled for the server tests. The API suites use
+  the same SQL grants as the bundle.
 - Ran `docker compose config --quiet` with throwaway settings, with and without
   the Caddy profile, and checked the three shell scripts with `sh -n`.
 - Ran the server Dockerfile's pnpm build and deploy commands and the web

@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { setTenant, transaction } from "../src/db.js";
 import { migrate } from "../src/migrate.js";
+import { installRuntimeGrants } from "./runtime-grants.js";
 import { buildServer } from "../src/server.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -48,14 +49,7 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     owner = new Pool({ connectionString: url.href });
     owner.on("error", ignorePoolError);
     await migrate(owner);
-    await owner.query(`grant usage on schema public to ${role};
-      grant select on orgs, projects, api_tokens, promise_sources, promises, promise_revisions,
-        promise_anchors, idempotency_keys, approvals, owner_routes to ${role};
-      grant select (org_id, seq, hash), insert on audit_events to ${role};
-      grant usage on sequence audit_events_seq_seq to ${role};
-      grant insert on promises, promise_revisions, promise_anchors, idempotency_keys, approvals to ${role};
-      grant update (current_rev) on promises to ${role};
-      grant update (response) on idempotency_keys to ${role}`);
+    await installRuntimeGrants(owner, role);
     url.username = role;
     url.password = password;
     runtime = new Pool({ connectionString: url.href });

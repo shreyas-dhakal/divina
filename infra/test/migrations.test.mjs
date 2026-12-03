@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,13 +53,15 @@ test("the packaged migration CLI works from another directory and reapplies runt
     writeFileSync(grants, readFileSync(grantsFile, "utf8").replaceAll(/\bdivina_app\b/g, role));
 
     await owner.query(`alter default privileges in schema public grant select, insert, update, delete on tables to ${role}`);
+    await owner.query(`alter default privileges in schema public grant usage, select on sequences to ${role}`);
     migrate("--runtime-grants", grants);
     migrate("--runtime-grants", grants);
     const { rows } = await owner.query("select filename from schema_migrations order by filename");
-    assert.ok(rows.some(({ filename }) => filename === "0001_schema.sql"));
-    assert.equal(new Set(rows.map(({ filename }) => filename)).size, rows.length);
+    const packaged = readdirSync(join(runtime, "migrations")).filter((name) => name.endsWith(".sql")).sort();
+    assert.deepEqual(rows.map(({ filename }) => filename), packaged);
 
     await owner.query("create table unused_future_table (id int)");
+    await owner.query("create sequence unused_future_sequence");
     const client = await owner.connect();
     try {
       await client.query(`set role ${role}`);
@@ -73,16 +75,20 @@ test("the packaged migration CLI works from another directory and reapplies runt
         "insert into api_tokens default values",
         "delete from api_tokens",
         "select * from users",
+        "insert into users default values",
         "update users set email = null",
+        "delete from users",
         "insert into approval_sessions default values",
         "update approval_sessions set secret_hash = null",
         "delete from approval_sessions",
+        "truncate approval_sessions",
         "update audit_events set data = null",
         "delete from audit_events",
         "truncate audit_events",
         "update audit_heads set hash = null",
         "select * from schema_migrations",
         "select * from unused_future_table",
+        "select nextval('unused_future_sequence')",
       ]) {
         await assert.rejects(client.query(statement), { code: "42501" }, statement);
       }

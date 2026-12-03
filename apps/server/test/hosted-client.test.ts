@@ -5,6 +5,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
+import { installRuntimeGrants } from "./runtime-grants.js";
 import { buildServer } from "../src/server.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -60,24 +61,7 @@ describe.skipIf(!databaseUrl)("HostedClient against the hosted server and Postgr
     owner = new Pool({ connectionString: connection.href });
     owner.on("error", ignorePoolError);
     await migrate(owner);
-    await owner.query([
-      "grant usage on schema public to " + role,
-      "grant select on orgs, projects, api_tokens, promise_sources, promises, promise_revisions, promise_anchors, " +
-        "idempotency_keys, owner_routes, accounts, promise_account_scope, findings, finding_matches, " +
-        "check_idempotency_keys, approvals, approval_decisions, approval_sessions, memberships, groups, group_members, " +
-        "project_owner_routes, approval_webhook_secrets, approval_idempotency_keys, approval_webhook_jobs, " +
-        "approval_webhook_attempts, audit_events, audit_heads to " + role,
-      "grant insert on promises, promise_revisions, promise_anchors, idempotency_keys, audit_events, accounts, " +
-        "findings, finding_matches, check_idempotency_keys, approvals, approval_decisions, approval_idempotency_keys, " +
-        "approval_webhook_jobs, approval_webhook_attempts to " + role,
-      "grant usage on sequence audit_events_seq_seq to " + role,
-      "grant update (current_rev) on promises to " + role,
-      "grant update (response) on idempotency_keys, check_idempotency_keys, approval_idempotency_keys to " + role,
-      "grant update (display_name, attributes, synced_at) on accounts to " + role,
-      "grant update (status, outcome, decider_role, resolved_at, exception_expires_at, exception_expired_at) on approvals to " + role,
-      "grant insert, update, delete on project_owner_routes to " + role,
-      "grant insert, update on approval_webhook_secrets to " + role,
-    ].join("; "));
+    await installRuntimeGrants(owner, role);
     connection.username = role;
     connection.password = password;
     runtime = new Pool({ connectionString: connection.href });
