@@ -5,9 +5,9 @@ import type { DiffFile, PromiseRecord } from "./index.js";
 
 export interface RepoReader {
   /** Repository-relative paths with forward slashes. */
-  listFiles(): readonly string[] | Promise<readonly string[]>;
+  listFiles(): readonly string[];
   /** Text content, or undefined if the path is unavailable or excluded. */
-  readFile(path: string): string | undefined | Promise<string | undefined>;
+  readFile(path: string): string | undefined;
 }
 
 export interface SuggestAnchorsOptions {
@@ -91,9 +91,9 @@ function compareText(a: string, b: string): number {
 }
 
 /** Find repository-backed anchors for human review. Existing entries are retained in place. */
-export async function suggestAnchors(
+export function suggestAnchors(
   promise: PromiseRecord, repo: RepoReader, options: SuggestAnchorsOptions = {},
-): Promise<AnchorSuggestion> {
+): AnchorSuggestion {
   const max = options.maxSuggestions ?? 10;
   const warningThreshold = options.maxUnrelatedLiteralMatches ?? 10;
   if (!Number.isSafeInteger(max) || max < 0) throw new RangeError("maxSuggestions must be a non-negative integer");
@@ -123,9 +123,9 @@ export async function suggestAnchors(
     if (!previous || score > previous.score) candidates[list].set(evidence.anchor, { score, evidence, paths });
   }
 
-  for (const path of [...new Set(await repo.listFiles())].sort(compareText)) {
+  for (const path of [...new Set(repo.listFiles())].sort(compareText)) {
     if (ignored.some((matches) => matches(path))) continue;
-    const content = await repo.readFile(path);
+    const content = repo.readFile(path);
     if (content === undefined) continue;
     const lines = content.split(/\r?\n/);
     files.push({ path, added: lines, removed: [] });

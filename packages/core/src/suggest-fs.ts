@@ -1,5 +1,4 @@
-import { constants } from "node:fs";
-import { open, readdir, realpath } from "node:fs/promises";
+import { closeSync, constants, fstatSync, openSync, readSync, readdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import picomatch from "picomatch";
 import type { RepoReader } from "./suggest.js";
@@ -19,6 +18,7 @@ interface IgnoreRule {
 const excluded = new Set([".git", "node_modules", "dist"]);
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const binaryControls = /[\x00-\x08\x0e-\x1f]/;
+const unavailable = new Set(["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"]);
 
 function ignoreRules(text: string, base: string): IgnoreRule[] {
   const rules: IgnoreRule[] = [];
@@ -44,16 +44,16 @@ function ignoreRules(text: string, base: string): IgnoreRule[] {
   return rules;
 }
 
-async function readText(path: string, limit: number): Promise<string | undefined> {
+function readText(path: string, limit: number): string | undefined {
   try {
-    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
-      const stat = await file.stat();
+      const stat = fstatSync(file);
       if (!stat.isFile() || stat.size > limit) return undefined;
       const data = Buffer.alloc(stat.size + 1);
       let offset = 0;
       while (offset < data.length) {
-        const { bytesRead } = await file.read(data, offset, data.length - offset, offset);
+        const bytesRead = readSync(file, data, offset, data.length - offset, offset);
         if (bytesRead === 0) break;
         offset += bytesRead;
       }
@@ -62,11 +62,10 @@ async function readText(path: string, limit: number): Promise<string | undefined
       const text = decoder.decode(data.subarray(0, offset));
       return binaryControls.test(text) ? undefined : text;
     } finally {
-      await file.close();
+      closeSync(file);
     }
   } catch (error) {
-    if (error instanceof TypeError || ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"]
-      .includes((error as NodeJS.ErrnoException).code ?? "")) return undefined;
+    if (error instanceof TypeError || unavailable.has((error as NodeJS.ErrnoException).code ?? "")) return undefined;
     throw error;
   }
 }
@@ -76,16 +75,16 @@ export function createFsRepoReader(root: string, options: FsRepoReaderOptions = 
   const rootPath = resolve(root);
   const limit = options.maxFileBytes ?? 256 * 1024;
   if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError("maxFileBytes must be a non-negative integer");
-  let index: Promise<{ root: string; paths: Set<string> }> | undefined;
+  let index: { root: string; paths: Set<string> } | undefined;
 
-  async function scan(): Promise<{ root: string; paths: Set<string> }> {
-    const canonicalRoot = await realpath(rootPath);
+  function scan(): { root: string; paths: Set<string> } {
+    const canonicalRoot = realpathSync(rootPath);
     const paths = new Set<string>();
-    async function walk(dir: string, inherited: IgnoreRule[]): Promise<void> {
+    function walk(dir: string, inherited: IgnoreRule[]): void {
       const rules = inherited.concat(ignoreRules(
-        await readText(join(canonicalRoot, dir, ".gitignore"), limit) ?? "", dir,
+        readText(join(canonicalRoot, dir, ".gitignore"), limit) ?? "", dir,
       ));
-      for (const entry of await readdir(join(canonicalRoot, dir), { withFileTypes: true })) {
+      for (const entry of readdirSync(join(canonicalRoot, dir), { withFileTypes: true })) {
         if (excluded.has(entry.name) || (!entry.isDirectory() && !entry.isFile())) continue;
         const path = dir + entry.name;
         let ignored = false;
@@ -95,29 +94,29 @@ export function createFsRepoReader(root: string, options: FsRepoReaderOptions = 
           }
         }
         if (ignored) continue;
-        if (entry.isDirectory()) await walk(path + "/", rules);
-        else if (await readText(join(canonicalRoot, path), limit) !== undefined) paths.add(path);
+        if (entry.isDirectory()) walk(path + "/", rules);
+        else if (readText(join(canonicalRoot, path), limit) !== undefined) paths.add(path);
       }
     }
-    await walk("", []);
+    walk("", []);
     return { root: canonicalRoot, paths };
   }
 
   return {
-    async listFiles() {
+    listFiles() {
       index = scan();
-      return [...(await index).paths].sort();
+      return [...index.paths].sort();
     },
-    async readFile(path) {
-      const { root, paths } = await (index ??= scan());
+    readFile(path) {
+      const { root, paths } = (index ??= scan());
       if (!paths.has(path)) return undefined;
       const full = join(root, path);
-      const canonical = await realpath(full).catch((error: NodeJS.ErrnoException) => {
-        if (["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"].includes(error.code ?? "")) return undefined;
+      try {
+        return realpathSync(full) === full ? readText(full, limit) : undefined;
+      } catch (error) {
+        if (unavailable.has((error as NodeJS.ErrnoException).code ?? "")) return undefined;
         throw error;
-      });
-      if (canonical !== full) return undefined;
-      return readText(full, limit);
+      }
     },
   };
 }

@@ -66,7 +66,7 @@ binary files and files over 256 KiB by default. An in-memory reader works too.
 import { suggestAnchors } from "@divina/core";
 
 const path = "src/billing/policy.ts";
-const result = await suggestAnchors(
+const result = suggestAnchors(
   {
     id: "annual-refund",
     promise: "Annual plans have a 30-day refund window.",

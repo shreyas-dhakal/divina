@@ -16,7 +16,7 @@ function repo(files: Record<string, string>): RepoReader {
 }
 
 describe("suggestAnchors", () => {
-  it("ranks same-line evidence first and keeps existing anchors once", async () => {
+  it("ranks same-line evidence first and keeps existing anchors once", () => {
     const promise = {
       ...refund,
       anchors: { symbols: ["refundWindowDays"], files: ["src/legacy.ts"], confirmed: true },
@@ -32,8 +32,8 @@ describe("suggestAnchors", () => {
       "tests/refund.test.ts": "expect(refundWindowDays).toBe(30);",
       "test/fixtures/refund.json": '{"refund_window_days": 30}',
     };
-    const result = await suggestAnchors(promise, repo(files));
-    expect(result).toEqual(await suggestAnchors(promise, repo(Object.fromEntries(Object.entries(files).reverse()))));
+    const result = suggestAnchors(promise, repo(files));
+    expect(result).toEqual(suggestAnchors(promise, repo(Object.fromEntries(Object.entries(files).reverse()))));
     expect(result.files).toEqual([
       "src/legacy.ts", "src/billing/annual.ts", "src/billing/policy.ts", "src/billing/settings.yml",
       "src/billing/types.ts", "src/a.ts",
@@ -66,25 +66,25 @@ describe("suggestAnchors", () => {
     });
   });
 
-  it("counts only detector matches unrelated to the same-line evidence", async () => {
+  it("counts only detector matches unrelated to the same-line evidence", () => {
     const reader = repo({
       "src/billing/policy.ts": "export const refundWindowDays = 30;",
       "src/billing/ui.ts": "const refundTableWidth = 30;\nconst windowWidth = 30;\nconst refundFraction = 30.5;",
       "src/metrics.ts": "const windowWidth = 30;\n".repeat(100),
     });
-    const result = await suggestAnchors(refund, reader, { maxUnrelatedLiteralMatches: 1 });
+    const result = suggestAnchors(refund, reader, { maxUnrelatedLiteralMatches: 1 });
     expect(result.literals.map(parseLiteralAnchor)).toEqual([
       { text: "30", near: ["refund", "window"], in: "src/billing/**" },
     ]);
     expect(result.warnings).toEqual([expect.stringContaining("2 unrelated lines")]);
-    expect((await suggestAnchors(refund, reader, { maxUnrelatedLiteralMatches: 2 })).warnings).toEqual([]);
-    expect((await suggestAnchors(refund, repo({ "src/metrics.ts": "const width = 30;\n".repeat(100) }))).literals)
+    expect((suggestAnchors(refund, reader, { maxUnrelatedLiteralMatches: 2 })).warnings).toEqual([]);
+    expect((suggestAnchors(refund, repo({ "src/metrics.ts": "const width = 30;\n".repeat(100) }))).literals)
       .toEqual([]);
   });
 
-  it("uses promise and scope words for initial file evidence when there is no value", async () => {
+  it("uses promise and scope words for initial file evidence when there is no value", () => {
     const { value: _value, ...promise } = refund;
-    const result = await suggestAnchors({ ...promise, promise: "Customers have a refund window." }, repo({
+    const result = suggestAnchors({ ...promise, promise: "Customers have a refund window." }, repo({
       "src/policy.ts": "export const annualRefund = true;",
       "src/noise.ts": "export const refund = 30;",
     }));
@@ -93,7 +93,7 @@ describe("suggestAnchors", () => {
     expect(result.evidence[0]).toMatchObject({ path: "src/policy.ts", line: 1 });
   });
 
-  it("uses file count to break specificity ties and retains detector-valid escaped paths", async () => {
+  it("uses file count to break specificity ties and retains detector-valid escaped paths", () => {
     const files = {
       "src/a.ts": "const refund_window_days = 30;",
       "src/[b].ts": "const refundWindowDays = 30;",
@@ -102,15 +102,15 @@ describe("suggestAnchors", () => {
       "src/refunds/e.ts": "return REFUND_WINDOW_DAYS;",
       "src/refunds/f.ts": "return REFUND_WINDOW_DAYS;",
     };
-    const result = await suggestAnchors(refund, repo(files));
+    const result = suggestAnchors(refund, repo(files));
     expect(result.symbols).toEqual(["refundWindowDays", "refund_window_days", "REFUND_WINDOW_DAYS"]);
     const record = validatePromiseRecord({ ...refund, anchors: { files: result.files } });
     expect(detect([record], { files: [{ path: "src/[b].ts", added: [], removed: [] }] })[0]?.reasons)
       .toEqual([{ kind: "file", anchor: "src/\\[b\\].ts", path: "src/[b].ts" }]);
   });
 
-  it("quotes multiword literals and caps new anchors without dropping existing ones", async () => {
-    const result = await suggestAnchors({
+  it("quotes multiword literals and caps new anchors without dropping existing ones", () => {
+    const result = suggestAnchors({
       ...refund,
       value: { refund_status: "grace period" },
       anchors: { files: ["legacy.ts", "older.ts"] },

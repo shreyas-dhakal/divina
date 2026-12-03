@@ -35,15 +35,15 @@ it("reads bounded repository text and honors nested ignore rules", async () => {
     }
     await symlink(join(root, "src/policy.ts"), join(root, "link"));
     const reader = createFsRepoReader(root, { maxFileBytes: 128 });
-    const paths = await reader.listFiles();
+    const paths = reader.listFiles();
     expect(paths).toEqual([
       ".gitignore", "generated/keep", "keep.log", "src/.gitignore", "src/nested.log", "src/other/temp", "src/policy.ts",
       "src/root-only",
     ]);
-    expect(await reader.readFile("src/policy.ts")).toBe("policy");
-    expect(await reader.readFile("src/debug.log")).toBeUndefined();
-    expect(await reader.readFile("../outside")).toBeUndefined();
-    expect(await reader.readFile("link")).toBeUndefined();
+    expect(reader.readFile("src/policy.ts")).toBe("policy");
+    expect(reader.readFile("src/debug.log")).toBeUndefined();
+    expect(reader.readFile("../outside")).toBeUndefined();
+    expect(reader.readFile("link")).toBeUndefined();
   } finally {
     await rm(root, { recursive: true, force: true });
   }
