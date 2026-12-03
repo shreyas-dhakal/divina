@@ -1,0 +1,17 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!packages/
+!packages/**
+!apps/
+!apps/web/
+!apps/web/**
+**/node_modules
+**/dist
+**/.next
+**/.env
+**/.env.*
+**/.npmrc
+**/*.log
