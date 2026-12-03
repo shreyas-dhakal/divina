@@ -48,8 +48,74 @@ function distance(a: string, b: string): number {
 }
 
 function suggest(name: string, known: string[]): string {
-  const best = known.map((k) => [k, distance(name.toLowerCase(), k)] as const).sort((x, y) => x[1] - y[1])[0];
+  const lower = name.toLowerCase();
+  // The edit distance is at least the length difference, so names more than two
+  // characters away from `lower` can never be suggested. Skipping them keeps a
+  // megabyte-long key from allocating a megabyte-tall distance table.
+  const best = known
+    .filter((k) => Math.abs(k.length - lower.length) <= 2)
+    .map((k) => [k, distance(lower, k)] as const)
+    .sort((x, y) => x[1] - y[1])[0];
   return best && best[1] <= 2 ? ` Did you mean "${best[0]}"?` : "";
+}
+
+/** Characters `.` does not match in a (non-dotAll) regular expression. */
+const LINE_TERMINATOR = /[\r\u2028\u2029]/;
+
+/**
+ * Linear replacement for the regex tail `\s*(.*?)\s*$` applied at `from`:
+ * the text between the leading and trailing whitespace, or undefined when that
+ * text contains a character `.` would refuse (the regex then fails to match).
+ * The lazy `(.*?)\s*$` form is quadratic on long whitespace runs.
+ */
+function trimmedTail(s: string, from: number): string | undefined {
+  const rest = from === 0 ? s : s.slice(from);
+  const body = rest.trimStart().trimEnd();
+  return LINE_TERMINATOR.test(body) ? undefined : body;
+}
+
+/** Blank out `<!-- ... -->` comments, keeping only their newlines so line numbers survive. */
+function blankComments(text: string): string {
+  let out = "";
+  let pos = 0;
+  for (;;) {
+    const open = text.indexOf("<!--", pos);
+    if (open === -1) break;
+    const close = text.indexOf("-->", open + 4);
+    if (close === -1) break; // no later comment can close either
+    out += text.slice(pos, open);
+    for (let k = open; k < close + 3; k++) if (text.charCodeAt(k) === 10) out += "\n";
+    pos = close + 3;
+  }
+  return out + text.slice(pos);
+}
+
+const WS = /\s/;
+const KEY_START = /[A-Za-z_]/;
+const KEY_CHAR = /[\w-]/;
+
+/** `^##(?!#)\s+(.*?)\s*$` without backtracking: the heading text, or undefined. */
+function matchHeading(raw: string): string | undefined {
+  if (!raw.startsWith("##") || raw.length < 3 || !WS.test(raw[2]!)) return undefined;
+  return trimmedTail(raw, 2);
+}
+
+/** `^(\s*)[-*]\s+([A-Za-z_][\w-]*)\s*:\s*(.*?)\s*$` without backtracking. */
+function matchField(raw: string): { indent: number; key: string; value: string } | undefined {
+  const indent = raw.length - raw.trimStart().length;
+  const mark = raw[indent];
+  if (mark !== "-" && mark !== "*") return undefined;
+  let i = indent + 1;
+  if (i >= raw.length || !WS.test(raw[i]!)) return undefined;
+  while (i < raw.length && WS.test(raw[i]!)) i++;
+  const keyStart = i;
+  if (i >= raw.length || !KEY_START.test(raw[i]!)) return undefined;
+  while (i < raw.length && KEY_CHAR.test(raw[i]!)) i++;
+  const key = raw.slice(keyStart, i);
+  while (i < raw.length && WS.test(raw[i]!)) i++;
+  if (raw[i] !== ":") return undefined;
+  const value = trimmedTail(raw, i + 1);
+  return value === undefined ? undefined : { indent, key, value };
 }
 
 interface Field {
@@ -101,7 +167,7 @@ export function parsePromisesMarkdown(text: string): ParseResult {
   const seen = new Map<string, number>();
 
   // Blank out HTML comments but keep line numbers.
-  const cleaned = text.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ""));
+  const cleaned = blankComments(text);
   const lines = cleaned.split(/\r?\n/);
 
   let sec: Section | undefined;
@@ -159,10 +225,10 @@ export function parsePromisesMarkdown(text: string): ParseResult {
 
   lines.forEach((raw, idx) => {
     const n = idx + 1;
-    const h = /^##(?!#)\s+(.*?)\s*$/.exec(raw);
-    if (h) {
+    const heading = matchHeading(raw);
+    if (heading !== undefined) {
       finish();
-      const id = h[1]!.replace(/`/g, "");
+      const id = heading.replace(/`/g, "");
       if (!ID.test(id)) {
         err(n, `invalid promise id "${id}": use lowercase letters, digits, "-", "_" or "." (e.g. refund-window-annual)`);
         sec = undefined;
@@ -174,11 +240,9 @@ export function parsePromisesMarkdown(text: string): ParseResult {
       return;
     }
     if (!sec) return;
-    const m = /^(\s*)[-*]\s+([A-Za-z_][\w-]*)\s*:\s*(.*?)\s*$/.exec(raw);
+    const m = matchField(raw);
     if (!m) return; // prose
-    const indent = m[1]!.length;
-    const key = m[2]!;
-    const value = m[3]!;
+    const { indent, key, value } = m;
     if (indent < 2) {
       if (!TOP_FIELDS.includes(key)) return err(n, `unknown field "${key}" in "${sec.id}".${suggest(key, TOP_FIELDS)}`);
       if (sec.fields.has(key)) return err(n, `duplicate field "${key}" in "${sec.id}"`);

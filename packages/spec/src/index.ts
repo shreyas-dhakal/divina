@@ -58,3 +58,4 @@ export interface PromiseRecord {
 export { parseLiteralAnchor, type LiteralAnchor } from "./literal.js";
 export { validatePromiseRecord } from "./validate.js";
 export { parsePromisesMarkdown, splitList, type ParseResult, type PromiseParseError } from "./parse.js";
+export { globProblem, MAX_GLOB_LENGTH, MAX_STARS_PER_SEGMENT, MAX_GLOB_GROUPS } from "./glob.js";
