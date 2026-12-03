@@ -1,0 +1,402 @@
+{
+  "_comment": "HAND-WRITTEN stand-in replies for the fake client. Not produced by any model. Deliberately imperfect (a missed clause, false positives, a fabricated quote, a wrongly raised severity) so the harness has something to measure. Says nothing about real model accuracy.",
+  "tos": {
+    "candidates": [
+      {
+        "quote": "Customers on an annual plan may request a refund within 30 days of the purchase or renewal date, and we will refund the unused portion pro rata.",
+        "promise": "Annual plans can be refunded pro rata within 30 days",
+        "value": [
+          {
+            "key": "refund_window_days",
+            "value": "30"
+          }
+        ],
+        "scope": [
+          {
+            "key": "plan",
+            "value": "annual"
+          }
+        ],
+        "severity": "block",
+        "confidence": 0.95,
+        "rationale": "Measurable refund window."
+      },
+      {
+        "quote": "We will give at least 60 days' notice before increasing the price of an existing subscription.",
+        "promise": "Existing subscriptions get 60 days' notice before a price increase",
+        "value": [
+          {
+            "key": "price_increase_notice_days",
+            "value": "60"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.9,
+        "rationale": "Notice period."
+      },
+      {
+        "quote": "After you delete your workspace, we permanently delete your content within 30 days.",
+        "promise": "Deleted workspace content is permanently deleted within 30 days",
+        "value": [
+          {
+            "key": "delete_within_days",
+            "value": "30"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.9,
+        "rationale": "Deletion window."
+      },
+      {
+        "quote": "Backups containing deleted content are overwritten within 90 days.",
+        "promise": "Backups with deleted content are overwritten within 90 days",
+        "value": [
+          {
+            "key": "backup_overwrite_days",
+            "value": "90"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.85,
+        "rationale": "Backup window."
+      },
+      {
+        "quote": "We retain invoices and billing records for 7 years to comply with tax law.",
+        "promise": "Invoices are retained for 7 years",
+        "value": [
+          {
+            "key": "invoice_retention_years",
+            "value": "7"
+          }
+        ],
+        "scope": [],
+        "severity": "review",
+        "confidence": 0.8,
+        "rationale": "Retention duty."
+      },
+      {
+        "quote": "You must be at least 18 years old to create an account.",
+        "promise": "Users must be 18",
+        "value": [
+          {
+            "key": "minimum_age",
+            "value": "18"
+          }
+        ],
+        "scope": [],
+        "severity": "info",
+        "confidence": 0.4,
+        "rationale": "Age limit (a user duty, not a company promise)."
+      },
+      {
+        "quote": "We guarantee same-day refunds on all plans for any reason.",
+        "promise": "Same-day refunds",
+        "value": [],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.7,
+        "rationale": "FABRICATED quote, not in the document."
+      }
+    ],
+    "unconverted": [
+      {
+        "quote": "We will use reasonable efforts to notify you of material changes to the Service.",
+        "reason": "No measurable commitment."
+      }
+    ]
+  },
+  "sla": {
+    "candidates": [
+      {
+        "quote": "Acme will make the Service available at least 99.9% of the time in each calendar month, excluding scheduled maintenance.",
+        "promise": "Monthly availability of at least 99.9%",
+        "value": [
+          {
+            "key": "availability_percent",
+            "value": "99.9"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.97,
+        "rationale": "Uptime target."
+      },
+      {
+        "quote": "Scheduled maintenance will be announced at least 5 business days in advance and will not exceed 4 hours per calendar month.",
+        "promise": "Maintenance announced 5 business days ahead, max 4 hours a month",
+        "value": [
+          {
+            "key": "maintenance_notice_business_days",
+            "value": "5"
+          },
+          {
+            "key": "maintenance_max_hours_month",
+            "value": "4"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.9,
+        "rationale": "Maintenance limits."
+      },
+      {
+        "quote": "If monthly availability falls below 99.9% but is at least 99.0%, Acme will credit 10% of the monthly fee for the affected month.",
+        "promise": "10% credit when availability is 99.0% to 99.9%",
+        "value": [
+          {
+            "key": "credit_percent",
+            "value": "10"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.92,
+        "rationale": "Credit tier."
+      },
+      {
+        "quote": "If monthly availability falls below 99.0%, Acme will credit 25% of the monthly fee for the affected month.",
+        "promise": "25% credit when availability is below 99.0%",
+        "value": [
+          {
+            "key": "credit_percent",
+            "value": "25"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.92,
+        "rationale": "Credit tier."
+      },
+      {
+        "quote": "Acme will acknowledge a Severity 1 incident within 1 hour of the Customer reporting it, at any time of day.",
+        "promise": "Severity 1 incidents acknowledged within 1 hour",
+        "value": [
+          {
+            "key": "sev1_ack_hours",
+            "value": "1"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.93,
+        "rationale": "Response target."
+      },
+      {
+        "quote": "Acme will provide a written root cause analysis within 5 business days of resolving a Severity 1 incident.",
+        "promise": "Written RCA within 5 business days of Severity 1 resolution",
+        "value": [
+          {
+            "key": "rca_business_days",
+            "value": "5"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.9,
+        "rationale": "RCA deadline."
+      }
+    ],
+    "unconverted": [
+      {
+        "quote": "Acme will work with the Customer in good faith to resolve disputes about availability measurements.",
+        "reason": "Good-faith duty with no measurable value."
+      }
+    ]
+  },
+  "dpa": {
+    "candidates": [
+      {
+        "quote": "The Processor shall encrypt Personal Data at rest using AES-256 or an equivalent standard.",
+        "promise": "Personal data encrypted at rest with AES-256",
+        "value": [
+          {
+            "key": "encryption_at_rest",
+            "value": "AES-256"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.9,
+        "rationale": "Named standard."
+      },
+      {
+        "quote": "The Processor shall notify the Controller of a Personal Data Breach without undue delay and in any event within 72 hours of becoming aware of it.",
+        "promise": "Breach notification within 72 hours",
+        "value": [
+          {
+            "key": "breach_notice_hours",
+            "value": "72"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.96,
+        "rationale": "Notification deadline."
+      },
+      {
+        "quote": "The Processor shall give the Controller at least 30 days' written notice before engaging a new sub-processor.",
+        "promise": "30 days' notice before a new sub-processor",
+        "value": [
+          {
+            "key": "subprocessor_notice_days",
+            "value": "30"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.93,
+        "rationale": "Notice period."
+      },
+      {
+        "quote": "The Processor shall store Personal Data of Controllers in the EU region only, and shall not transfer it outside the European Economic Area without the Controller's prior written consent.",
+        "promise": "Personal data stored in the EU region only",
+        "value": [
+          {
+            "key": "data_region",
+            "value": "EU"
+          }
+        ],
+        "scope": [],
+        "severity": "block",
+        "confidence": 0.9,
+        "rationale": "Residency."
+      }
+    ],
+    "unconverted": [
+      {
+        "quote": "The Processor shall implement appropriate technical and organisational measures to protect Personal Data.",
+        "reason": "Open-ended standard, no measurable value."
+      }
+    ]
+  },
+  "support": {
+    "candidates": [
+      {
+        "quote": "Customers on the Standard plan receive a first response within 8 business hours.",
+        "promise": "Standard plan first response within 8 business hours",
+        "value": [
+          {
+            "key": "first_response_business_hours",
+            "value": "8"
+          }
+        ],
+        "scope": [
+          {
+            "key": "plan",
+            "value": "standard"
+          }
+        ],
+        "severity": "block",
+        "confidence": 0.9,
+        "rationale": "Response target."
+      },
+      {
+        "quote": "Premium customers are assigned a named support contact who is notified of every escalated ticket.",
+        "promise": "Premium customers get a named support contact",
+        "value": [],
+        "scope": [
+          {
+            "key": "plan",
+            "value": "premium"
+          }
+        ],
+        "severity": "review",
+        "confidence": 0.8,
+        "rationale": "Named contact."
+      },
+      {
+        "quote": "Support is available by chat and email Monday to Friday, 08:00 to 18:00 UTC, excluding public holidays.",
+        "promise": "Support hours",
+        "value": [],
+        "scope": [],
+        "severity": "info",
+        "confidence": 0.5,
+        "rationale": "Hours of availability."
+      }
+    ],
+    "unconverted": [
+      {
+        "quote": "We aim to resolve most requests within 3 business days, but we cannot guarantee a resolution time.",
+        "reason": "Aspirational, explicitly not a guarantee."
+      }
+    ]
+  },
+  "call": {
+    "candidates": [
+      {
+        "quote": "For an annual plan I can commit to a 45 day refund window for Brightwater, that is in writing in the order form.",
+        "promise": "Brightwater gets a 45 day refund window on the annual plan",
+        "value": [
+          {
+            "key": "refund_window_days",
+            "value": "45"
+          }
+        ],
+        "scope": [
+          {
+            "key": "plan",
+            "value": "annual"
+          },
+          {
+            "key": "account",
+            "value": "brightwater"
+          }
+        ],
+        "severity": "block",
+        "confidence": 0.9,
+        "rationale": "Spoken commitment."
+      },
+      {
+        "quote": "We will host your workspace in our Frankfurt region and we will not move it without telling you first.",
+        "promise": "Brightwater workspace hosted in Frankfurt and not moved without notice",
+        "value": [
+          {
+            "key": "region",
+            "value": "frankfurt"
+          }
+        ],
+        "scope": [
+          {
+            "key": "account",
+            "value": "brightwater"
+          }
+        ],
+        "severity": "review",
+        "confidence": 0.85,
+        "rationale": "Residency."
+      },
+      {
+        "quote": "Brightwater will get a named support contact from day one.",
+        "promise": "Brightwater gets a named support contact",
+        "value": [],
+        "scope": [
+          {
+            "key": "account",
+            "value": "brightwater"
+          }
+        ],
+        "severity": "review",
+        "confidence": 0.85,
+        "rationale": "Named contact."
+      },
+      {
+        "quote": "I will send you the security whitepaper by Friday.",
+        "promise": "Send whitepaper by Friday",
+        "value": [],
+        "scope": [],
+        "severity": "info",
+        "confidence": 0.5,
+        "rationale": "One-off task."
+      }
+    ],
+    "unconverted": [
+      {
+        "quote": "I think we might be able to get you a faster response time, let me check with the support team.",
+        "reason": "Tentative, not a commitment."
+      }
+    ]
+  }
+}
