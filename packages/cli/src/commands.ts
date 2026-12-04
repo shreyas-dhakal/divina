@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
@@ -18,6 +18,15 @@ import { runAnchors } from "./anchors.js";
 import { reportCheck } from "./report.js";
 import { runSkill } from "./skill.js";
 import { runSync } from "./sync.js";
+
+/** The version of this package, read from its own package.json (works from dist/ and from src/). */
+export function cliVersion(): string {
+  try {
+    return String(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
+  } catch {
+    return "unknown";
+  }
+}
 
 export interface IO {
   out: (s: string) => void;
@@ -58,6 +67,7 @@ export const defaultIO: IO = {
 const HELP = `divina: check code changes against company promises (no LLM, flag-only by default)
 
 Usage:
+  divina --version                  print the CLI version
   divina init                       create PROMISES.md if missing
   divina validate [--file path]     validate a local promises file (never reads a server)
   divina list [store options]       list promises
@@ -292,8 +302,9 @@ async function init(io: IO): Promise<number> {
   io.out(`
 Next:
   1. Add promises to ${DEFAULT_PROMISES_PATH} (one "## id" section each) and run: divina validate
-  2. Register the MCP server so your agent can read them: see packages/mcp/README.md
-  3. Install the agent skill: see skills/divina/SKILL.md and docs/agents/README.md
+  2. Register the MCP server so your agent can read them: npx -y @getdivina/mcp
+     (Claude Code, Codex and Cursor setup: https://github.com/shreyas-dhakal/divina/blob/main/docs/agents/README.md)
+  3. Install the agent skill: divina skill install --agent claude   (or codex, cursor, all)
   4. Try it: divina check            (checks your uncommitted changes)
 `);
   return 0;
@@ -348,6 +359,11 @@ export async function run(argv: string[], io: IO = defaultIO): Promise<number> {
         return await runAnchors(rest, io);
       case "skill":
         return await runSkill(rest, io);
+      case "--version":
+      case "-v":
+      case "version":
+        io.out(`${cliVersion()}\n`);
+        return 0;
       case undefined:
       case "help":
       case "--help":

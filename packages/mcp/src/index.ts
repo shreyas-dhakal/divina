@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import {
   detect,
   parseUnifiedDiff,
@@ -13,6 +14,15 @@ import type { HostedClient } from "@getdivina/remote-store";
 import { z } from "zod";
 import { registerHostedTools } from "./hosted.js";
 import { scanAnchors } from "./suggest.js";
+
+/** This package's own version (from package.json, which sits next to dist/ and src/), for the MCP serverInfo. */
+function serverVersion(): string {
+  try {
+    return String(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
+  } catch {
+    return "0.0.0";
+  }
+}
 
 const anchorShape = {
   files: z.array(z.string()).optional().describe("Repository-relative file globs."),
@@ -56,7 +66,7 @@ function describeMatches(promises: PromiseRecord[], matches: Match[]) {
 }
 
 export function createServer(store: PromiseStore, options: ServerOptions = {}): McpServer {
-  const server = new McpServer({ name: "divina", version: "0.0.0" });
+  const server = new McpServer({ name: "divina", version: serverVersion() });
 
   /** Called after the store was read, so a snapshot fallback shows up in `source`. */
   function result(data: Record<string, unknown>): CallToolResult {

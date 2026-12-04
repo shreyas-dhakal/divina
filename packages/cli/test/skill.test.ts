@@ -158,3 +158,32 @@ describe("divina skill print / path", () => {
     expect(await run(["skill", "bogus"], io())).toBe(2);
   });
 });
+
+describe("npm-only user experience", () => {
+  it("--version, -v and version print the package version", async () => {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    for (const flag of ["--version", "-v", "version"]) {
+      out = "";
+      expect(await run([flag], io())).toBe(0);
+      expect(out).toBe(`${pkg.version}\n`);
+    }
+    expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it("init points at things an npm-only user has, not at repository paths", async () => {
+    // `divina init` writes PROMISES.md relative to the process working directory, so run it inside the
+    // temp project (otherwise it would drop a real file into the package directory).
+    const previous = process.cwd();
+    process.chdir(project);
+    try {
+      expect(await run(["init"], io())).toBe(0);
+    } finally {
+      process.chdir(previous);
+    }
+    expect(existsSync(join(project, "PROMISES.md"))).toBe(true);
+    expect(out).toContain("npx -y @getdivina/mcp");
+    expect(out).toContain("divina skill install --agent claude");
+    expect(out).not.toContain("packages/mcp/README.md");
+    expect(out).not.toContain("skills/divina/SKILL.md");
+  });
+});
