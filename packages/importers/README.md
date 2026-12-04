@@ -1,6 +1,6 @@
 # @divina/importers
 
-**Private, `UNLICENSED`, not published.** Server-side library that turns source documents into **candidate** promises for a human to confirm. It is the one place in Divina where a model may be used (see `docs/hosted/design.md` sections 4 and 4.3). The open-source core (spec, core, mcp, cli, action, remote-store) never uses a model and does not depend on this package.
+**Private, `AGPL-3.0-only`, not published.** Server-side library that turns source documents into **candidate** promises for a human to confirm. It is the one place in Divina where a model may be used (see `docs/hosted/design.md` sections 4 and 4.3). The open-source core (spec, core, mcp, cli, action, remote-store) never uses a model and does not depend on this package.
 
 It is a pure library: no HTTP server, no database. The hosted server will call `extractCandidates` and store the result as `import_candidates` rows.
 

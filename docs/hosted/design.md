@@ -703,7 +703,7 @@ What each milestone deliberately leaves out: GitHub App, hosted `/mcp`, sales-ca
 | Count sensitivity in public repos | Counts in a comment can reveal customer facts. | Default "link only" for public repos (section 6). |
 | Agent-written summaries may contain code or secrets | Free text leaves the machine. | Truncation, skill guidance, org setting; treat as untrusted input on the server. |
 | GitHub only | The Action and the export PR assume GitHub. | The server API is host-neutral; other hosts mean other clients, not server changes. Out of v1. |
-| Server licence undecided | Affects trust and self-hosting. | Decide before M1 ships anything public. |
+| Server licence | Affects trust and self-hosting. | **Decided (2026-12-04): AGPL-3.0-only** for the server, importers and web app; the open-source core stays MIT. Its network-use clause (section 13) is what covers someone running a modified server as a service. Contributor terms (CLA or DCO) are still open. |
 | SOC 2 timing | Buyers will ask early. | Section 7.4. Do not claim it before it exists. |
 | Being absorbed as a feature (Vanta etc.) | From the concept. | Own account impact and code mapping; keep export available; the open format is the hedge. |
 | Free tier gets too little reach | If hosted is the only way to see accounts, the free product stays single-player. | That is the intended line; it is only safe because nothing currently free moves. Review quarterly against the section 8 rule. |
