@@ -59,4 +59,4 @@ Minor: the README's first webhook paragraph still describes the superseded `sha2
 
 - HSTS (only sent for https requests; harness is plain http).
 - A real webhook HTTP delivery to a receiver: the SSRF guard forbids local targets. The signature was verified at function level with the real `WebhookNotifier` (injected resolver/transport): `t=<unix>,v1=<hex>`, HMAC-SHA256 over `t.deliveryId.body`. The server's own attempt was recorded as `transport_error`.
-- Docker/compose behaviour, real GitHub (stub only), non-loopback TLS clients, the web app.
+- Docker/compose behaviour (verified separately on 2026-12-04, see `infra/README.md#verified-on`), real GitHub (stub only), non-loopback TLS clients, the web app.

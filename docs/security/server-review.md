@@ -150,6 +150,7 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 - `infra/compose/docker-compose.yml:36` passes `DATABASE_URL` to the migrate service, but `apps/server/src/migrate.ts:33` only reads `DATABASE_ADMIN_URL` and exits 1; `infra/README.md:12` also says `DATABASE_URL`. `Dockerfile.server:20-22` copies only `dist`, `node_modules` and `package.json` into the runtime stage, but `migrate.ts` reads `../migrations/` relative to `dist`. `server` depends on migrate completing, so the stack stays down. Not verified by building the image (no Docker here); based on reading.
 - Verified by query: `divina_app` cannot execute `approval_maintenance_orgs()` (revoked from public), so the `onReady` check in `approvals.ts:389` leaves the maintenance timer off and webhook jobs would never be delivered in that deployment. Approval and exception expiry are computed at read time, so no security decision depends on the timer.
 - Status: Fixed in the bundle and verified with local PostgreSQL and Compose configuration validation. Container builds, startup and proxy routing await a Docker daemon.
+- Update (2026-12-04): the images now build, the stack boots on a real Docker daemon, and the proxy, rate-limit and backup/restore behaviour was verified in containers; see `infra/README.md#verified-on`.
 
 ### F-13 (Info)
 
@@ -178,7 +179,7 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 - **The URL import fetcher and the document-import pipeline**: they are not in this tree (another worker is building them). The SSRF checks above cover only the webhook notifier.
 - **Live outbound webhook delivery** (real DNS, TLS, redirects): tests used stubbed resolvers and transports; no network.
-- **The Docker images and compose stack** were not built or started (no Docker here). F-12 is from reading and from querying privileges directly.
+- **The Docker images and compose stack** were not built or started (no Docker here). F-12 is from reading and from querying privileges directly. (Update 2026-12-04: since built and booted; see `infra/README.md#verified-on`.)
 - **Web sessions** (`dvs_` issuance, expiry policy, CSRF): no issuing endpoint exists yet; I tested only how sessions are consumed.
 - **Behaviour under load** (F-04, F-09): shown by request counts and timings on a single connection, not by a load test.
 - **Whether a project-restricted token can change a promise shared across projects**: the API cannot create the second anchor row, so I could only read the code.
