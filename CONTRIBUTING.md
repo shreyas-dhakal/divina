@@ -29,6 +29,18 @@ docker run --rm --name divina-test-postgres -p 127.0.0.1:5432:5432 -e POSTGRES_P
 
 Use the generated password in the URL pattern with user `postgres` once the instance is ready. Omit this step if you already have a test Postgres running.
 
+## Releasing
+
+The open-source packages (`@getdivina/spec`, `core`, `remote-store`, `cli`, `mcp`) are published from the **Release npm packages** workflow (`.github/workflows/release.yml`). The server, importers and web app are private and never published. npm does not accept a version that already exists, so raise the version in each package's `package.json` first.
+
+1. Run the workflow from the Actions tab with `mode: stage`. It installs, builds, runs the full tests (with Postgres) and `pnpm smoke:pack`, then packs each package and runs `npm stage publish` with provenance, in dependency order. Nothing is live at this point: the versions are only staged.
+2. A maintainer approves each staged version with 2FA, either on npmjs.com (your profile, Staged Packages) or with `npm stage list` and `npm stage approve <stage-id>`. Approve in dependency order: spec, core, remote-store, cli, mcp. The workflow run summary lists what was staged.
+3. Check the result from an empty directory with no credentials: `npm install @getdivina/cli @getdivina/mcp`, then `npm audit signatures`.
+
+`dry-run` (the default, on) runs the same install, build, tests and pack smoke test and then `npm stage publish --dry-run` for each package, so it validates the tarballs and the staging call but stages nothing. Untick it for a real release. `mode: publish` is the old direct `pnpm publish` path for a token with direct-publish access; npm is removing those tokens in January 2027, so use `stage`.
+
+The workflow's `NPM_TOKEN` secret holds a stage-only token. Trusted publishing from GitHub Actions is a possible later replacement.
+
 ## Repository layout
 
 The pnpm workspace uses TypeScript with NodeNext ESM and Vitest. Use `.js` extensions on relative ESM imports.

@@ -1,5 +1,7 @@
 # Divina hosted server
 
+**Private, `AGPL-3.0-only`, not published to npm.** Run it from this repository (the open-source packages are the ones on npm). It has not been deployed anywhere.
+
 The API serves published promises and project anchors, with repository sync, findings, account CSV and impact, approvals, audit and document import. The detector runs in the client. The server uses Fastify for routing, content parsing, body limits and JSON logging, and `pg` for explicit SQL and transaction control. Numbered SQL migrations keep ownership and row-level security visible at the database boundary.
 
 ## Run locally

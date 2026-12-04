@@ -1,5 +1,7 @@
 # @getdivina/web
 
+**Private, `AGPL-3.0-only`, not published to npm.** Run it from this repository (the open-source packages are the ones on npm). It has not been deployed anywhere.
+
 The Divina web app (Next.js, shadcn/ui base-nova). It is a client of the hosted server in `apps/server` over the `/v1` API, with a "local preview" mode that reads a `PROMISES.md` from disk so it still runs with no server.
 
 ## What it does

@@ -2,6 +2,8 @@
 
 Read Divina promises through the same `PromiseStore` interface from a local file or a hosted project. Node.js 20 or later is required.
 
+Published as [`@getdivina/remote-store`](https://www.npmjs.com/package/@getdivina/remote-store). Install: `npm install @getdivina/remote-store`. ESM only; it depends on `@getdivina/core` and `@getdivina/spec`, which npm installs for you.
+
 Run this example from a directory containing `PROMISES.md`, such as the repository's `examples/` directory.
 
 ```js
@@ -29,7 +31,7 @@ Supply a token with `promises:read` in `DIVINA_TOKEN` or the environment variabl
 
 The client revalidates the collection and item ETags on reads. For a network failure or timeout, the default `remote.onUnavailable: "snapshot"` warns and uses the last complete cached list, then the exported local file if there is no usable cache. The cache defaults to `~/.cache/divina`. Set `remote.onUnavailable` to `"fail"` to propagate the network error directly.
 
-In a Vitest suite, import `runStoreConformance` from `@getdivina/remote-store/conformance`. Pass a factory that returns a populated store for `"ready"` and one whose reads throw for `"unavailable"`.
+In a Vitest suite, import `runStoreConformance` from `@getdivina/remote-store/conformance` (this subpath imports `vitest`, an optional peer dependency: install it yourself; importing without it fails with `ERR_MODULE_NOT_FOUND`). Pass a factory that returns a populated store for `"ready"` and one whose reads throw for `"unavailable"`.
 
 ## HostedClient
 

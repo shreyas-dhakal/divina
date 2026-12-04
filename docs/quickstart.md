@@ -1,27 +1,30 @@
 # Quick start
 
-Run Divina from source with Git, Node.js 20 or newer, and the pnpm version pinned in [package.json](../package.json). The npm release workflow exists and packages are currently unpublished.
+Divina runs from npm. You need Node.js 20 or newer and a Git repository. Nothing is installed globally: `npx` fetches the packages on first use. To work on Divina itself, see [Develop from source](#contributing-develop-from-source) at the end.
 
-```sh
-git clone https://github.com/shreyas-dhakal/divina.git
-cd divina
-pnpm install --frozen-lockfile
-pnpm build
-export DIVINA_SOURCE="$PWD"
-```
+The packages are published as `@getdivina/cli` (the `divina` command), `@getdivina/mcp` (the `divina-mcp` server), and the libraries `@getdivina/spec`, `@getdivina/core` and `@getdivina/remote-store`. All five were checked from an empty directory with no npm credentials: `npm install @getdivina/cli @getdivina/mcp` works, and `npm audit signatures` reports verified registry signatures and attestations (the releases carry provenance).
+
+The examples run the CLI as `npx @getdivina/cli <command>`. To type `npx divina <command>` instead, install it in the project once with `npm install --save-dev @getdivina/cli`.
 
 ## 1. Record a promise
 
-In an existing Git repository, define the shell command and initialise the file. Use a disposable repository if you want to reproduce the example below.
+In an existing Git repository, create the file. Use a disposable repository if you want to reproduce the example below.
 
 ```sh
-divina() { node "$DIVINA_SOURCE/packages/cli/dist/index.js" "$@"; }
-divina init
+npx @getdivina/cli init
 ```
 
 ```text
 Created PROMISES.md.
+
+Next:
+  1. Add promises to PROMISES.md (one "## id" section each) and run: divina validate
+  2. Register the MCP server so your agent can read them: see packages/mcp/README.md
+  3. Install the agent skill: see skills/divina/SKILL.md and docs/agents/README.md
+  4. Try it: divina check            (checks your uncommitted changes)
 ```
+
+npx prints `npm warn exec The following package was not found and will be installed: @getdivina/cli@0.1.0` the first time. The "Next" text refers to files in the repository. The npm-based equivalents are steps 4 and 5 below and the [agent setup](agents/README.md).
 
 Append this promise. The commented template can stay in the file.
 
@@ -37,7 +40,7 @@ Append this promise. The commented template can stay in the file.
 ```
 
 ```sh
-divina validate
+npx @getdivina/cli validate
 ```
 
 ```text
@@ -53,7 +56,7 @@ Create the example refund policy in your disposable repository and ask Divina to
 ```sh
 mkdir -p src/billing/refunds
 printf '%s\n' 'export const refundWindowDays = 30;' > src/billing/refunds/policy.ts
-divina anchors suggest refund-window-annual
+npx @getdivina/cli anchors suggest refund-window-annual
 ```
 
 ```text
@@ -67,10 +70,23 @@ literals:
 ```
 
 ```sh
-divina anchors apply refund-window-annual
+npx @getdivina/cli anchors apply refund-window-annual
 ```
 
-The command shows a diff and prompts before writing. In a disposable scripted run `--yes` accepts it directly. Review the resulting anchors before setting `confirmed: true` under `anchors`.
+The command shows a diff and prompts before writing. In a disposable scripted run `--yes` accepts it directly and prints:
+
+```text
+--- a/PROMISES.md
++++ b/PROMISES.md
+@@ -30,0 +31,4 @@
++- anchors:
++  - files: src/billing/refunds/policy.ts
++  - symbols: refundWindowDays
++  - literals: 30 near days|refund in src/billing/refunds/**
+Applied anchors for refund-window-annual. Review them before setting confirmed: true.
+```
+
+Review the resulting anchors before setting `confirmed: true` under `anchors`.
 
 ## 3. Check a change
 
@@ -80,7 +96,7 @@ Commit the promise and original policy, then edit the policy. If Git prompts for
 git add PROMISES.md src/billing/refunds/policy.ts
 git commit -m 'Add refund policy'
 printf '%s\n' 'export const refundWindowDays = 14;' > src/billing/refunds/policy.ts
-divina check
+npx @getdivina/cli check
 ```
 
 ```text
@@ -94,28 +110,33 @@ Touches 1 promise (1 enforced)
            why: literal "30 near days|refund in src/billing/refunds/**" in src/billing/refunds/policy.ts: export const refundWindowDays = 30;
 ```
 
-A touch asks the agent or reviewer to check the applicable terms. By default, the CLI checks `git diff HEAD`. Run `git add -N <file>` to include a new file, or `divina check --base main` to check committed branch changes against `main`. With `--fail-on-enforced`, the example exits 1. [CLI reference](../packages/cli/README.md)
+A touch asks the agent or reviewer to check the applicable terms. By default, the CLI checks `git diff HEAD`. Run `git add -N <file>` to include a new file, or `npx @getdivina/cli check --base main` to check committed branch changes against `main`. With `--fail-on-enforced`, the example exits 1 (without it, `check` exits 0). `check --format json` prints machine-readable output. [CLI reference](../packages/cli/README.md)
 
-## 4. Register MCP and install the agent skill
+## 4. Register the MCP server and install the agent skill
 
 From your project root, with Claude Code installed:
 
 ```sh
-claude mcp add divina -- node "$DIVINA_SOURCE/packages/mcp/dist/bin.js"
-mkdir -p .claude/skills && cp -r "$DIVINA_SOURCE/skills/divina" .claude/skills/divina
+claude mcp add divina -- npx -y @getdivina/mcp@0.1.0
 ```
 
-The stdio server reads `PROMISES.md` from its working directory by default. Use `DIVINA_PROMISES` for a different file and `DIVINA_ROOT` for a different anchor scan root. Tools observed over stdio in local and remote modes:
+This writes the server entry to Claude Code's config. [Codex and Cursor](agents/README.md) take the same `npx -y @getdivina/mcp` command in their own config files.
+
+**Pin the version** (`@0.1.0` above) in agent configs: an unpinned `npx -y @getdivina/mcp` resolves the latest release each time the cache is cold, so a new release can change what your agent sees without any change on your side. Bump the pin on purpose.
+
+The agent skill is not in the npm packages. Download it into your project; the [agent setup page](agents/README.md#install-the-skill-from-npm) has the exact commands for Claude Code, Codex and Cursor.
+
+The stdio server reads `PROMISES.md` from its working directory by default. Use `DIVINA_PROMISES` for a different file and `DIVINA_ROOT` for a different anchor scan root. A real stdio handshake against the published `0.1.0` package lists exactly these tools in local mode:
 
 ```text
-list_promises
 explain_promise
-promises_for_files
+list_promises
 promises_for_diff
+promises_for_files
 suggest_anchors
 ```
 
-With an explicitly configured remote store, the same tool listing also returned:
+With an explicitly configured remote store (verified earlier from source, not re-run against the npm package), the same tool listing also returned:
 
 ```text
 get_impact
@@ -128,7 +149,7 @@ The hosted tools require their respective token scopes. See [Claude Code, Codex 
 
 ## 5. Add the GitHub Action
 
-Save this as `.github/workflows/divina.yml` in your repository.
+The Action is used straight from this repository (it is not on npm) and has not yet been run on a real GitHub repository. Save this as `.github/workflows/divina.yml` in your repository.
 
 ```yaml
 name: Divina promise review
@@ -172,8 +193,8 @@ Start the [server](../apps/server/README.md#run-locally), publish a promise and 
 MCP can use the same config when started in this directory, or you can set `DIVINA_STORE=remote`, `DIVINA_URL`, `DIVINA_ORG` and `DIVINA_PROJECT` in its environment. A token alone leaves the local store selected. The web app uses `DIVINA_SERVER_URL` instead. [Store reference](../packages/remote-store/README.md) · [Web configuration](../apps/web/README.md#configuration)
 
 ```sh
-divina sync pull --diff
-divina sync pull
+npx @getdivina/cli sync pull --diff
+npx @getdivina/cli sync pull
 ```
 
 Pull takes published promise membership and business fields from the server and keeps repository anchors on matching IDs. Commit any local promise edits before pulling or use `--force` after reviewing the diff. The baseline in `.divina/sync.json` contains fingerprints that you can commit with the Markdown or manage per checkout.
@@ -181,11 +202,11 @@ Pull takes published promise membership and business fields from the server and 
 After a local anchor edit, compare the base and push.
 
 ```sh
-divina sync status
-divina sync push
+npx @getdivina/cli sync status
+npx @getdivina/cli sync push
 ```
 
-This is the consecutive pull, status and push output from a local API run with the five example promises.
+This is the consecutive pull, status and push output from a local API run with the five example promises, captured with the CLI built from source before the npm release; the hosted server is not published and is not part of the npm packages.
 
 ```text
 Pulled PROMISES.md.
@@ -203,7 +224,27 @@ uptime-sla: unchanged
 ```
 
 ```sh
-divina check --report
+npx @getdivina/cli check --report
 ```
 
 A business-field conflict names the field and its repo-edit approval ID, explains how to follow it, and exits 1. Reporting needs an `owner/name` Git origin or `GITHUB_REPOSITORY`. A successful report prints its finding ID to stderr. The check runs locally and sends promise IDs, match metadata and ref information. Add `--report-required` to fail the command if reporting fails. [Sync and reporting reference](../packages/cli/README.md)
+
+## Contributing: develop from source
+
+Only needed to change Divina itself. You need Git, Node.js 20 or newer, and the pnpm version pinned in [package.json](../package.json).
+
+```sh
+git clone https://github.com/shreyas-dhakal/divina.git
+cd divina
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+Run the built CLI and MCP server from the checkout instead of npm:
+
+```sh
+node /path/to/divina/packages/cli/dist/index.js check
+node /path/to/divina/packages/mcp/dist/bin.js
+```
+
+The [CONTRIBUTING guide](../CONTRIBUTING.md) covers tests (the hosted server tests need PostgreSQL) and releases.
