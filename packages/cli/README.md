@@ -42,7 +42,7 @@ $ divina skill install --agent claude
 up to date .claude/skills/divina/SKILL.md
 ```
 
-It never overwrites a file that differs from the bundled skill: it prints `skipped` and exits 1 unless you pass `--force`. Other flags: `--dry-run` (preview, write nothing), `--no-instruction`, and `--user` (Claude Code only: install into your home directory). It refuses to write through a symbolic link. `divina skill print` prints the bundled `SKILL.md` and `divina skill path` says where it is.
+It never overwrites a file that differs from the bundled skill: it prints `skipped` and exits 1 unless you pass `--force`. Other flags: `--dry-run` (preview, write nothing), `--no-instruction`, and `--user` (Claude Code only: install into your home directory). It refuses to write through a symbolic link. `divina skill print` prints the bundled `SKILL.md` and `divina skill path` says where it is. Known quirk (0.2.0): `--dry-run` words each action as "would created" and, with `--agent all`, lists the `AGENTS.md` instruction line twice, because nothing is written between the Codex and Cursor steps. A real run writes it once.
 
 ### `divina --version`
 
