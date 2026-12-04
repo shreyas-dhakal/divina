@@ -34,10 +34,26 @@ packages.forEach(visit);
 
 const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 const out = mkdtempSync(join(tmpdir(), "divina-stage-"));
-console.log(`${dryRun ? "DRY RUN: " : ""}staging ${ordered.length} packages: ${ordered.map((p) => `${p.manifest.name}@${p.manifest.version}`).join(", ")}`);
+console.log(`${dryRun ? "DRY RUN: " : ""}considering ${ordered.length} packages: ${ordered.map((p) => `${p.manifest.name}@${p.manifest.version}`).join(", ")}`);
+
+/** True when this exact version is already live on the registry (public read, no credentials needed). */
+function alreadyPublished(name, version) {
+  try {
+    const found = execFileSync("npm", ["view", `${name}@${version}`, "version"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return found === version;
+  } catch {
+    return false; // npm view exits non-zero (E404) when the version does not exist
+  }
+}
 
 const staged = [];
+const skippedExisting = [];
 for (const { dir, manifest } of ordered) {
+  if (alreadyPublished(manifest.name, manifest.version)) {
+    console.log(`\nskipping ${manifest.name}@${manifest.version}: already published`);
+    skippedExisting.push(`${manifest.name}@${manifest.version}`);
+    continue;
+  }
   run("pnpm", ["pack", "--pack-destination", out], join(root, dir));
   const tarball = join(out, `${manifest.name.replace("@", "").replace("/", "-")}-${manifest.version}.tgz`);
   const packed = JSON.parse(execFileSync("tar", ["-xOf", tarball, "package/package.json"], { encoding: "utf8" }));
@@ -53,8 +69,9 @@ for (const { dir, manifest } of ordered) {
   staged.push(`${manifest.name}@${manifest.version}`);
 }
 
-console.log(`\n${dryRun ? "Dry run complete" : "Staged"}: ${staged.join(", ")}`);
-if (!dryRun) {
+console.log(`\n${dryRun ? "Dry run complete" : "Staged"}: ${staged.length > 0 ? staged.join(", ") : "(nothing new to stage)"}`);
+if (skippedExisting.length > 0) console.log(`Already published, skipped: ${skippedExisting.join(", ")}`);
+if (!dryRun && staged.length > 0) {
   console.log("Nothing is live yet. A maintainer must approve each staged version with 2FA:");
   console.log("  npmjs.com -> your profile -> Staged Packages -> Approve, or:  npm stage list  then  npm stage approve <stage-id>");
 }

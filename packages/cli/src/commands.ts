@@ -16,6 +16,7 @@ import {
 import { createStore, resolveConfig, type DivinaConfig, type StoreFlags } from "@getdivina/remote-store";
 import { runAnchors } from "./anchors.js";
 import { reportCheck } from "./report.js";
+import { runSkill } from "./skill.js";
 import { runSync } from "./sync.js";
 
 export interface IO {
@@ -31,6 +32,8 @@ export interface IO {
   cwd?: string;
   /** Prompts for approval when an interactive terminal is available. */
   confirm?: (question: string) => Promise<boolean>;
+  /** Home directory for `skill install --user`. Defaults to the OS home directory. */
+  home?: string;
 }
 
 export const defaultIO: IO = {
@@ -70,6 +73,8 @@ Usage:
     --fail-on-enforced              exit 1 if a touched promise is severity block AND enforce
     --report                        report finding metadata to the hosted project
     --report-required               report and exit 2 if reporting fails
+  divina skill install --agent claude|codex|cursor|all [--user] [--force] [--dry-run]
+                                    install the bundled agent skill (and print/path to inspect it)
   divina sync status [store options]  show server and local changes since the saved base
   divina sync pull [--diff|--force]    merge server business fields with repository anchors
   divina sync push [store options]    send local promises and their saved base for sync
@@ -341,6 +346,8 @@ export async function run(argv: string[], io: IO = defaultIO): Promise<number> {
         return await sync(rest, io);
       case "anchors":
         return await runAnchors(rest, io);
+      case "skill":
+        return await runSkill(rest, io);
       case undefined:
       case "help":
       case "--help":
