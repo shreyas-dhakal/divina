@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { constants } from "node:fs";
-import { access, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
@@ -126,6 +126,20 @@ try {
   });
   assert.match(check, new RegExp(`Touches 1 promise\\b[\\s\\S]*${promiseId}`));
   process.stdout.write(check);
+
+  // The skill is bundled into the CLI package: it must be in the tarball and installable without a checkout.
+  const skillDir = join(scratch, "skill-project");
+  await mkdir(skillDir, { recursive: true });
+  const installedSkill = run(divina, ["skill", "install", "--agent", "all"], { cwd: skillDir, stdio: ["ignore", "pipe", "inherit"] });
+  for (const file of [".claude/skills/divina/SKILL.md", ".agents/skills/divina/SKILL.md", ".cursor/rules/divina.mdc"]) {
+    const text = await readFile(join(skillDir, file), "utf8");
+    assert.match(text, /promises_for_files/, `${file} carries the divina skill`);
+  }
+  assert.match(await readFile(join(skillDir, ".claude/skills/divina/SKILL.md"), "utf8"), /^---\nname: divina\n/, "Claude skill keeps its frontmatter");
+  assert.match(await readFile(join(skillDir, ".cursor/rules/divina.mdc"), "utf8"), /^---\ndescription: .*\nalwaysApply: true\n---\n/, "Cursor rule has rule frontmatter");
+  process.stdout.write(installedSkill);
+  console.log("Verified divina skill install from the packed tarball");
+
   await checkMcp(join(scratch, "node_modules", ".bin", "divina-mcp"), scratch, manifests.get("@getdivina/mcp").version);
   console.log("Package smoke test passed.");
 } finally {

@@ -1,6 +1,6 @@
 {
   "name": "@getdivina/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Initialize and validate PROMISES.md and check code changes from the command line.",
   "keywords": [
     "divina",
@@ -30,13 +30,14 @@
     "divina": "dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "skill"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node ../../scripts/copy-skill.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "prepublishOnly": "pnpm build"
