@@ -2,7 +2,7 @@
 
 The `PromiseStore` interface, the local store that reads `PROMISES.md`, a unified-diff parser and the deterministic detector. The MCP server, CLI and GitHub Action are built on it. No model calls.
 
-> Not on npm yet; build from a checkout with `pnpm build` at the repo root.
+Published as [`@getdivina/core`](https://www.npmjs.com/package/@getdivina/core). Install: `npm install @getdivina/core`. ESM only, Node.js 20 or newer.
 
 ## Exports
 

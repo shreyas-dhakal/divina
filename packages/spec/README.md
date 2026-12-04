@@ -2,7 +2,7 @@
 
 The promise types and the `PROMISES.md` parser for [Divina](../../README.md). It has no runtime dependencies on the rest of Divina; everything that reads `PROMISES.md` goes through it. Format: [docs/promises-format.md](../../docs/promises-format.md) (v0, expect additive changes).
 
-> Not on npm yet; build from a checkout with `pnpm build` at the repo root.
+Published as [`@getdivina/spec`](https://www.npmjs.com/package/@getdivina/spec). Install: `npm install @getdivina/spec`. ESM only, Node.js 20 or newer.
 
 ## Exports
 

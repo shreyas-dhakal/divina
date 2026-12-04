@@ -2,16 +2,15 @@
 
 Divina gives coding agents the commitments that apply to the files they plan to edit or the changes they are reviewing. The agent uses the match reasons and sources to judge whether a change breaks a promise. The server runs locally over stdio and makes no model calls.
 
-## Build and configure
+Published as [`@getdivina/mcp`](https://www.npmjs.com/package/@getdivina/mcp); the executable is `divina-mcp`. Needs Node.js 20 or newer.
 
-From the Divina checkout, run these commands with Node.js 20 or newer.
+## Install and configure
 
-```sh
-pnpm install
-pnpm --filter @getdivina/mcp... build
-```
+No install is needed: the examples below start the server with `npx -y @getdivina/mcp`. Pin a version (`npx -y @getdivina/mcp@0.1.0`) so an agent config does not change when a new release is published. Add the library API with `npm install @getdivina/mcp` only if you want `createServer` (the package exports that one function; the `divina-mcp` binary is the normal entry point).
 
-The package also exposes the `divina-mcp` executable when installed. The examples below run the built entry point from a checkout. Replace both absolute paths with your own. Set `DIVINA_PROMISES` to the local promise file for the project. If you omit it, the default is `PROMISES.md`, relative to the server's working directory. See [the format](../../docs/promises-format.md).
+To run from a checkout instead, run `pnpm install && pnpm --filter @getdivina/mcp... build` at the repo root and use `node /absolute/path/to/divina/packages/mcp/dist/bin.js` as the command.
+
+In the examples, replace the absolute paths with your own. Set `DIVINA_PROMISES` to the local promise file for the project. If you omit it, the default is `PROMISES.md`, relative to the server's working directory. See [the format](../../docs/promises-format.md).
 
 ### Local or hosted promises
 
@@ -38,8 +37,8 @@ Add this entry to `.mcp.json` in the Claude Code project root or `.cursor/mcp.js
   "mcpServers": {
     "divina": {
       "type": "stdio",
-      "command": "node",
-      "args": ["/absolute/path/to/divina/packages/mcp/dist/bin.js"],
+      "command": "npx",
+      "args": ["-y", "@getdivina/mcp@0.1.0"],
       "env": {
         "DIVINA_PROMISES": "/absolute/path/to/project/PROMISES.md",
         "DIVINA_ROOT": "/absolute/path/to/project"
@@ -55,8 +54,8 @@ Add this entry to `~/.codex/config.toml`. [Codex MCP configuration](https://lear
 
 ```toml
 [mcp_servers.divina]
-command = "node"
-args = ["/absolute/path/to/divina/packages/mcp/dist/bin.js"]
+command = "npx"
+args = ["-y", "@getdivina/mcp@0.1.0"]
 
 [mcp_servers.divina.env]
 DIVINA_PROMISES = "/absolute/path/to/project/PROMISES.md"
