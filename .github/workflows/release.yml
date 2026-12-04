@@ -7,6 +7,14 @@ on:
         description: Validate the release without publishing to npm
         type: boolean
         default: true
+      mode:
+        description: >-
+          stage = `npm stage publish` (for a stage-only token: nothing goes live until a maintainer
+          approves it with 2FA). publish = direct `pnpm publish` (needs a token with direct-publish
+          access; npm is removing those in January 2027).
+        type: choice
+        options: [stage, publish]
+        default: stage
 
 permissions:
   contents: read
@@ -43,14 +51,41 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
       - run: pnpm smoke:pack
 
+      # `npm stage` needs npm >= 11.15 and Node >= 22.14; the runner image ships an older npm.
+      - name: Use an npm that supports staged publishing
+        if: inputs.mode == 'stage'
+        run: npm install -g npm@^11.15 && npm --version
+
+      - name: Stage packages (dry run)
+        if: inputs.mode == 'stage' && inputs.dry-run
+        run: node scripts/stage-release.mjs --dry-run
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Stage packages for approval
+        if: inputs.mode == 'stage' && !inputs.dry-run
+        run: |
+          node scripts/stage-release.mjs --provenance | tee staged.txt
+          {
+            echo "### Staged on npm: nothing is live yet"
+            echo
+            echo "A maintainer must approve each version with 2FA: npmjs.com, Staged Packages tab, or \`npm stage list\` then \`npm stage approve <stage-id>\`."
+            echo
+            echo '```'
+            grep -E "staged|Staged" staged.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
       - name: Preview npm publish
-        if: inputs.dry-run
+        if: inputs.mode == 'publish' && inputs.dry-run
         run: pnpm publish -r --access public --no-git-checks --dry-run
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Publish packages to npm
-        if: ${{ !inputs.dry-run }}
+        if: inputs.mode == 'publish' && !inputs.dry-run
         run: pnpm publish -r --access public --no-git-checks --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
