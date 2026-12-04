@@ -31,7 +31,7 @@ Use the generated password in the URL pattern with user `postgres` once the inst
 
 ## Releasing
 
-The open-source packages (`@getdivina/spec`, `core`, `remote-store`, `cli`, `mcp`) are published from the **Release npm packages** workflow (`.github/workflows/release.yml`). The server, importers and web app are private and never published. npm does not accept a version that already exists, so raise the version in each package's `package.json` first.
+The open-source packages (`@getdivina/spec`, `core`, `remote-store`, `cli`, `mcp`) are published from the **Release npm packages** workflow (`.github/workflows/release.yml`). The server, importers and web app are private and never published. npm does not accept a version that already exists, so raise the version in the `package.json` of each package that changed. The release script skips any version that is already live (it checks with `npm view`), so a release stages only what changed and a re-run is safe.
 
 1. Run the workflow from the Actions tab with `mode: stage`. It installs, builds, runs the full tests (with Postgres) and `pnpm smoke:pack`, then packs each package and runs `npm stage publish` with provenance, in dependency order. Nothing is live at this point: the versions are only staged.
 2. A maintainer approves each staged version with 2FA, either on npmjs.com (your profile, Staged Packages) or with `npm stage list` and `npm stage approve <stage-id>`. Approve in dependency order: spec, core, remote-store, cli, mcp. The workflow run summary lists what was staged.

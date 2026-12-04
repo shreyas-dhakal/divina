@@ -24,6 +24,30 @@ Validates a **local** promises file. `--file` selects a different file. If the r
 
 One line per promise: severity, id, `[enforced]` if it is `block` with `enforce: true`, the statement and its source. Prints `No promises.` if the file has none.
 
+### `divina skill install --agent claude|codex|cursor|all`
+
+Installs the agent skill that is bundled in this package (0.2.0 or newer), so you do not need a checkout of the repository. It writes the skill where each agent looks for it and adds one instruction line to `CLAUDE.md` or `AGENTS.md`:
+
+| Agent | Skill | Instruction line in |
+| --- | --- | --- |
+| `claude` | `.claude/skills/divina/SKILL.md` | `CLAUDE.md` |
+| `codex` | `.agents/skills/divina/SKILL.md` | `AGENTS.md` |
+| `cursor` | `.cursor/rules/divina.mdc` (a rule, because Cursor has no skill loader) | `AGENTS.md` |
+
+```text
+$ divina skill install --agent claude
+created   .claude/skills/divina/SKILL.md
+created   CLAUDE.md: instruction line
+$ divina skill install --agent claude
+up to date .claude/skills/divina/SKILL.md
+```
+
+It never overwrites a file that differs from the bundled skill: it prints `skipped` and exits 1 unless you pass `--force`. Other flags: `--dry-run` (preview, write nothing), `--no-instruction`, and `--user` (Claude Code only: install into your home directory). It refuses to write through a symbolic link. `divina skill print` prints the bundled `SKILL.md` and `divina skill path` says where it is.
+
+### `divina --version`
+
+Prints the package version (`0.2.0`). `-v` and `version` do the same.
+
 ### `divina anchors suggest <id> [--root dir] [--format text|json]`
 
 Reads `PROMISES.md` from `--root` (default: current directory) and prints ranked anchor lists, evidence with one-based line numbers, and warnings. JSON prints the promise ID and the same lists, evidence and warnings as structured data. The scan uses the core reader's ignore rules and skips symlinks, binary files, and files over 256 KiB. Both anchor commands use the local file.
