@@ -1,4 +1,4 @@
-import type { Match, PromiseRecord } from "@divina/core";
+import type { Match, PromiseRecord } from "@getdivina/core";
 import { describe, expect, it } from "vitest";
 import { COMMENT_MARKER, createReport, renderComment } from "./report.js";
 

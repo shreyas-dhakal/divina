@@ -1,5 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
-import { createFsRepoReader, DEFAULT_PROMISES_PATH, suggestAnchors, type PromiseRecord } from "@divina/core";
+import { createFsRepoReader, DEFAULT_PROMISES_PATH, suggestAnchors, type PromiseRecord } from "@getdivina/core";
 import type { SuggestionScan } from "./suggest.js";
 
 const { root, promise } = workerData as { root: string; promise: PromiseRecord };

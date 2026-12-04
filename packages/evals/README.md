@@ -3,8 +3,8 @@
 From the workspace root, build core and the runner, then run the benchmark.
 
 ```sh
-pnpm --filter @divina/evals... run build
-pnpm --filter @divina/evals run eval
+pnpm --filter @getdivina/evals... run build
+pnpm --filter @getdivina/evals run eval
 ```
 
 The runner loads each synthetic repository's `PROMISES.md` through core's local store and runs `detect` on every patch via `parseUnifiedDiff`. It regenerates [REPORT.md](REPORT.md) and writes a local `report.json` with individual decisions, evidence and metrics. It also writes the overall table and threshold status to the GitHub Actions job summary. See [FINDINGS.md](FINDINGS.md) for the current detector gaps.
@@ -19,7 +19,7 @@ A `known-gap` map identifies the affected promise IDs and links each to a findin
 
 ## Snapshots and anchor suggestions
 
-`corpus/<repo>/snapshot/` holds a small source tree for each synthetic repository, assembled from the old side of that repository's diffs, so `suggestAnchors` can run on realistic files. `test/suggest.test.ts` suggests anchors from scratch for each promise and checks that no whole-file anchor is offered for the shared or modeline files, and that applying the suggestions raises no alarm on the `literal-near-collision`, `secondary-file-metadata`, `comments-only` and `format-only` diffs. `deep-body-change`, `after-function-change` and `next-function-change` are real `git diff` output (with hunk headings) and measure the opt-in `headings: include` option: `DIVINA_EVAL_HEADINGS=include pnpm --filter @divina/evals run eval` prints all-pairs scores with it forced on for every promise and writes nothing.
+`corpus/<repo>/snapshot/` holds a small source tree for each synthetic repository, assembled from the old side of that repository's diffs, so `suggestAnchors` can run on realistic files. `test/suggest.test.ts` suggests anchors from scratch for each promise and checks that no whole-file anchor is offered for the shared or modeline files, and that applying the suggestions raises no alarm on the `literal-near-collision`, `secondary-file-metadata`, `comments-only` and `format-only` diffs. `deep-body-change`, `after-function-change` and `next-function-change` are real `git diff` output (with hunk headings) and measure the opt-in `headings: include` option: `DIVINA_EVAL_HEADINGS=include pnpm --filter @getdivina/evals run eval` prints all-pairs scores with it forced on for every promise and writes nothing.
 
 ## Scoring and thresholds
 

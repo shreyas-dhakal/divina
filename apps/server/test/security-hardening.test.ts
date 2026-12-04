@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { HostedClient } from "@divina/remote-store";
+import { HostedClient } from "@getdivina/remote-store";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runApprovalMaintenance } from "../src/approvals.js";

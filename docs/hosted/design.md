@@ -116,8 +116,8 @@ Per caller:
 
 | Caller | Today | Proposed |
 | --- | --- | --- |
-| `divina-mcp` (`npx -y @divina/mcp`) | `createLocalStore(env.DIVINA_PROMISES)` | `createStore(resolveConfig(...))`. With `store: remote` it also registers `get_impact` and `request_decision` (see 1.5). With `store: local` it registers exactly today's five tools. |
-| CLI (`npx @divina/cli`) | `--file path` | Same `--file` for local. New global flags `--store`, `--remote-url`, `--org`, `--project`. New hosted-only commands: `divina sync pull|push`, `divina login` (stores nothing; prints how to set `DIVINA_TOKEN`). |
+| `divina-mcp` (`npx -y @getdivina/mcp`) | `createLocalStore(env.DIVINA_PROMISES)` | `createStore(resolveConfig(...))`. With `store: remote` it also registers `get_impact` and `request_decision` (see 1.5). With `store: local` it registers exactly today's five tools. |
+| CLI (`npx @getdivina/cli`) | `--file path` | Same `--file` for local. New global flags `--store`, `--remote-url`, `--org`, `--project`. New hosted-only commands: `divina sync pull|push`, `divina login` (stores nothing; prints how to set `DIVINA_TOKEN`). |
 | Action | input `promises-path` | New inputs `store`, `server-url`, `org`, `project`, `token` (from a secret). With `store: remote` the Action also reports the finding to the server and adds impact and approval status to its comment. |
 
 A hosted-only tool or command run against a local store fails with a plain message ("needs a Divina server; see divina.json"), it never degrades silently.

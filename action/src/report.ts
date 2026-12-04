@@ -1,4 +1,4 @@
-import type { Match, MatchReason, PromiseRecord } from "@divina/core";
+import type { Match, MatchReason, PromiseRecord } from "@getdivina/core";
 import type { ApprovalView, CountText, HostedOutcome } from "./hosted.js";
 
 export const COMMENT_MARKER = "<!-- divina:promise-review -->";

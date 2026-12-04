@@ -1,7 +1,7 @@
 import { ApiError, type HostedPromise } from "./api"
 import { loadPromises, promisesPath } from "./promises"
 import { requireClient, config } from "./server-session"
-import type { PromiseParseError } from "@divina/spec"
+import type { PromiseParseError } from "@getdivina/spec"
 import { redirect } from "next/navigation"
 
 export interface Problem {

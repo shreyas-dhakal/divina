@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { parsePromisesMarkdown, validatePromiseRecord } from "@divina/spec";
+import { parsePromisesMarkdown, validatePromiseRecord } from "@getdivina/spec";
 import type { PromiseRecord, PromiseStore } from "./index.js";
 
 export { validatePromiseRecord };

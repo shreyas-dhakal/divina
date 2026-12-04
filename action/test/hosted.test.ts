@@ -1,4 +1,4 @@
-import type { PromiseRecord } from "@divina/core";
+import type { PromiseRecord } from "@getdivina/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHostedContext, requiredReportFailure } from "../src/hosted.js";
 import { renderComment, renderImpactLine, type ReviewReport } from "../src/report.js";

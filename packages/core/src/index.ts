@@ -1,6 +1,6 @@
-import type { PromiseRecord } from "@divina/spec";
+import type { PromiseRecord } from "@getdivina/spec";
 
-export type { PromiseRecord } from "@divina/spec";
+export type { PromiseRecord } from "@getdivina/spec";
 
 /**
  * FROZEN CONTRACT. mcp, cli and action code against these names.

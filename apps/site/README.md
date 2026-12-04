@@ -1,4 +1,4 @@
-# @divina/site
+# @getdivina/site
 
 The public landing page for Divina (`/`) and a docs page (`/docs`). Next.js and shadcn/ui (base-nova, same preset and tokens as `apps/web`).
 
@@ -12,9 +12,9 @@ The terminal transcript in `lib/content.ts` was captured from the built CLI in a
 
 ```sh
 pnpm install
-pnpm --filter @divina/site dev                         # http://localhost:3000
-pnpm --filter @divina/site build && pnpm --filter @divina/site start
-pnpm --filter @divina/site test
+pnpm --filter @getdivina/site dev                         # http://localhost:3000
+pnpm --filter @getdivina/site build && pnpm --filter @getdivina/site start
+pnpm --filter @getdivina/site test
 ```
 
 `NEXT_PUBLIC_SITE_URL` sets the public origin for metadata, sitemap and robots (see `.env.example`). `DIVINA_DOCS_DIR` overrides the docs directory (default `../../docs`, relative to `apps/site`). Build with the repo checkout present: the docs are read from it.

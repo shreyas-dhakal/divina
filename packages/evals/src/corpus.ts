@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { detect, LocalStore, parseUnifiedDiff } from "@divina/core";
-import type { DiffFile, MatchReason, PromiseRecord } from "@divina/core";
+import { detect, LocalStore, parseUnifiedDiff } from "@getdivina/core";
+import type { DiffFile, MatchReason, PromiseRecord } from "@getdivina/core";
 import { outcome } from "./metrics.js";
 import type { Outcome } from "./metrics.js";
 

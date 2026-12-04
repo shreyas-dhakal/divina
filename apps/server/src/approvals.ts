@@ -1,4 +1,4 @@
-import type { PromiseRecord } from "@divina/spec";
+import type { PromiseRecord } from "@getdivina/spec";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { exposeApprovalImpact, type ApprovalImpactCounts } from "./approval-impact.js";

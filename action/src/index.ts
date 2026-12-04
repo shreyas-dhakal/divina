@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { getBooleanInput, getInput, info, setFailed, setOutput, setSecret, warning } from "@actions/core";
-import { detect, parseUnifiedDiff } from "@divina/core";
-import { HostedClient } from "@divina/remote-store";
+import { detect, parseUnifiedDiff } from "@getdivina/core";
+import { HostedClient } from "@getdivina/remote-store";
 import { exportPullRequest } from "./export-run.js";
 import { unwaivedCount } from "./report.js";
 import { createHostedContext, requiredReportFailure } from "./hosted.js";

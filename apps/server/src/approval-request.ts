@@ -1,4 +1,4 @@
-import type { PromiseRecord } from "@divina/spec";
+import type { PromiseRecord } from "@getdivina/spec";
 import type { PoolClient } from "pg";
 import type { Token } from "./auth.js";
 

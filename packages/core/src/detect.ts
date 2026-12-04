@@ -1,4 +1,4 @@
-import { parseLiteralAnchor } from "@divina/spec";
+import { parseLiteralAnchor } from "@getdivina/spec";
 import { compileGlob } from "./glob.js";
 import { effectiveChangedLines, type ChangedLines } from "./lines.js";
 import type { Detect, Diff, DiffFile, Match, MatchReason, PromiseRecord, PromisesForFiles } from "./index.js";

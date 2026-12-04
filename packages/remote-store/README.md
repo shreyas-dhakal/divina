@@ -1,11 +1,11 @@
-# @divina/remote-store
+# @getdivina/remote-store
 
 Read Divina promises through the same `PromiseStore` interface from a local file or a hosted project. Node.js 20 or later is required.
 
 Run this example from a directory containing `PROMISES.md`, such as the repository's `examples/` directory.
 
 ```js
-import { createStore, resolveConfig } from "@divina/remote-store";
+import { createStore, resolveConfig } from "@getdivina/remote-store";
 
 const store = createStore(resolveConfig(process.env, process.cwd()));
 console.log((await store.list()).map(({ id }) => id));
@@ -29,14 +29,14 @@ Supply a token with `promises:read` in `DIVINA_TOKEN` or the environment variabl
 
 The client revalidates the collection and item ETags on reads. For a network failure or timeout, the default `remote.onUnavailable: "snapshot"` warns and uses the last complete cached list, then the exported local file if there is no usable cache. The cache defaults to `~/.cache/divina`. Set `remote.onUnavailable` to `"fail"` to propagate the network error directly.
 
-In a Vitest suite, import `runStoreConformance` from `@divina/remote-store/conformance`. Pass a factory that returns a populated store for `"ready"` and one whose reads throw for `"unavailable"`.
+In a Vitest suite, import `runStoreConformance` from `@getdivina/remote-store/conformance`. Pass a factory that returns a populated store for `"ready"` and one whose reads throw for `"unavailable"`.
 
 ## HostedClient
 
 Use the same resolved remote configuration for findings, impact, approvals, sync and audit. With a project token that has `findings:write` and `impact:read`, report detector metadata and fetch the project's configured impact view.
 
 ```js
-import { HostedClient, resolveConfig } from "@divina/remote-store";
+import { HostedClient, resolveConfig } from "@getdivina/remote-store";
 
 const config = resolveConfig();
 if (config.store !== "remote") throw new Error("Select the remote store");

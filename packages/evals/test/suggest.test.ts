@@ -2,8 +2,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { detect, LocalStore, parseUnifiedDiff, suggestAnchors } from "@divina/core";
-import type { PromiseRecord, RepoReader } from "@divina/core";
+import { detect, LocalStore, parseUnifiedDiff, suggestAnchors } from "@getdivina/core";
+import type { PromiseRecord, RepoReader } from "@getdivina/core";
 
 const corpus = join(dirname(fileURLToPath(import.meta.url)), "..", "corpus");
 const repos = readdirSync(corpus).filter((name) => statSync(join(corpus, name)).isDirectory()).sort();

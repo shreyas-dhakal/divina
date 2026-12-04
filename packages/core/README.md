@@ -1,4 +1,4 @@
-# @divina/core
+# @getdivina/core
 
 The `PromiseStore` interface, the local store that reads `PROMISES.md`, a unified-diff parser and the deterministic detector. The MCP server, CLI and GitHub Action are built on it. No model calls.
 
@@ -15,7 +15,7 @@ The `PromiseStore` interface, the local store that reads `PROMISES.md`, a unifie
 | `detect(promises, diff)` | Which promises the diff touches, as `Match[]` (`promiseId`, `reasons`). |
 | `promisesForFiles(promises, paths)` | The same, for files you are about to edit (file anchors only; there is no diff yet). |
 | `Diff`, `DiffFile`, `Match`, `MatchReason`, `MatchReasonKind`, `PromiseRecord` | Types. A reason has `kind` (`file`, `symbol`, `key`, `literal`), the matching `anchor`, `path` and, where relevant, the changed `line`; `via: "hunk-heading"` marks a symbol matched on a hunk heading. |
-| `validatePromiseRecord` | Re-exported from `@divina/spec`. |
+| `validatePromiseRecord` | Re-exported from `@getdivina/spec`. |
 
 `symbols`, `keys` and `literals` ignore two kinds of change that cannot alter a promise: removed/added line pairs that differ only in whitespace (kept when the whitespace is inside a string, or is leading indentation in YAML, Python or Makefile files) and lines that are only a comment (opt back in per promise with `comments: include`). `files` anchors still match changed paths in these cases, subject to `ignore`. `headings: include` lets symbols match a hunk's heading. The rules, and what they deliberately leave alone, are in [docs/promises-format.md](../../docs/promises-format.md).
 
@@ -24,7 +24,7 @@ The detector says a promise is *touched* and why; it does not say whether it is 
 ## Example
 
 ```ts
-import { createLocalStore, detect, parseUnifiedDiff, promisesForFiles } from "@divina/core";
+import { createLocalStore, detect, parseUnifiedDiff, promisesForFiles } from "@getdivina/core";
 
 const promises = await createLocalStore("PROMISES.md").list();
 
@@ -71,7 +71,7 @@ Use `createFsRepoReader(root)` to scan a working tree. It applies root and neste
 binary files and files over 256 KiB by default. An in-memory reader works too.
 
 ```ts
-import { suggestAnchors } from "@divina/core";
+import { suggestAnchors } from "@getdivina/core";
 
 const path = "src/billing/policy.ts";
 const result = suggestAnchors(

@@ -1,4 +1,4 @@
-import type { PromiseRecord, Severity } from "@divina/spec";
+import type { PromiseRecord, Severity } from "@getdivina/spec";
 
 /** What kind of document this is. Only terms, contract and compliance documents may yield `block`. */
 export type SourceKind = "terms" | "contract" | "compliance" | "policy" | "support" | "call" | "other";

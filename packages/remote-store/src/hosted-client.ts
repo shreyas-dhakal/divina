@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Anchors, PromiseRecord } from "@divina/spec";
+import type { Anchors, PromiseRecord } from "@getdivina/spec";
 import { orgUrl, projectPath, type HostedConnection } from "./http.js";
 import {
   HostedError, HostedHttp, anchorRevisionHeader, baseHashHeader, invalidRequest, mediaType, type WriteOptions,

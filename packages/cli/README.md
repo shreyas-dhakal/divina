@@ -1,8 +1,8 @@
-# @divina/cli
+# @getdivina/cli
 
 The `divina` command: create, validate and list promises, check diffs, suggest and apply anchors, sync with hosted projects, and report findings. It is deterministic and makes no model calls.
 
-> Not on npm yet. Until it is published, build from a checkout (`pnpm install && pnpm build` at the repo root) and run `node /absolute/path/to/divina/packages/cli/dist/index.js <command>` wherever this page says `divina`. Once published: `npx @divina/cli <command>`. Needs Node 20+.
+> Not on npm yet. Until it is published, build from a checkout (`pnpm install && pnpm build` at the repo root) and run `node /absolute/path/to/divina/packages/cli/dist/index.js <command>` wherever this page says `divina`. Once published: `npx @getdivina/cli <command>`. Needs Node 20+.
 
 See the [quick start](../../docs/quickstart.md) for the full walk-through and [the format](../../docs/promises-format.md) for `PROMISES.md`.
 

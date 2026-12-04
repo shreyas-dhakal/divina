@@ -1,5 +1,5 @@
 import { Worker } from "node:worker_threads";
-import type { AnchorSuggestion, PromiseRecord } from "@divina/core";
+import type { AnchorSuggestion, PromiseRecord } from "@getdivina/core";
 
 export interface SuggestionScan {
   suggestion: AnchorSuggestion;

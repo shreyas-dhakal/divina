@@ -1,4 +1,4 @@
-import { parsePromisesMarkdown } from "@divina/spec";
+import { parsePromisesMarkdown } from "@getdivina/spec";
 import { expect, it } from "vitest";
 import { mergeSyncMarkdown } from "../src/sync-merge.js";
 

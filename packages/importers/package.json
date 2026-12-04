@@ -1,5 +1,5 @@
 {
-  "name": "@divina/importers",
+  "name": "@getdivina/importers",
   "version": "0.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
-    "@divina/spec": "workspace:*",
+    "@getdivina/spec": "workspace:*",
     "zod": "^3.23.8"
   }
 }

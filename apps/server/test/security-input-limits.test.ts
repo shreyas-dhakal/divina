@@ -10,7 +10,7 @@ const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl && process.env.CI) throw new Error("DATABASE_URL is required for security tests in CI");
 const ignorePoolError = (): void => {};
 
-// @divina/spec parses PROMISES.md lines with `(.*?)\s*$`, which is quadratic on a long
+// @getdivina/spec parses PROMISES.md lines with `(.*?)\s*$`, which is quadratic on a long
 // run of whitespace. One 60 KiB request blocked the single-threaded server for ~1.5 s
 // (and ~3 s through the server's own heading scan), which stalls every tenant.
 describe.skipIf(!databaseUrl)("request parsing stays linear (docs/security/server-review.md, F-01)", () => {

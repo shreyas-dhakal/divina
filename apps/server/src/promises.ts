@@ -1,4 +1,4 @@
-import type { Anchors, PromiseRecord } from "@divina/spec";
+import type { Anchors, PromiseRecord } from "@getdivina/spec";
 import type { PoolClient } from "pg";
 import { setAuditActor } from "./audit.js";
 import { sha256, type Token } from "./auth.js";

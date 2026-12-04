@@ -1,4 +1,4 @@
-import { HostedClient } from "@divina/remote-store";
+import { HostedClient } from "@getdivina/remote-store";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { differsInServerFields, mergeExport } from "../src/export.js";
 import { exportPullRequest } from "../src/export-run.js";

@@ -12,7 +12,7 @@ Use Node 20 or later and PostgreSQL 16 or later. Run the commands from the repos
    ```sh
    pnpm install --frozen-lockfile
    pnpm build
-   pnpm --filter @divina/server migrate
+   pnpm --filter @getdivina/server migrate
    ```
 
 3. Apply the [current runtime grants](../../infra/scripts/runtime-grants.sql) to the migrated database as the operator. The SQL below is the historical M1 subset. The runtime grants file supersedes all incremental grant examples on this page.
@@ -29,14 +29,14 @@ Use Node 20 or later and PostgreSQL 16 or later. Run the commands from the repos
 4. Run bootstrap from the operator shell. It creates the org and project if needed and prints a new project-restricted token once. The default lifetime is 30 days. Store the output in your secret manager. Run bootstrap again with explicit read-only scopes to issue a detector token.
 
    ```sh
-   pnpm --filter @divina/server bootstrap acme web
-   pnpm --filter @divina/server bootstrap acme web promises:read 7
+   pnpm --filter @getdivina/server bootstrap acme web
+   pnpm --filter @getdivina/server bootstrap acme web promises:read 7
    ```
 
 5. In the server process, set `DATABASE_URL` to the runtime login and start Fastify. The default bind address is `127.0.0.1:3000`. Terminate HTTPS at the reverse proxy for remote deployments.
 
    ```sh
-   pnpm --filter @divina/server start
+   pnpm --filter @getdivina/server start
    curl http://127.0.0.1:3000/healthz
    ```
 
@@ -61,11 +61,11 @@ Writes accept a JSON PromiseRecord within 64 KiB. Each record must serialize to 
 
 ## Test using Postgres
 
-Build the workspace first so the test can load the compiled `@divina/spec` and `@divina/remote-store` packages. For tests, set `DATABASE_URL` to a **test operator** login that can create databases and login roles. The test suite creates a uniquely named database and role, starts the HTTP server in the test process, runs the RemoteStore conformance suite using [the example promises](../../examples/PROMISES.md), and removes the database and role afterward.
+Build the workspace first so the test can load the compiled `@getdivina/spec` and `@getdivina/remote-store` packages. For tests, set `DATABASE_URL` to a **test operator** login that can create databases and login roles. The test suite creates a uniquely named database and role, starts the HTTP server in the test process, runs the RemoteStore conformance suite using [the example promises](../../examples/PROMISES.md), and removes the database and role afterward.
 
 ```sh
 pnpm build
-DATABASE_URL=postgresql://localhost/postgres pnpm --filter @divina/server test
+DATABASE_URL=postgresql://localhost/postgres pnpm --filter @getdivina/server test
 ```
 
 Use a connection URL with a username and password if your local instance requires them. With `DATABASE_URL` unset the integration suite prints a skip message locally. CI requires the URL and uses a PostgreSQL 16 service.
@@ -279,7 +279,7 @@ Audit events are appended transactionally for approval lifecycle changes, votes,
 
 ## Document import (M4)
 
-Turns a source document (terms, contract, policy) into **candidate** promises that a person confirms one by one. Models run only here, through `@divina/importers`, and never see code, diffs or account data. A candidate is never served by `GET /promises`, `GET /promises/{id}` or `GET /export`; only a confirmed candidate becomes a promise.
+Turns a source document (terms, contract, policy) into **candidate** promises that a person confirms one by one. Models run only here, through `@getdivina/importers`, and never see code, diffs or account data. A candidate is never served by `GET /promises`, `GET /promises/{id}` or `GET /export`; only a confirmed candidate becomes a promise.
 
 ```
 POST sources -> POST sources/{id}/extract -> (background job) -> candidates: proposed

@@ -1,5 +1,5 @@
 {
-  "name": "@divina/server",
+  "name": "@getdivina/server",
   "version": "0.1.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -14,14 +14,14 @@
     "bootstrap": "node dist/bootstrap.js"
   },
   "dependencies": {
-    "@divina/importers": "workspace:*",
-    "@divina/spec": "workspace:*",
+    "@getdivina/importers": "workspace:*",
+    "@getdivina/spec": "workspace:*",
     "fastify": "^5.8.0",
     "negotiator": "^1.0.0",
     "pg": "^8.16.0"
   },
   "devDependencies": {
-    "@divina/remote-store": "workspace:*",
+    "@getdivina/remote-store": "workspace:*",
     "@types/negotiator": "^0.6.4",
     "@types/pg": "^8.15.0",
     "vitest": "^2.1.0"

@@ -1,5 +1,5 @@
 {
-  "name": "@divina/action",
+  "name": "@getdivina/action",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,9 +10,9 @@
   },
   "dependencies": {
     "@actions/core": "^1.11.1",
-    "@divina/core": "workspace:*",
-    "@divina/remote-store": "workspace:*",
-    "@divina/spec": "workspace:*"
+    "@getdivina/core": "workspace:*",
+    "@getdivina/remote-store": "workspace:*",
+    "@getdivina/spec": "workspace:*"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

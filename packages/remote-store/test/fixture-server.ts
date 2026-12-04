@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
-import { parsePromisesMarkdown } from "@divina/spec";
+import { parsePromisesMarkdown } from "@getdivina/spec";
 
 export const fixturePath = "/v1/orgs/acme/projects/web-app/promises";
 export const fixtureToken = "dvn_fixture";

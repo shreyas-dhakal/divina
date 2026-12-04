@@ -1,4 +1,4 @@
-import { type PromiseRecord } from "@divina/spec";
+import { type PromiseRecord } from "@getdivina/spec";
 import { describe, expect, it } from "vitest";
 import { suggestAnchors, type RepoReader } from "../src/index.js";
 

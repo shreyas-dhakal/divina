@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { HostedClient, type FindingRequest, type FindingSeverity, type HostedClientOptions } from "@divina/remote-store";
+import { HostedClient, type FindingRequest, type FindingSeverity, type HostedClientOptions } from "@getdivina/remote-store";
 import type { ExceptionView, ReviewReport } from "./report.js";
 
 /**

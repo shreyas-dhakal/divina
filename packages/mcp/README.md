@@ -8,7 +8,7 @@ From the Divina checkout, run these commands with Node.js 20 or newer.
 
 ```sh
 pnpm install
-pnpm --filter @divina/mcp... build
+pnpm --filter @getdivina/mcp... build
 ```
 
 The package also exposes the `divina-mcp` executable when installed. The examples below run the built entry point from a checkout. Replace both absolute paths with your own. Set `DIVINA_PROMISES` to the local promise file for the project. If you omit it, the default is `PROMISES.md`, relative to the server's working directory. See [the format](../../docs/promises-format.md).
@@ -113,7 +113,7 @@ This excerpt was captured from `suggest_anchors` for a fixture with `refund_wind
 
 Review the evidence and warnings, then use [`divina anchors apply`](../cli/README.md#divina-anchors-apply-id---root-dir---yes) to preview and approve a merge into the local `PROMISES.md`. After reviewing the resulting anchors, a human sets `confirmed: true`.
 
-Tool results are available as structured MCP content and as JSON text. Every result carries a short `source` string that says which store served it, never a URL or token: `local:PROMISES.md` (path relative to the working directory), `remote:acme/web-app`, or `remote:acme/web-app (offline snapshot; server unreachable)`. For example, `list_promises` returns `{ "promises": [...], "source": "local:PROMISES.md" }`. To embed the server with a custom store, call `createServer(store, { source })` with a `PromiseStore` from `@divina/core` (`source` is optional, a string or a function, and is omitted from results when not set) and connect it to an MCP transport.
+Tool results are available as structured MCP content and as JSON text. Every result carries a short `source` string that says which store served it, never a URL or token: `local:PROMISES.md` (path relative to the working directory), `remote:acme/web-app`, or `remote:acme/web-app (offline snapshot; server unreachable)`. For example, `list_promises` returns `{ "promises": [...], "source": "local:PROMISES.md" }`. To embed the server with a custom store, call `createServer(store, { source })` with a `PromiseStore` from `@getdivina/core` (`source` is optional, a string or a function, and is omitted from results when not set) and connect it to an MCP transport.
 
 ## Hosted tools
 

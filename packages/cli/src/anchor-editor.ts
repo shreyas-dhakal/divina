@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
-import type { AnchorSuggestion } from "@divina/core";
-import { parsePromisesMarkdown, type PromiseRecord } from "@divina/spec";
+import type { AnchorSuggestion } from "@getdivina/core";
+import { parsePromisesMarkdown, type PromiseRecord } from "@getdivina/spec";
 
 export const anchorLists = ["files", "symbols", "keys", "literals", "ignore"] as const;
 

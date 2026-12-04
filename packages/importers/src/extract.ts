@@ -1,4 +1,4 @@
-import { validatePromiseRecord, type PromiseRecord } from "@divina/spec";
+import { validatePromiseRecord, type PromiseRecord } from "@getdivina/spec";
 import { chunkDocument, locatorAt, type ChunkOptions } from "./chunker.js";
 import { extractionSchema, rawCandidateSchema, type ModelClient, type RawCandidate } from "./model.js";
 import { buildPrompt } from "./prompt.js";

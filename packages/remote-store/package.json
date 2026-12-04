@@ -1,5 +1,5 @@
 {
-  "name": "@divina/remote-store",
+  "name": "@getdivina/remote-store",
   "version": "0.1.0",
   "description": "Read Divina promises from a hosted server or a local PROMISES.md file.",
   "keywords": [
@@ -42,8 +42,8 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@divina/core": "workspace:*",
-    "@divina/spec": "workspace:*"
+    "@getdivina/core": "workspace:*",
+    "@getdivina/spec": "workspace:*"
   },
   "peerDependencies": {
     "vitest": "^2.1.0"
