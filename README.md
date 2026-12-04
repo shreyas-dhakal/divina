@@ -79,4 +79,4 @@ Add a promise and anchors, then run `divina check` after changing the anchored c
 - [Pilot plan](docs/gtm/pilot-plan.md), [outreach](docs/gtm/outreach.md), [discovery interview](docs/gtm/discovery-interview.md), [metrics](docs/gtm/metrics.md), and [data handling](docs/gtm/data-handling.md)
 - [Roadmap](PLAN.md), [contributing](CONTRIBUTING.md), and [product concept](divina%20concept.md)
 
-See the [repository licence](LICENSE). The private hosted server and importer packages declare `UNLICENSED` while server licensing is decided.
+**Licensing.** The open-source core (spec, core, mcp, cli, remote-store) is MIT: see the [repository licence](LICENSE). The hosted server (`apps/server`), the importers (`packages/importers`) and the web app (`apps/web`) are **AGPL-3.0-only**: each has its own `LICENSE` file. Anything else (the Action, site, infra, evals, docs) follows the root MIT licence unless its directory has a `LICENSE` of its own. The server packages stay private and unpublished. Contribution terms (a CLA or DCO) are not set up yet.

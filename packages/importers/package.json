@@ -2,7 +2,7 @@
   "name": "@divina/importers",
   "version": "0.0.0",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "description": "Server-side importers: turn source documents into candidate promises for human confirmation. Not published.",
   "engines": { "node": ">=20" },
   "type": "module",
