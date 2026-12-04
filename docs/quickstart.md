@@ -19,12 +19,13 @@ Created PROMISES.md.
 
 Next:
   1. Add promises to PROMISES.md (one "## id" section each) and run: divina validate
-  2. Register the MCP server so your agent can read them: see packages/mcp/README.md
-  3. Install the agent skill: see skills/divina/SKILL.md and docs/agents/README.md
+  2. Register the MCP server so your agent can read them: npx -y @getdivina/mcp
+     (Claude Code, Codex and Cursor setup: https://github.com/shreyas-dhakal/divina/blob/main/docs/agents/README.md)
+  3. Install the agent skill: divina skill install --agent claude   (or codex, cursor, all)
   4. Try it: divina check            (checks your uncommitted changes)
 ```
 
-npx prints `npm warn exec The following package was not found and will be installed: @getdivina/cli@0.1.0` the first time. The "Next" text refers to files in the repository. The npm-based equivalents are steps 4 and 5 below and the [agent setup](agents/README.md).
+npx may print a one-time notice that it will install `@getdivina/cli` the first time. The "Next" steps are the npm-based ones: steps 4 and 5 below and the [agent setup](agents/README.md). (This output is from `@getdivina/cli` 0.2.0; 0.1.0 printed repository paths instead.)
 
 Append this promise. The commented template can stay in the file.
 
@@ -117,14 +118,25 @@ A touch asks the agent or reviewer to check the applicable terms. By default, th
 From your project root, with Claude Code installed:
 
 ```sh
-claude mcp add divina -- npx -y @getdivina/mcp@0.1.0
+claude mcp add divina -- npx -y @getdivina/mcp@0.1.1
 ```
 
 This writes the server entry to Claude Code's config. [Codex and Cursor](agents/README.md) take the same `npx -y @getdivina/mcp` command in their own config files.
 
-**Pin the version** (`@0.1.0` above) in agent configs: an unpinned `npx -y @getdivina/mcp` resolves the latest release each time the cache is cold, so a new release can change what your agent sees without any change on your side. Bump the pin on purpose.
+**Pin the version** (`@0.1.1` above) in agent configs: an unpinned `npx -y @getdivina/mcp` resolves the latest release each time the cache is cold, so a new release can change what your agent sees without any change on your side. Bump the pin on purpose.
 
-The agent skill is not in the npm packages. Download it into your project; the [agent setup page](agents/README.md#install-the-skill-from-npm) has the exact commands for Claude Code, Codex and Cursor.
+Then install the agent skill, which is bundled in the CLI (0.2.0 or newer):
+
+```sh
+npx @getdivina/cli@0.2.0 skill install --agent claude     # or codex, cursor, all
+```
+
+```text
+created   .claude/skills/divina/SKILL.md
+created   CLAUDE.md: instruction line
+```
+
+A second run prints `up to date` and changes nothing. It never overwrites a file that differs unless you pass `--force`. See the [agent setup page](agents/README.md#install-the-skill) for Codex, Cursor and the other flags.
 
 The stdio server reads `PROMISES.md` from its working directory by default. Use `DIVINA_PROMISES` for a different file and `DIVINA_ROOT` for a different anchor scan root. A real stdio handshake against the published `0.1.0` package lists exactly these tools in local mode:
 

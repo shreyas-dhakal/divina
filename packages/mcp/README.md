@@ -6,7 +6,7 @@ Published as [`@getdivina/mcp`](https://www.npmjs.com/package/@getdivina/mcp); t
 
 ## Install and configure
 
-No install is needed: the examples below start the server with `npx -y @getdivina/mcp`. Pin a version (`npx -y @getdivina/mcp@0.1.0`) so an agent config does not change when a new release is published. Add the library API with `npm install @getdivina/mcp` only if you want `createServer` (the package exports that one function; the `divina-mcp` binary is the normal entry point).
+No install is needed: the examples below start the server with `npx -y @getdivina/mcp`. Pin a version (`npx -y @getdivina/mcp@0.1.1`) so an agent config does not change when a new release is published. Add the library API with `npm install @getdivina/mcp` only if you want `createServer` (the package exports that one function; the `divina-mcp` binary is the normal entry point).
 
 To run from a checkout instead, run `pnpm install && pnpm --filter @getdivina/mcp... build` at the repo root and use `node /absolute/path/to/divina/packages/mcp/dist/bin.js` as the command.
 
@@ -38,7 +38,7 @@ Add this entry to `.mcp.json` in the Claude Code project root or `.cursor/mcp.js
     "divina": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@getdivina/mcp@0.1.0"],
+      "args": ["-y", "@getdivina/mcp@0.1.1"],
       "env": {
         "DIVINA_PROMISES": "/absolute/path/to/project/PROMISES.md",
         "DIVINA_ROOT": "/absolute/path/to/project"
@@ -55,7 +55,7 @@ Add this entry to `~/.codex/config.toml`. [Codex MCP configuration](https://lear
 ```toml
 [mcp_servers.divina]
 command = "npx"
-args = ["-y", "@getdivina/mcp@0.1.0"]
+args = ["-y", "@getdivina/mcp@0.1.1"]
 
 [mcp_servers.divina.env]
 DIVINA_PROMISES = "/absolute/path/to/project/PROMISES.md"
