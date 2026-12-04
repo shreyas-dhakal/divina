@@ -171,3 +171,18 @@ describe("Divina MCP tools", () => {
     expect(core.detect).not.toHaveBeenCalled();
   });
 });
+
+
+describe("server identity", () => {
+  it("reports the real package version in the MCP handshake, not a placeholder", async () => {
+    const { readFileSync } = await import("node:fs");
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const server = createServer({ list: async () => [], get: async () => undefined });
+    const probe = new Client({ name: "version-probe", version: "1.0.0" });
+    await Promise.all([server.connect(serverTransport), probe.connect(clientTransport)]);
+    expect(probe.getServerVersion()).toMatchObject({ name: "divina", version: pkg.version });
+    expect(probe.getServerVersion()?.version).not.toBe("0.0.0");
+    await probe.close();
+  });
+});

@@ -1,6 +1,6 @@
 {
   "name": "@getdivina/mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Expose Divina promises and code-change checks to coding agents over MCP.",
   "keywords": [
     "divina",

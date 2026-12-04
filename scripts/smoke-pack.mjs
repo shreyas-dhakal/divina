@@ -55,6 +55,9 @@ async function checkMcp(command, cwd, version) {
       "suggest_anchors",
     ]);
     console.log(`divina-mcp initialize + tools/list: ${names.join(", ")}`);
+    // The server must report the version it was published as, not a placeholder.
+    assert.equal(client.getServerVersion()?.version, version, "divina-mcp reports its package version");
+    console.log(`divina-mcp reports version ${version}`);
   } finally {
     await client.close();
   }
@@ -115,6 +118,11 @@ try {
 
   const divina = join(scratch, "node_modules", ".bin", "divina");
   const promisesFile = join(scratch, "PROMISES.md");
+  assert.equal(run(divina, ["--version"], { cwd: scratch, stdio: ["ignore", "pipe", "inherit"] }).trim(), manifests.get("@getdivina/cli").version, "divina --version matches the package");
+  const initOut = run(divina, ["init"], { cwd: scratch, stdio: ["ignore", "pipe", "inherit"] });
+  assert.match(initOut, /npx -y @getdivina\/mcp/, "init hints work without a checkout");
+  assert.doesNotMatch(initOut, /packages\/mcp\/README\.md/, "init does not point at repository paths");
+  await rm(join(scratch, "PROMISES.md"), { force: true });
   run("npx", ["--no", "--offline", "divina", "init"], { cwd: scratch });
   await access(promisesFile);
   await writeFile(promisesFile, promises);

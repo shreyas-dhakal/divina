@@ -158,3 +158,23 @@ describe("divina skill print / path", () => {
     expect(await run(["skill", "bogus"], io())).toBe(2);
   });
 });
+
+describe("npm-only user experience", () => {
+  it("--version, -v and version print the package version", async () => {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    for (const flag of ["--version", "-v", "version"]) {
+      out = "";
+      expect(await run([flag], io())).toBe(0);
+      expect(out).toBe(`${pkg.version}\n`);
+    }
+    expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it("init points at things an npm-only user has, not at repository paths", async () => {
+    expect(await run(["init"], io())).toBe(0);
+    expect(out).toContain("npx -y @getdivina/mcp");
+    expect(out).toContain("divina skill install --agent claude");
+    expect(out).not.toContain("packages/mcp/README.md");
+    expect(out).not.toContain("skills/divina/SKILL.md");
+  });
+});
