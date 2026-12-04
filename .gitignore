@@ -9,3 +9,6 @@ packages/*/src/**/*.js
 packages/*/src/**/*.d.ts
 packages/*/src/**/*.js.map
 action/src/**/*.js
+
+# bundled copy of skills/divina/SKILL.md, produced by the cli build (scripts/copy-skill.mjs)
+packages/cli/skill/
