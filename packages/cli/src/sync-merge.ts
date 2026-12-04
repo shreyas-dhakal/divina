@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { type PromiseRecord } from "@divina/spec";
+import { type PromiseRecord } from "@getdivina/spec";
 import { parseMarkdown } from "./anchor-editor.js";
 
 export const businessFields = ["promise", "value", "scope", "source", "severity", "enforce", "owner"] as const;

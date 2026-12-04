@@ -1,5 +1,5 @@
-import type { PromiseStore } from "@divina/core";
-import { validatePromiseRecord } from "@divina/spec";
+import type { PromiseStore } from "@getdivina/core";
+import { validatePromiseRecord } from "@getdivina/spec";
 import { describe, expect, it } from "vitest";
 
 /**

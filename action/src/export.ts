@@ -1,4 +1,4 @@
-import { parsePromisesMarkdown, type PromiseRecord } from "@divina/spec";
+import { parsePromisesMarkdown, type PromiseRecord } from "@getdivina/spec";
 
 /**
  * `mode: export-pr`: the pure merge of the server export into the repo's PROMISES.md (design section 3.1).

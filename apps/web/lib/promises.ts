@@ -5,7 +5,7 @@ import {
   type PromiseParseError,
   type PromiseRecord,
   type Severity,
-} from "@divina/spec"
+} from "@getdivina/spec"
 
 export type LoadResult =
   | { ok: true; file: string; promises: PromiseRecord[]; errors: PromiseParseError[] }

@@ -1,4 +1,4 @@
-import type { PromiseRecord } from "@divina/spec";
+import type { PromiseRecord } from "@getdivina/spec";
 
 export const anchorLists = ["files", "symbols", "keys", "literals", "ignore"] as const;
 

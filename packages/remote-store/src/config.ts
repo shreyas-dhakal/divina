@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { createLocalStore, DEFAULT_PROMISES_PATH, type PromiseStore } from "@divina/core";
+import { createLocalStore, DEFAULT_PROMISES_PATH, type PromiseStore } from "@getdivina/core";
 import { RemoteStore, type UnavailablePolicy } from "./remote-store.js";
 
 export interface StoreFlags {

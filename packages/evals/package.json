@@ -1,5 +1,5 @@
 {
-  "name": "@divina/evals",
+  "name": "@getdivina/evals",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,6 +11,6 @@
     "eval": "node dist/run.js"
   },
   "dependencies": {
-    "@divina/core": "workspace:*"
+    "@getdivina/core": "workspace:*"
   }
 }

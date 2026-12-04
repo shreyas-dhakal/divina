@@ -86,7 +86,7 @@ export const WORKS_TODAY = [
 export const PLANNED = [
   "Hosted server for keeping promises outside the repo (in development)",
   "Importers: contracts, terms, tickets into promises (not built)",
-  "npm releases of @divina/* (nothing is published yet)",
+  "npm releases of @getdivina/* (nothing is published yet)",
 ]
 
 export const TIERS: { row: string; free: string; team: string; enterprise: string }[] = [

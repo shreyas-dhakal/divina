@@ -1,4 +1,4 @@
-# @divina/spec
+# @getdivina/spec
 
 The promise types and the `PROMISES.md` parser for [Divina](../../README.md). It has no runtime dependencies on the rest of Divina; everything that reads `PROMISES.md` goes through it. Format: [docs/promises-format.md](../../docs/promises-format.md) (v0, expect additive changes).
 
@@ -17,7 +17,7 @@ The promise types and the `PROMISES.md` parser for [Divina](../../README.md). It
 ## Example
 
 ```ts
-import { parsePromisesMarkdown, parseLiteralAnchor } from "@divina/spec";
+import { parsePromisesMarkdown, parseLiteralAnchor } from "@getdivina/spec";
 
 const { promises, errors } = parsePromisesMarkdown(`## refund-window
 - promise: Refunds within 30 days

@@ -2,8 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_PROMISES_PATH, LocalStore, type PromiseStore } from "@divina/core";
-import { validatePromiseRecord, type PromiseRecord } from "@divina/spec";
+import { DEFAULT_PROMISES_PATH, LocalStore, type PromiseStore } from "@getdivina/core";
+import { validatePromiseRecord, type PromiseRecord } from "@getdivina/spec";
 
 import { bearerHeaders, hostedFetch, orgUrl, projectPath, type HostedConnection } from "./http.js";
 

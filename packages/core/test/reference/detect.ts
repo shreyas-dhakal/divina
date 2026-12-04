@@ -1,5 +1,5 @@
 // Reference copy of packages/core/src/detect.ts at 6412ba6 (before the super-linear fixes). Used only as a differential oracle; do not edit.
-import { parseLiteralAnchor } from "@divina/spec";
+import { parseLiteralAnchor } from "@getdivina/spec";
 import picomatch from "picomatch";
 import { effectiveChangedLines } from "./lines.js";
 import type { Detect, Diff, DiffFile, Match, MatchReason, PromiseRecord, PromisesForFiles } from "../../src/index.js";

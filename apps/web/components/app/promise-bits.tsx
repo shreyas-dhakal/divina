@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge"
 import type { CodeStatus } from "@/lib/anchors"
-import type { Severity } from "@divina/spec"
+import type { Severity } from "@getdivina/spec"
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
   const variant = severity === "block" ? "destructive" : severity === "review" ? "secondary" : "outline"

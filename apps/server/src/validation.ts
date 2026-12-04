@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { parsePromisesMarkdown, validatePromiseRecord, type PromiseRecord, type Severity } from "@divina/spec";
+import { parsePromisesMarkdown, validatePromiseRecord, type PromiseRecord, type Severity } from "@getdivina/spec";
 import { anchorLists, renderSection } from "./markdown.js";
 import { invalid } from "./problem.js";
 
@@ -8,7 +8,7 @@ export const PROJECT_SLUG = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 const severities = ["block", "review", "info"];
 const fields = ["id", "promise", "source", "severity", "owner", "enforce", "value", "scope", "anchors"] as const;
 
-// The @divina/spec line regexes (`(.*?)\s*$`) are quadratic on a long whitespace run, which
+// The @getdivina/spec line regexes (`(.*?)\s*$`) are quadratic on a long whitespace run, which
 // would block the event loop for every tenant. No legitimate promise has such a run.
 const longWhitespace = /[^\S\r\n]{256}/;
 

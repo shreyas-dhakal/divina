@@ -4,9 +4,9 @@ RUN npm install --global pnpm@12.25.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/ packages/
 COPY apps/server/ apps/server/
-RUN pnpm --filter @divina/server... --fail-if-no-match install --frozen-lockfile \
-    && pnpm --filter @divina/server... --fail-if-no-match build \
-    && pnpm --filter @divina/server --fail-if-no-match deploy --legacy --prod /out \
+RUN pnpm --filter @getdivina/server... --fail-if-no-match install --frozen-lockfile \
+    && pnpm --filter @getdivina/server... --fail-if-no-match build \
+    && pnpm --filter @getdivina/server --fail-if-no-match deploy --legacy --prod /out \
     && test -f /out/dist/main.js \
     && test -f /out/dist/migrate.js \
     && test -f /out/dist/bootstrap.js

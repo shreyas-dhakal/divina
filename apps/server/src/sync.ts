@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { parsePromisesMarkdown, type Anchors, type PromiseRecord } from "@divina/spec";
+import { parsePromisesMarkdown, type Anchors, type PromiseRecord } from "@getdivina/spec";
 import { setAuditActor } from "./audit.js";
 import { createApproval } from "./approval-request.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";

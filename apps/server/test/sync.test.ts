@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { parsePromisesMarkdown, type PromiseRecord } from "@divina/spec";
+import { parsePromisesMarkdown, type PromiseRecord } from "@getdivina/spec";
 import { Pool } from "pg";
 // Dropping the throwaway database in teardown terminates connected clients; without an
 // error listener pg re-throws that as an unhandled error (flaky on CI, see PR #25).

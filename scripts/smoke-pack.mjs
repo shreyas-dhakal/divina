@@ -38,7 +38,7 @@ function run(command, args, options) {
 
 async function checkMcp(command, cwd, version) {
   const require = createRequire(join(cwd, "package.json"));
-  const fromMcp = createRequire(require.resolve("@divina/mcp"));
+  const fromMcp = createRequire(require.resolve("@getdivina/mcp"));
   const { Client } = fromMcp("@modelcontextprotocol/sdk/client/index.js");
   const { StdioClientTransport } = fromMcp("@modelcontextprotocol/sdk/client/stdio.js");
   const client = new Client({ name: "divina-pack-smoke", version });
@@ -75,7 +75,7 @@ try {
   const tarballs = [];
   for (const name of packages) {
     const cwd = join(root, "packages", name);
-    const manifest = manifests.get(`@divina/${name}`);
+    const manifest = manifests.get(`@getdivina/${name}`);
     const { version } = manifest;
     if (bins[name]) {
       const [command, target] = bins[name];
@@ -85,7 +85,7 @@ try {
     }
 
     run("pnpm", ["pack", "--silent", "--pack-destination", scratch], { cwd });
-    const tarball = join(scratch, `divina-${name}-${version}.tgz`);
+    const tarball = join(scratch, `getdivina-${name}-${version}.tgz`);
     tarballs.push(tarball);
     const packed = JSON.parse(run("tar", ["-xOf", tarball, "package/package.json"], {
       stdio: ["ignore", "pipe", "inherit"],
@@ -105,7 +105,7 @@ try {
   await writeFile(join(scratch, "package.json"), JSON.stringify({ private: true }));
   run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", ...tarballs], { cwd: scratch });
   for (const [name, [command, target]] of Object.entries(bins)) {
-    const installed = join(scratch, "node_modules", "@divina", name, target);
+    const installed = join(scratch, "node_modules", "@getdivina", name, target);
     const source = await readFile(installed, "utf8");
     assert.equal(source.split("\n", 1)[0], shebang, `${command} installed shebang`);
     await access(join(scratch, "node_modules", ".bin", command), constants.X_OK);
@@ -126,7 +126,7 @@ try {
   });
   assert.match(check, new RegExp(`Touches 1 promise\\b[\\s\\S]*${promiseId}`));
   process.stdout.write(check);
-  await checkMcp(join(scratch, "node_modules", ".bin", "divina-mcp"), scratch, manifests.get("@divina/mcp").version);
+  await checkMcp(join(scratch, "node_modules", ".bin", "divina-mcp"), scratch, manifests.get("@getdivina/mcp").version);
   console.log("Package smoke test passed.");
 } finally {
   await rm(scratch, { recursive: true, force: true });

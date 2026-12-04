@@ -200,13 +200,13 @@ importers:
       '@actions/core':
         specifier: ^1.11.1
         version: 1.11.1
-      '@divina/core':
+      '@getdivina/core':
         specifier: workspace:*
         version: link:../packages/core
-      '@divina/remote-store':
+      '@getdivina/remote-store':
         specifier: workspace:*
         version: link:../packages/remote-store
-      '@divina/spec':
+      '@getdivina/spec':
         specifier: workspace:*
         version: link:../packages/spec
     devDependencies:
@@ -216,10 +216,10 @@ importers:
 
   apps/server:
     dependencies:
-      '@divina/importers':
+      '@getdivina/importers':
         specifier: workspace:*
         version: link:../../packages/importers
-      '@divina/spec':
+      '@getdivina/spec':
         specifier: workspace:*
         version: link:../../packages/spec
       fastify:
@@ -232,7 +232,7 @@ importers:
         specifier: ^8.16.0
         version: 8.23.1
     devDependencies:
-      '@divina/remote-store':
+      '@getdivina/remote-store':
         specifier: workspace:*
         version: link:../../packages/remote-store
       '@types/negotiator':
@@ -323,7 +323,7 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@divina/spec':
+      '@getdivina/spec':
         specifier: workspace:*
         version: link:../../packages/spec
       class-variance-authority:
@@ -390,19 +390,19 @@ importers:
 
   packages/cli:
     dependencies:
-      '@divina/core':
+      '@getdivina/core':
         specifier: workspace:*
         version: link:../core
-      '@divina/remote-store':
+      '@getdivina/remote-store':
         specifier: workspace:*
         version: link:../remote-store
-      '@divina/spec':
+      '@getdivina/spec':
         specifier: workspace:*
         version: link:../spec
 
   packages/core:
     dependencies:
-      '@divina/spec':
+      '@getdivina/spec':
         specifier: workspace:*
         version: link:../spec
       picomatch:
@@ -415,7 +415,7 @@ importers:
 
   packages/evals:
     dependencies:
-      '@divina/core':
+      '@getdivina/core':
         specifier: workspace:*
         version: link:../core
 
@@ -424,7 +424,7 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.16.0
         version: 1.16.0(zod@3.25.76)
-      '@divina/spec':
+      '@getdivina/spec':
         specifier: workspace:*
         version: link:../spec
       zod:
@@ -433,13 +433,13 @@ importers:
 
   packages/mcp:
     dependencies:
-      '@divina/core':
+      '@getdivina/core':
         specifier: workspace:*
         version: link:../core
-      '@divina/remote-store':
+      '@getdivina/remote-store':
         specifier: workspace:*
         version: link:../remote-store
-      '@divina/spec':
+      '@getdivina/spec':
         specifier: workspace:*
         version: link:../spec
       '@modelcontextprotocol/sdk':
@@ -451,10 +451,10 @@ importers:
 
   packages/remote-store:
     dependencies:
-      '@divina/core':
+      '@getdivina/core':
         specifier: workspace:*
         version: link:../core
-      '@divina/spec':
+      '@getdivina/spec':
         specifier: workspace:*
         version: link:../spec
       vitest:

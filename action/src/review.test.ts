@@ -1,4 +1,4 @@
-import type { Diff, PromiseRecord } from "@divina/core";
+import type { Diff, PromiseRecord } from "@getdivina/core";
 import { describe, expect, it, vi } from "vitest";
 import { reviewPullRequest } from "./review.js";
 

@@ -1,4 +1,4 @@
-import { parseLiteralAnchor, type PromiseRecord } from "@divina/spec"
+import { parseLiteralAnchor, type PromiseRecord } from "@getdivina/spec"
 
 export interface LiteralView {
   raw: string

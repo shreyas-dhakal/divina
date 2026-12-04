@@ -1,4 +1,4 @@
-# @divina/web
+# @getdivina/web
 
 The Divina web app (Next.js, shadcn/ui base-nova). It is a client of the hosted server in `apps/server` over the `/v1` API, with a "local preview" mode that reads a `PROMISES.md` from disk so it still runs with no server.
 
@@ -17,11 +17,11 @@ From the repo root:
 
 ```sh
 pnpm install
-pnpm build                          # the app imports the built @divina/spec
-pnpm --filter @divina/web dev       # http://localhost:3000/promises
+pnpm build                          # the app imports the built @getdivina/spec
+pnpm --filter @getdivina/web dev       # http://localhost:3000/promises
 ```
 
-Production: `pnpm --filter @divina/web build && pnpm --filter @divina/web start`.
+Production: `pnpm --filter @getdivina/web build && pnpm --filter @getdivina/web start`.
 
 ## Configuration
 
@@ -44,7 +44,7 @@ Example against a local server (see the [server setup](../server/README.md) to s
 ```sh
 export DIVINA_SERVER_URL=http://127.0.0.1:3000 DIVINA_ORG=acme DIVINA_PROJECT=web
 export DIVINA_SESSION_SECRET=$(openssl rand -hex 32)
-pnpm --filter @divina/web dev --port 3001
+pnpm --filter @getdivina/web dev --port 3001
 ```
 
 Open `http://localhost:3001/login` and paste the token.
@@ -63,7 +63,7 @@ Not done: sign-in rate limiting and a login-form CSRF token (the sign-in action 
 ## Tests
 
 ```sh
-pnpm --filter @divina/web test      # vitest: API client, sealed session, config, token form, file loading
+pnpm --filter @getdivina/web test      # vitest: API client, sealed session, config, token form, file loading
 ```
 
 End-to-end, against real Postgres and the real server (needs Node 22.18+, the repo built and an operator `DATABASE_URL`, as in the server tests). It creates a temporary database, runs the `bootstrap` script for an org and admin token, publishes the example promises, starts the server and the built app, and fetches `/promises`, `/promises/{id}` and `/settings/tokens` with and without a session:

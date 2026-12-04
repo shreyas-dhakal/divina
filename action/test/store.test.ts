@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { detect, parseUnifiedDiff } from "@divina/core";
+import { detect, parseUnifiedDiff } from "@getdivina/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixtureToken, startFixture } from "../../packages/remote-store/test/fixture-server.js";
 import { reviewPullRequest } from "../src/review.js";

@@ -1,4 +1,4 @@
-import { HostedClient, type FindingReason, type FindingRequest, type HostedClientOptions } from "@divina/remote-store";
+import { HostedClient, type FindingReason, type FindingRequest, type HostedClientOptions } from "@getdivina/remote-store";
 import type { Finding, IO } from "./commands.js";
 
 const repository = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;

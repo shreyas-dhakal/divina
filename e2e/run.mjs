@@ -19,7 +19,7 @@ const cacheDir = join(work, "cache");
 console.log(`workdir: ${work}`);
 
 const { HostedClient, HostedError } = await pkgDist("remote-store");
-const { parsePromisesMarkdown } = await importFrom("packages/cli", "@divina/spec");
+const { parsePromisesMarkdown } = await importFrom("packages/cli", "@getdivina/spec");
 const { bootstrap, issueToken } = await serverDist("bootstrap.js");
 const { WebhookNotifier, webhookTarget } = await serverDist("notify.js");
 const { Client } = await importFrom("packages/mcp", "@modelcontextprotocol/sdk/client/index.js");

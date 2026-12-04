@@ -1,4 +1,4 @@
-import { parseLiteralAnchor, type PromiseRecord } from "@divina/spec";
+import { parseLiteralAnchor, type PromiseRecord } from "@getdivina/spec";
 import { describe, expect, it } from "vitest";
 import { detect, suggestAnchors, validatePromiseRecord, type RepoReader } from "../src/index.js";
 

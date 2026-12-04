@@ -1,4 +1,4 @@
-import { globProblem, parseLiteralAnchor } from "@divina/spec";
+import { globProblem, parseLiteralAnchor } from "@getdivina/spec";
 import { compileGlob } from "./glob.js";
 import { containsWord, detect } from "./detect.js";
 import type { DiffFile, PromiseRecord } from "./index.js";

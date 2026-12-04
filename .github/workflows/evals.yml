@@ -23,5 +23,5 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @divina/evals... run build
-      - run: pnpm --filter @divina/evals run eval
+      - run: pnpm --filter @getdivina/evals... run build
+      - run: pnpm --filter @getdivina/evals run eval

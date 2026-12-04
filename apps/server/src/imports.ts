@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import {
   AnthropicModelClient, extractCandidates, RestrictedDocumentError, type ModelClient, type SourceKind,
-} from "@divina/importers";
-import type { PromiseRecord } from "@divina/spec";
+} from "@getdivina/importers";
+import type { PromiseRecord } from "@getdivina/spec";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { PoolClient, Pool } from "pg";
 import { setAuditActor } from "./audit.js";

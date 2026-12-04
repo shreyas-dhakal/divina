@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { HostedClient, HostedError, resolveConfig } from "@divina/remote-store";
-import type { PromiseRecord } from "@divina/spec";
+import { HostedClient, HostedError, resolveConfig } from "@getdivina/remote-store";
+import type { PromiseRecord } from "@getdivina/spec";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runApprovalMaintenance } from "../src/approvals.js";

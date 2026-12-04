@@ -1,5 +1,5 @@
 {
-  "name": "@divina/spec",
+  "name": "@getdivina/spec",
   "version": "0.1.0",
   "description": "Parse and validate Divina PROMISES.md files and anchor rules.",
   "keywords": [

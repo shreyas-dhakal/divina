@@ -2,9 +2,9 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runStoreConformance } from "@divina/remote-store/conformance";
-import { RemoteStore } from "@divina/remote-store";
-import { parsePromisesMarkdown, type PromiseRecord } from "@divina/spec";
+import { runStoreConformance } from "@getdivina/remote-store/conformance";
+import { RemoteStore } from "@getdivina/remote-store";
+import { parsePromisesMarkdown, type PromiseRecord } from "@getdivina/spec";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "../src/server.js";
@@ -111,7 +111,7 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
     if (cacheDir) await rm(cacheDir, { recursive: true, force: true });
   });
 
-  runStoreConformance("RemoteStore against @divina/server", (mode) => new RemoteStore({
+  runStoreConformance("RemoteStore against @getdivina/server", (mode) => new RemoteStore({
     url, org: "acme", project: "web", token: mode === "ready" ? reader : "invalid",
     cacheDir, onUnavailable: "fail",
   }));

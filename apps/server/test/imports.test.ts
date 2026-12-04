@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import type { ModelClient, ModelPrompt, OutputSchema } from "@divina/importers";
+import type { ModelClient, ModelPrompt, OutputSchema } from "@getdivina/importers";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootstrap, issueToken } from "../src/bootstrap.js";

@@ -1,5 +1,5 @@
 {
-  "name": "@divina/mcp",
+  "name": "@getdivina/mcp",
   "version": "0.1.0",
   "description": "Expose Divina promises and code-change checks to coding agents over MCP.",
   "keywords": [
@@ -43,9 +43,9 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@divina/core": "workspace:*",
-    "@divina/remote-store": "workspace:*",
-    "@divina/spec": "workspace:*",
+    "@getdivina/core": "workspace:*",
+    "@getdivina/remote-store": "workspace:*",
+    "@getdivina/spec": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.6.7"
   }

@@ -1,4 +1,4 @@
-import { parsePromisesMarkdown, validatePromiseRecord, type Anchors, type PromiseRecord } from "@divina/spec";
+import { parsePromisesMarkdown, validatePromiseRecord, type Anchors, type PromiseRecord } from "@getdivina/spec";
 import { isObject, mediaType } from "./hosted-http.js";
 
 type Decoder<T> = (value: unknown) => T;

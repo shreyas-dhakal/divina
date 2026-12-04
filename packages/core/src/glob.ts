@@ -1,4 +1,4 @@
-import { globProblem, pathMatchable } from "@divina/spec";
+import { globProblem, pathMatchable } from "@getdivina/spec";
 import picomatch from "picomatch";
 
 export interface GlobOptions {
@@ -10,7 +10,7 @@ export interface GlobOptions {
 }
 
 /**
- * picomatch with the limits from `@divina/spec` (see `globProblem`): a glob
+ * picomatch with the limits from `@getdivina/spec` (see `globProblem`): a glob
  * that could make matching super-linear throws, and paths that are not
  * plausible file paths (a segment over 255 characters, or over 4096 in all)
  * never match. Validated records cannot carry such globs, so the throw only

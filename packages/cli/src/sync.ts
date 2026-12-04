@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { HostedClient, HostedError, type DivinaConfig } from "@divina/remote-store";
+import { HostedClient, HostedError, type DivinaConfig } from "@getdivina/remote-store";
 import type { IO } from "./commands.js";
 import { parseMarkdown } from "./anchor-editor.js";
 import { businessFields, fingerprintRecord, mergeSyncMarkdown, syncSnapshot, type PromiseFingerprint } from "./sync-merge.js";

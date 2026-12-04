@@ -12,8 +12,8 @@ import {
   type Match,
   type PromiseRecord,
   type PromiseStore,
-} from "@divina/core";
-import { createStore, resolveConfig, type DivinaConfig, type StoreFlags } from "@divina/remote-store";
+} from "@getdivina/core";
+import { createStore, resolveConfig, type DivinaConfig, type StoreFlags } from "@getdivina/remote-store";
 import { runAnchors } from "./anchors.js";
 import { reportCheck } from "./report.js";
 import { runSync } from "./sync.js";

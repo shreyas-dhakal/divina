@@ -5,11 +5,11 @@ import {
   type Match,
   type PromiseRecord,
   type PromiseStore,
-} from "@divina/core";
-import type { Anchors } from "@divina/spec";
+} from "@getdivina/core";
+import type { Anchors } from "@getdivina/spec";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import type { HostedClient } from "@divina/remote-store";
+import type { HostedClient } from "@getdivina/remote-store";
 import { z } from "zod";
 import { registerHostedTools } from "./hosted.js";
 import { scanAnchors } from "./suggest.js";

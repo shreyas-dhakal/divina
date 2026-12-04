@@ -1,5 +1,5 @@
-import type { Detect, ParseUnifiedDiff, PromiseStore, PromisesForFiles } from "@divina/core";
-import type { PromiseRecord } from "@divina/spec";
+import type { Detect, ParseUnifiedDiff, PromiseStore, PromisesForFiles } from "@getdivina/core";
+import type { PromiseRecord } from "@getdivina/spec";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +10,7 @@ const core = vi.hoisted(() => ({
   parseUnifiedDiff: vi.fn<ParseUnifiedDiff>(),
   promisesForFiles: vi.fn<PromisesForFiles>(),
 }));
-vi.mock("@divina/core", () => core);
+vi.mock("@getdivina/core", () => core);
 
 const refund: PromiseRecord = {
   id: "annual-refunds",

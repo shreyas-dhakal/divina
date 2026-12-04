@@ -1,4 +1,4 @@
-# @divina/importers
+# @getdivina/importers
 
 **Private, `AGPL-3.0-only`, not published.** Server-side library that turns source documents into **candidate** promises for a human to confirm. It is the one place in Divina where a model may be used (see `docs/hosted/design.md` sections 4 and 4.3). The open-source core (spec, core, mcp, cli, action, remote-store) never uses a model and does not depend on this package.
 
@@ -44,8 +44,8 @@ SourceDocument -> chunkDocument -> ModelClient.complete(prompt, schema) -> guard
 `fixtures/` holds five synthetic documents (terms of service, SLA, DPA, support policy, sales-call transcript) with 23 hand-labelled expected clauses in `labels.json`. A candidate matches a label when their spans overlap by at least half of the shorter one. Recall = labelled clauses found; precision = candidates that matched a distinct label.
 
 ```sh
-pnpm --filter @divina/importers eval                       # fake client, safe in CI
-pnpm --filter @divina/importers eval -- --out fixtures/results/fake-client.txt
+pnpm --filter @getdivina/importers eval                       # fake client, safe in CI
+pnpm --filter @getdivina/importers eval -- --out fixtures/results/fake-client.txt
 ```
 
 **The committed result, `fixtures/results/fake-client.txt`, comes from the FAKE client**, which replays hand-written replies in `fixtures/recorded/recorded.json` that were deliberately made imperfect. It exercises the harness. **It says nothing about how accurate any real model is.** No real-model number has been measured for this package.
@@ -55,7 +55,7 @@ To measure a real model (never in CI; the script refuses if `CI` is set; this sp
 ```sh
 export ANTHROPIC_API_KEY=...            # never commit it
 export DIVINA_IMPORT_MODEL=claude-sonnet-5-5   # optional
-pnpm --filter @divina/importers eval -- --client anthropic
+pnpm --filter @getdivina/importers eval -- --client anthropic
 ```
 
 Five short documents are too few for a stable number. Treat the output as a smoke measurement and grow the fixtures before quoting it.

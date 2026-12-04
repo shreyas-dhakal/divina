@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { open, rename, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { createFsRepoReader, DEFAULT_PROMISES_PATH, suggestAnchors, type AnchorSuggestion } from "@divina/core";
+import { createFsRepoReader, DEFAULT_PROMISES_PATH, suggestAnchors, type AnchorSuggestion } from "@getdivina/core";
 import { anchorLists, mergeAnchors, parseMarkdown } from "./anchor-editor.js";
 import type { IO } from "./commands.js";
 

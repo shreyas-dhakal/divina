@@ -1,6 +1,6 @@
 import { relative } from "node:path";
-import type { PromiseStore } from "@divina/core";
-import { createStore, HostedClient, RemoteStore, resolveConfig } from "@divina/remote-store";
+import type { PromiseStore } from "@getdivina/core";
+import { createStore, HostedClient, RemoteStore, resolveConfig } from "@getdivina/remote-store";
 
 /**
  * Builds the store from flags-free settings (env + divina.json) and a short,

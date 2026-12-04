@@ -30,7 +30,7 @@ Divina connects published customer and regulatory commitments to the code a deve
 | Decision | What it determines |
 | --- | --- |
 | Contributor terms | The server licence is **decided: AGPL-3.0-only** for `apps/server`, `packages/importers` and `apps/web` (the open-source core stays MIT). Still open: a CLA or DCO before accepting outside contributions to the AGPL parts, if you want to keep the option to relicense or offer a commercial licence later. |
-| npm organisation and authentication | Confirm who owns the `@divina` org, who can publish, and how the release workflow gets `NPM_TOKEN`. |
+| npm organisation and authentication | Confirm who owns the `@getdivina` org, who can publish, and how the release workflow gets `NPM_TOKEN`. |
 | First buyer | Use [pilot discovery](docs/gtm/discovery-interview.md) to learn whether engineering, product, compliance or customer success controls the first budget. |
 | First source | Ask partners which commitments matter most. The starting hypothesis is public policies and contracts, with CSV account intake when needed. |
 | Real-model eval | Choose the approved provider, model, fixtures and budget, and decide what document data may be sent. |

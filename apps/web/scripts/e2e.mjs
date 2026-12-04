@@ -56,7 +56,7 @@ try {
   const serverUrl = `http://127.0.0.1:${serverPort}`
   await until(`${serverUrl}/healthz`)
 
-  const { parsePromisesMarkdown } = await import("@divina/spec")
+  const { parsePromisesMarkdown } = await import("@getdivina/spec")
   const { promises } = parsePromisesMarkdown(await readFile(new URL("../../../examples/PROMISES.md", import.meta.url), "utf8"))
   for (const p of promises) {
     const r = await fetch(`${serverUrl}/v1/orgs/acme/projects/web/promises`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(p) })

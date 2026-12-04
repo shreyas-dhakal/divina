@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LocalStore } from "@divina/core";
+import { LocalStore } from "@getdivina/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runStoreConformance } from "../src/conformance.js";
 import { createStore, RemoteStore, resolveConfig } from "../src/index.js";

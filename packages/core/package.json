@@ -1,5 +1,5 @@
 {
-  "name": "@divina/core",
+  "name": "@getdivina/core",
   "version": "0.1.0",
   "description": "Match code changes to promises using a deterministic detector and local promise store.",
   "keywords": [
@@ -39,7 +39,7 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@divina/spec": "workspace:*",
+    "@getdivina/spec": "workspace:*",
     "picomatch": "^4.0.7"
   },
   "devDependencies": {

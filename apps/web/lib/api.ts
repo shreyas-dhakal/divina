@@ -1,4 +1,4 @@
-import type { PromiseRecord } from "@divina/spec"
+import type { PromiseRecord } from "@getdivina/spec"
 
 /** Fields the server adds to a PromiseRecord (design 1.4). Clients may ignore them. */
 export interface PromiseMeta {

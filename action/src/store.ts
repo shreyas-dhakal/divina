@@ -1,5 +1,5 @@
-import type { PromiseStore } from "@divina/core";
-import { createStore, RemoteStore, resolveConfig, type HostedClientOptions, type StoreFlags } from "@divina/remote-store";
+import type { PromiseStore } from "@getdivina/core";
+import { createStore, RemoteStore, resolveConfig, type HostedClientOptions, type StoreFlags } from "@getdivina/remote-store";
 
 /** A store plus, for the hosted store, what the report must say about where promises came from. */
 export interface StoreHandle {

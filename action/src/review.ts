@@ -1,4 +1,4 @@
-import type { Detect, ParseUnifiedDiff } from "@divina/core";
+import type { Detect, ParseUnifiedDiff } from "@getdivina/core";
 import type { StoreHandle } from "./store.js";
 import { describeFailure, enrich, lookupExceptions, type HostedContext, type HostedOptions } from "./hosted.js";
 import { applyExceptions, createReport, isEnforcedBlocking, renderComment, type ReviewReport } from "./report.js";

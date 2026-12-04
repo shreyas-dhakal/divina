@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { HostedError, type HostedClient, type Impact } from "@divina/remote-store";
+import { HostedError, type HostedClient, type Impact } from "@getdivina/remote-store";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -48,7 +48,7 @@ export function describeError(error: unknown, scope: string): string {
   const { status, code } = error;
   if (status === 0 && (code === "network_error" || code === "timeout")) return unreachable;
   if (status === 0) return `Request not sent: ${error.message}`;
-  if (code === "invalid_response") return "Hosted Divina returned a response this client cannot read. Update @divina/mcp.";
+  if (code === "invalid_response") return "Hosted Divina returned a response this client cannot read. Update @getdivina/mcp.";
   if (status === 401) return "Hosted Divina rejected the token (401). Ask the human to check DIVINA_TOKEN.";
   if (status === 403) return `The token is not allowed to do this (403). It needs the ${scope} scope for this project.`;
   if (status === 404) return "Not found (404). Check the promise or approval ID and that DIVINA_PROJECT is correct.";

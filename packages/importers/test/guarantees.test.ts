@@ -1,4 +1,4 @@
-import { validatePromiseRecord } from "@divina/spec";
+import { validatePromiseRecord } from "@getdivina/spec";
 import { describe, expect, it } from "vitest";
 import { AnthropicModelClient } from "../src/anthropic.js";
 import { extractCandidates, RestrictedDocumentError, toPromiseRecord } from "../src/extract.js";
