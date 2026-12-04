@@ -117,17 +117,29 @@ The detector runs on developer machines or CI. The Divina API receives promise r
 - Review identity and token scopes, configure token expiry and rotation, and restrict outbound connections. The database and shared application networks are internal. The API also joins an egress network for configured outbound HTTPS webhooks and document fetches. Restrict outbound destinations using your host or network policy.
 - Monitor health, migration failures, backup success, certificate renewal and access logs. Keep bodies, tokens and sensitive decision summaries out of logs. Rehearse recovery before production use.
 
-Divina does not claim SOC 2 Type I or Type II. Server licensing remains undecided.
+Divina does not claim SOC 2 Type I or Type II. The server, importers and web app are licensed AGPL-3.0-only (see the repository README).
 
 ## Verified on
 
-Local macOS (Node 26.12.0, pnpm 12.25.1, Docker CLI 29.8.1, Docker Compose 5.5.1). **The Docker daemon was not reachable** (`docker info`: cannot connect to `/var/run/docker.sock`), and it was left stopped on purpose.
+Local macOS on Apple Silicon (arm64), Docker 29.5.2 and Compose 5.5.1 against a Colima VM (Ubuntu 24.04, 4 CPUs, 5.8 GiB, `vz`). Run on 2026-12-04 with throwaway secrets that were deleted afterwards.
 
-Ran:
+Ran, and passed:
 
-- `docker compose config` with throwaway values for every required variable, with and without `--profile proxy`: renders with no warnings, shows `DIVINA_TRUST_PROXY=172.29.80.10`, the key on the server service only, and cookies secure. With `DIVINA_WEBHOOK_ENCRYPTION_KEY` removed, `config` fails with the `:?` message.
-- The server's `webhookEncryptionKey` against a key made by the documented command (accepted, 32 bytes) and against `openssl rand -hex 32` (rejected).
-- Fastify with `trustProxy: ["172.29.80.10"]` through `inject`: a request from that peer takes the forwarded address; the same header from any other peer is ignored.
-- `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm typecheck` and `pnpm test` from the repo root: pass. No `DATABASE_URL` was set, so the Postgres-backed server tests (including the packaged migration test) were skipped.
+- `docker compose config` with and without `--profile proxy`: renders with no warnings. With `DIVINA_WEBHOOK_ENCRYPTION_KEY` removed it fails with the `:?` message.
+- `docker compose build server web`: both images built on the first attempt (about 410 MB and 404 MB). Both run as the non-root `node` user and define a healthcheck.
+- `docker compose up -d --no-build --wait` (private stack): `migrate` exits 0, `postgres`, `server` and `web` report healthy. Only the proxy publishes host ports; Postgres, the server and the web app have no host mapping.
+- The documented bootstrap command (`node dist/bootstrap.js acme web ...`) issued an org, a project and a token. Against the running API: `/healthz` 200; a missing token and a bad token both 401; publishing a promise 201; reading it back and exporting it 200. The API sends `X-Content-Type-Options: nosniff` and none of `X-Powered-By`, `Server` or a version header.
+- `--profile proxy` (Caddy, `DIVINA_DOMAIN=localhost`, Caddy's internal CA): healthy; HTTP redirects to HTTPS with 308; `/healthz` and the web catalogue (`/promises`) work through the proxy. The response carries HSTS, a restrictive Content-Security-Policy on the API, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and a Permissions-Policy, with the `Server` header removed. Caddy loaded the shipped Caddyfile without error.
+- Rate limiting and `X-Forwarded-For`: 1,100 bad-token requests through Caddy, each with a different forged `X-Forwarded-For`, returned 401 for the first 900 and 429 from request 901. The same burst sent straight to the server from the web container (not the trusted proxy address) behaved identically. So a forged header is ignored both through the proxy and from an untrusted peer, and the limit applies to the real client address. While a bucket is spent, a legitimate token from the same address also gets 429 until the window rolls over: this is per-address limiting, and clients behind one NAT share a bucket.
+- Backup and restore: `backup.sh` produced a 180 KB archive (mode 600). `restore.sh` restored it into a second project with its own empty volume. Row counts matched the original exactly (1 promise, 1 revision, 4 audit events, 1 token, 10 migrations), the promise content survived, and `verify_audit_chain` returned true on both the original and the restored copy.
+- Teardown with `docker compose down -v` left no containers or volumes behind.
+- Host-side, from before: the key-format checks against the server's `webhookEncryptionKey`, and `trustProxy` through Fastify's `inject`.
 
-Not verified (needs a daemon): both image builds, the boot, the Caddyfile (Caddy was not available to run `caddy validate`, so its syntax, `defer` header behaviour and that Caddy overwrites an inbound `X-Forwarded-For` are unchecked), `/healthz` through the proxy, bootstrap and promises through the proxy, per-client rate-limit buckets and spoofed-header behaviour end to end, the Docker backup and restore scripts, `init-postgres.sh` and the migrations in this change set. shellcheck and hadolint are not installed.
+Not verified:
+
+- TLS with a real domain and a public certificate (ACME). The run used `localhost` and Caddy's internal CA.
+- amd64 images. Only arm64 was built.
+- The upgrade procedure, and the maintenance and webhook delivery timers running in the container over time.
+- Live webhook delivery to a real receiver (the SSRF guard forbids local targets).
+- Behaviour under load, and image vulnerability scanning.
+- `shellcheck` and `hadolint` are not installed.

@@ -20,7 +20,7 @@ Divina connects published customer and regulatory commitments to the code a deve
 
 | Item | Remaining evidence |
 | --- | --- |
-| Self-hosting | Build the images, boot Compose with a Docker daemon, and verify HTTPS proxy routing, migrations, grants and maintenance in the actual stack. [Bundle checks so far](infra/README.md#verified-on) |
+| Self-hosting | Images build and the Compose stack boots and passes the checks in [infra/README.md](infra/README.md#verified-on) (arm64, localhost TLS). Remaining: a real domain with a public certificate, amd64 images, the upgrade procedure and live webhook delivery. |
 | Webhooks | Deliver to a live HTTPS receiver and verify signature, replay handling and retry behavior. |
 | Extraction | Evaluate with a real model on approved fixtures. Record per-source precision, recall, missed and unconverted clauses and run settings. The recorded-response harness tests the pipeline. [Importer evaluation](packages/importers/README.md#evaluation) |
 | Release | Run the GitHub release dry run and then a real npm publication once the owner configures the namespace and credentials. Packages are currently used from source. |
@@ -34,7 +34,7 @@ Divina connects published customer and regulatory commitments to the code a deve
 | First buyer | Use [pilot discovery](docs/gtm/discovery-interview.md) to learn whether engineering, product, compliance or customer success controls the first budget. |
 | First source | Ask partners which commitments matter most. The starting hypothesis is public policies and contracts, with CSV account intake when needed. |
 | Real-model eval | Choose the approved provider, model, fixtures and budget, and decide what document data may be sent. |
-| Docker verification | Choose a Docker-capable host or CI runner for the image and Compose checks. |
+| Docker verification, remaining | Done on a local Colima VM. Still worth doing on a real host or CI runner: amd64 images, a real domain and certificate, and live webhook delivery. |
 | Web screenshots and SSO | Decide which catalogue and token flows to capture with synthetic data. Choose the identity provider and the path from interim token sign-in to human sessions for operator writes. |
 
 ## Known debt and next work
