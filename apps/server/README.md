@@ -144,16 +144,16 @@ grant update (response) on check_idempotency_keys to divina_app;
   "verdict": "Check whether the annual refund terms still apply.",
   "matches": [{
     "promiseId": "refund-window-annual",
-    "reasons": [{"kind": "file", "path": "src/refunds.ts", "anchor": "**/refunds.ts", "excerpt": "[redacted]"}]
+    "reasons": [{"kind": "file", "path": "src/refunds.ts", "anchor": "**/refunds.ts"}]
   }]
 }
 ```
 
 Send `repo` as `owner/name` and at least one of `prRef`, `ref`, or `headSha`. Use `action`, `agent`, or `cli` for `via` and `ok`, `info`, `review`, or `block` for the reported `severity`. The server derives `reportedBy` from the authenticated bearer as `token:<uuid>`. A finding records a client outcome. It has no effect on merge enforcement.
 
-Finding requests use JSON and are capped at 64 KiB. Each request supports up to 100 distinct project promise IDs and up to 20 reasons per match. Reason kinds are `file`, `symbol`, `key`, and `literal`. To omit paths and anchors, send an empty `reasons` array. Text fields are single-line UTF-8. The limits are 256 bytes for `repo`, `ref`, and `anchor`, 280 for `prRef`, 512 for `path`, 120 for the optional `excerpt`, and 2,048 for the optional `verdict`. A commit SHA is 40 or 64 hexadecimal characters.
+Finding requests use JSON and are capped at 64 KiB. Each request supports up to 100 distinct project promise IDs and up to 20 reasons per match. Reason kinds are `file`, `symbol`, `key`, and `literal`. To omit paths and anchors, send an empty `reasons` array. Text fields are single-line UTF-8. The limits are 256 bytes for `repo`, `ref`, and `anchor`, 280 for `prRef`, 512 for `path`, and 2,048 for the optional `verdict`. A commit SHA is 40 or 64 hexadecimal characters.
 
-Send only detector metadata. If you include an excerpt, redact source content on the client and truncate the remaining line to 120 bytes. Describe verdicts in business terms. The server rejects unknown fields at every nesting level, including `diff`, `patch`, and `files`, and rejects oversized text. Clients must display verdicts and reason text as plain text and escape them for the destination. They are untrusted strings carried in JSON.
+Send only detector metadata and describe verdicts in business terms. The server rejects unknown fields at every nesting level, including `diff`, `patch`, and `files`, and rejects oversized text. Existing clients can still submit a valid legacy `excerpt` of up to 120 UTF-8 bytes for request compatibility. New writes discard it and all raw finding responses omit it, including reads of existing findings and idempotent replays. Old stored excerpts remain subject to database retention. Clients must display verdicts and reason text as plain text and escape them for the destination.
 
 A finding contains the submitted fields, `id`, `reportedBy`, `createdAt`, and `approvalState` (an array of linked `{ id, status }` records). Unset optional finding fields are `null`. Matches are sorted by promise ID and include the published `promiseRev` selected when the server accepted the report. The response includes the `impact` snapshot only with `impact:read` and applies the project's current exposure policy on every read. For each token and project, a repeated `Idempotency-Key` with the same report yields the original finding ID and its current representation. A different report under the same key returns `409`.
 
@@ -277,7 +277,21 @@ When a route has a webhook, the server queues `requested` and `decided` events. 
 
 `X-Divina-Signature` uses `t=<unix-seconds>,v1=<hex>`. The hex value is HMAC-SHA256 over `t.deliveryId.body`, using the exact body bytes and the ID from `X-Divina-Delivery`. See [Hardening](#hardening) for receiver verification and deduplication. Automated tests cover signing and delivery with controlled transports.
 
-Audit events are appended transactionally for approval lifecycle changes, votes, routing, delivery attempts, and token and promise writes. Each export row includes `hash` and `prevHash` as hex strings plus the exact `canonical` JSON string used to hash the row. Compute SHA-256 over the previous hash's decoded bytes (empty for the first event), followed by UTF-8 bytes of `canonical`. Sequence numbers are global and may have gaps. The server also compares the final row to the independently stored org checkpoint to detect a missing tail. The database blocks update, delete and truncate for the runtime role. The owner can rewrite the rows and their checkpoint, so external tamper evidence remains open.
+Audit events are appended transactionally for approval lifecycle changes, votes, routing, delivery attempts, and token and promise writes. Each export row includes `hash` and `prevHash` as hex strings plus the exact `canonical` JSON string used to hash the row. Compute SHA-256 over the previous hash's decoded bytes (empty for the first event), followed by UTF-8 bytes of `canonical`. Sequence numbers are global and may have gaps. The server also compares the final row to the head stored in Postgres to detect a missing tail. The database blocks update, delete and truncate for the runtime role.
+
+### External audit checkpoints
+
+Run the optional checkpoint command from an operator-controlled job independent of the database owner. Set `DATABASE_URL` to a connection with `SELECT` on `audit_events` and `audit_heads` under the audit tenant policy. The packaged runtime role already has these reads. Set `DIVINA_AUDIT_CHECKPOINT_KEY` to a separate 32-byte key in unpadded base64url from your secret manager. Keep the key out of Postgres, its backups, and the HTTP server's environment. From a built checkout, supply the organization's UUID from trusted deployment configuration.
+
+```sh
+node apps/server/dist/audit-checkpoint.js create "$ORG_UUID" --file "$CHECKPOINT_PATH"
+node apps/server/dist/audit-checkpoint.js verify "$ORG_UUID" "$CHECKPOINT_PATH"
+node apps/server/dist/audit-checkpoint.js create "$ORG_UUID" --previous "$CHECKPOINT_PATH" --file "$NEXT_CHECKPOINT_PATH"
+```
+
+`create` recomputes the chain and signs its current head with HMAC-SHA256 over the format version, org UUID, sequence and hash. Omit `--file` to send one JSON record to stdout for an external collector. The file option creates a new mode-0600 file and refuses to overwrite one. Store checkpoints off-host with retention and access controls that exclude the database owner. Use a separate key per deployment and retain earlier keys securely for verification after rotation.
+
+`verify` authenticates the checkpoint, checks that the signed event still occurs at its recorded sequence, and recomputes the current chain in a consistent database snapshot. It exits nonzero on failure and permits valid appends after the saved event. For each subsequent capture with the same key, pass the latest independently retained checkpoint using `--previous` so the command verifies the saved prefix in the same snapshot it signs. A checkpoint protects the prefix through its recorded sequence. Edits after that sequence can escape detection until a later trusted checkpoint covers them. The HTTP verification route checks the in-database chain only.
 
 ## Document import (M4)
 
@@ -389,7 +403,7 @@ The packaged deployment and integration fixtures take their runtime grants from 
 
 The server applies per-process, one-minute limits of 900 requests per remote address and 6,000 requests per organization selector before authentication. A rejected request returns `429` with `Retry-After`. By default the address comes from the socket. Set `DIVINA_TRUST_PROXY` to a comma-separated list of trusted proxy IP addresses or CIDR ranges only when those proxies control the forwarding headers.
 
-Finding reason `excerpt` is optional, untrusted detector context. Send only redacted text. The server accepts one line of up to 120 UTF-8 bytes, trims surrounding whitespace, and rejects control characters, code fences, and diff headers or hunks. Do not send source or changed lines.
+A direct promise revision affects every project linked to the promise. The write requires the credential to cover every linked project or be org-wide. A token can still replace anchors within its own project using the existing anchor scopes.
 
 Runtime PostgreSQL timeouts default to 10 seconds per statement and 15 seconds idle in a transaction. Override with positive millisecond values in `DIVINA_DB_STATEMENT_TIMEOUT_MS` and `DIVINA_DB_IDLE_TRANSACTION_TIMEOUT_MS`. Webhook delivery runs outside the claim and result transactions. A 30-second claim lease lets another worker recover an interrupted delivery. Receivers should deduplicate by `x-divina-delivery`.
 
