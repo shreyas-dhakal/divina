@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import { databaseCode, runtimeTimeouts } from "./db.js";
+import { readGitHubOidcConfig } from "./github-oidc.js";
 import { buildServer } from "./server.js";
 
 const connectionString = process.env.DATABASE_URL;
@@ -14,7 +15,8 @@ if (!connectionString || !Number.isInteger(port) || port < 1 || port > 65_535) {
   });
   let app: Awaited<ReturnType<typeof buildServer>> | undefined;
   try {
-    app = await buildServer(pool);
+    const githubOidc = readGitHubOidcConfig(process.env.DIVINA_GITHUB_OIDC_AUDIENCE, process.env.DIVINA_GITHUB_OIDC_MAPPINGS);
+    app = await buildServer(pool, githubOidc ? { githubOidc: { config: githubOidc } } : undefined);
     await app.listen({ port, host: process.env.HOST ?? "127.0.0.1" });
     const shutdown = async () => {
       try {
@@ -28,7 +30,7 @@ if (!connectionString || !Number.isInteger(port) || port < 1 || port > 65_535) {
     process.once("SIGTERM", shutdown);
     process.once("SIGINT", shutdown);
   } catch (error) {
-    const message = error instanceof Error && error.message.startsWith("DATABASE_URL")
+    const message = error instanceof Error && /^(DATABASE_URL|Set DIVINA_GITHUB_OIDC_AUDIENCE)/.test(error.message)
       ? error.message : "Could not start the Divina server";
     console.error(JSON.stringify({ event: "startup_failed", message, code: databaseCode(error) }));
     await app?.close();

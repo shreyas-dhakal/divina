@@ -355,6 +355,10 @@ grant update (state, proposed, edited_by, resolved_by_actor, resolved_at, result
 ```
 
 Migration `0040_import_pipeline.sql` extends `source_documents`, `imports` and `import_candidates` and adds `import_unconverted`, all with the tenant RLS policy.
+## GitHub Actions OIDC
+
+Configure `DIVINA_GITHUB_OIDC_AUDIENCE` and `DIVINA_GITHUB_OIDC_MAPPINGS` to enable `POST /v1/orgs/{org}/projects/{project}/auth/github-oidc`. The exchange verifies the GitHub JWT against cached issuer keys and checks the repository, ref, workflow, event and project mapping. It creates a five-minute project token with the mapped CI scopes. Deployments with both settings unset leave the route disabled. [Operator setup and protocol](../../docs/hosted/github-oidc.md)
+
 ## Token management
 
 Used by the web app's Settings > Tokens screen. Routes are under `/v1/orgs/{org}/tokens` and require a bearer token with the `admin` scope. The org comes from the token; the slug in the path must match it. Responses are `Cache-Control: no-store`.
