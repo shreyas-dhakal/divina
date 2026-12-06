@@ -18,26 +18,28 @@ Divina connects published customer and regulatory commitments to the code a deve
 - Disposable Git repo checked with the built CLI: init, validate, suggest/apply anchors, local check, enforced exit 1, then pull/status/push and finding reporting against the local hosted API. Both MCP tool lists were read over stdio. The built web app was exercised over HTTP against that API with a sealed session and in local preview.
 - Webhook and document extraction automated tests use controlled transports or recorded model responses. [Detector benchmark](packages/evals/REPORT.md) scores synthetic fixtures.
 - The [Compose k6 baseline](e2e/load/README.md#local-baseline) completed 483 timed requests on arm64 Colima with zero failures or dropped iterations. PostgreSQL had one requested webhook job per approval.
+- Self-hosted backup, migration and rollback rehearsed in disposable arm64 Compose projects with synthetic data and retagged copies of the same local application images. [Rehearsal scope](infra/README.md#verified-on)
 
 ## Built, verification pending
 
 | Item | Remaining evidence |
 | --- | --- |
-| Self-hosting | Images build and the Compose stack boots and passes the checks in [infra/README.md](infra/README.md#verified-on) (arm64, localhost TLS). Remaining: a real domain with a public certificate, amd64 images, the upgrade procedure and live webhook delivery. |
+| Self-hosting | The Compose stack passed the checks in [infra/README.md](infra/README.md#verified-on) (arm64, localhost TLS). CI builds the server and web images on native amd64 and arm64 runners without publishing them. The [upgrade runbook](infra/README.md#upgrade) covers staging images, backup, migration and rollback. Remaining: deployment verification on amd64, an upgrade between distinct releases on a self-hosted installation, a public certificate and live webhook delivery. |
 | Webhooks | Deliver to a live HTTPS receiver and verify signature, replay handling and retry behavior. |
 | Deployment load testing | The [Compose k6 harness](e2e/load/README.md) exercises sync, promise reads, webhook enqueue and finding reports with synthetic data. Larger catalogues, sustained traffic and multiple tenants still need measurement. |
 | Extraction | Evaluate with a real model on approved fixtures. Record per-source precision, recall, missed and unconverted clauses and run settings. The recorded-response harness tests the pipeline. [Importer evaluation](packages/importers/README.md#evaluation) |
+| Extraction | Evaluate with a real model on approved fixtures. Record per-source precision, recall, missed and unconverted clauses and run settings. The recorded-response harness tests the pipeline. A budgeted runner (`eval:real`: approved-fixtures directory, hard token/cost cap, dry run, Markdown+JSON report) is built and tested with recorded responses only; it has not been run against a real model. [Importer evaluation](packages/importers/README.md#evaluation) |
 
 ## Open owner decisions
 
 | Decision | What it determines |
 | --- | --- |
-| Contributor terms | The server licence is **decided: AGPL-3.0-only** for `apps/server`, `packages/importers` and `apps/web` (the open-source core stays MIT). Still open: a CLA or DCO before accepting outside contributions to the AGPL parts, if you want to keep the option to relicense or offer a commercial licence later. |
+| Contributor terms | The server licence is **decided: AGPL-3.0-only** for `apps/server`, `packages/importers` and `apps/web` (the open-source core stays MIT). **Proposed, pending owner confirmation: DCO** sign-off for outside contributions to the AGPL parts, implemented in [CONTRIBUTING.md](CONTRIBUTING.md#developer-certificate-of-origin-dco), the PR template and a DCO check workflow. No CLA is decided. A DCO does not give the right to relicense outside contributions, so the owner must still decide whether to keep the option to relicense or offer a commercial licence later (which would need a CLA). |
 | npm authentication | **Decided for now.** The `getdivina` npm org exists and is owned by the project owner. The release workflow stages with a stage-only token, so nothing goes live without a 2FA approval. npm is removing direct-publish granular tokens in January 2027, so staging is the supported path. Still open: trusted publishing (OIDC from GitHub Actions) as a possible next step. It needs the package to exist first, which is now true. |
 | First buyer | Use [pilot discovery](docs/gtm/discovery-interview.md) to learn whether engineering, product, compliance or customer success controls the first budget. |
 | First source | Ask partners which commitments matter most. The starting hypothesis is public policies and contracts, with CSV account intake when needed. |
 | Real-model eval | Choose the approved provider, model, fixtures and budget, and decide what document data may be sent. |
-| Docker verification, remaining | Done on a local Colima VM. Still worth doing on a real host or CI runner: amd64 images, a real domain and certificate, and live webhook delivery. |
+| Docker verification, remaining | Initial runtime checks ran on a local arm64 Colima VM. Still open: amd64 runtime checks, a release-to-release upgrade on a self-hosted installation, a public certificate and live webhook delivery. |
 | Web screenshots and SSO | Decide which catalogue and token flows to capture with synthetic data. Choose the identity provider and the path from interim token sign-in to human sessions for operator writes. |
 
 ## Known debt and next work

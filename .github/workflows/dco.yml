@@ -1,0 +1,46 @@
+name: DCO
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check Signed-off-by trailers
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          case "$PR_AUTHOR" in
+            dependabot\[bot\]|github-actions\[bot\]) echo "Bot PR: DCO not required."; exit 0 ;;
+          esac
+          # The sign-off is required only when the PR touches the AGPL parts.
+          if ! git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -qE '^(apps/server|packages/importers|apps/web)/'; then
+            echo "No AGPL paths changed (apps/server, packages/importers, apps/web): DCO not required."
+            exit 0
+          fi
+          fail=0
+          for sha in $(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA"); do
+            name=$(git log -1 --format=%an "$sha")
+            email=$(git log -1 --format=%ae "$sha")
+            if git log -1 --format=%B "$sha" | grep -qiF "Signed-off-by: $name <$email>"; then
+              echo "ok   $sha"
+            else
+              echo "::error::Commit $sha is missing 'Signed-off-by: $name <$email>'"
+              fail=1
+            fi
+          done
+          if [ "$fail" -ne 0 ]; then
+            echo "Sign off each commit with 'git commit -s'. To fix existing commits: 'git rebase --signoff origin/main' then force-push. See CONTRIBUTING.md#developer-certificate-of-origin-dco."
+            exit 1
+          fi
