@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractCandidates } from "../extract.js";
 import type { ModelClient } from "../model.js";
-import type { SourceDocument, SourceKind, Sensitivity } from "../types.js";
+import type { ExtractionResult, SourceDocument, SourceKind, Sensitivity } from "../types.js";
 
 export const FIXTURES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../fixtures");
 
@@ -35,6 +35,10 @@ export interface DocScore {
   precision: number;
   rejected: number;
   unconverted: number;
+  /** Expected clauses no candidate matched. */
+  missed: string[];
+  /** Clauses the model flagged as commitments it could not structure. */
+  unconvertedClauses: { quote: string; reason: string }[];
 }
 
 export interface EvalReport {
@@ -43,7 +47,7 @@ export interface EvalReport {
   overall: { expected: number; candidates: number; truePositives: number; recall: number; precision: number };
 }
 
-const ratio = (a: number, b: number) => (b === 0 ? 1 : a / b);
+export const ratio = (a: number, b: number) => (b === 0 ? 1 : a / b);
 
 /** Two spans match when they overlap by at least half of the shorter one. */
 function overlaps(a: [number, number], b: [number, number]): boolean {
@@ -52,43 +56,51 @@ function overlaps(a: [number, number], b: [number, number]): boolean {
 }
 
 /**
+ * Score one document's extraction against its hand labels.
  * Recall = expected clauses matched by some candidate / expected clauses.
  * Precision = candidates that matched a not-yet-matched expected clause / candidates.
  * A second candidate on the same clause counts against precision. Rejected (hallucinated) candidates never
  * reach the candidate list, so they affect neither number but are reported.
  */
+export function scoreDocument(doc: SourceDocument, expected: string[], res: ExtractionResult): DocScore {
+  const spans = expected.map((q) => {
+    const i = doc.text.indexOf(q);
+    if (i < 0) throw new Error(`label for ${doc.id} not in document: ${q.slice(0, 40)}`);
+    return [i, i + q.length] as [number, number];
+  });
+  const matched = new Set<number>();
+  let tp = 0;
+  for (const c of res.candidates) {
+    const k = spans.findIndex((s, i) => !matched.has(i) && overlaps([c.quoteLocation.start, c.quoteLocation.end], s));
+    if (k >= 0) {
+      matched.add(k);
+      tp++;
+    }
+  }
+  return {
+    documentId: doc.id,
+    expected: expected.length,
+    candidates: res.candidates.length,
+    truePositives: tp,
+    recall: ratio(tp, expected.length),
+    precision: ratio(tp, res.candidates.length),
+    rejected: res.rejected.length,
+    unconverted: res.unconverted.length,
+    missed: expected.filter((_, i) => !matched.has(i)),
+    unconvertedClauses: res.unconverted.map((u) => ({ quote: u.quote, reason: u.reason })),
+  };
+}
+
+export function overallOf(scores: DocScore[]): EvalReport["overall"] {
+  let E = 0, C = 0, T = 0;
+  for (const d of scores) { E += d.expected; C += d.candidates; T += d.truePositives; }
+  return { expected: E, candidates: C, truePositives: T, recall: ratio(T, E), precision: ratio(T, C) };
+}
+
 export async function runEval(client: ModelClient, docs = loadLabelled()): Promise<EvalReport> {
   const perDocument: DocScore[] = [];
-  let E = 0, C = 0, T = 0;
-  for (const { doc, expected } of docs) {
-    const res = await extractCandidates(doc, client);
-    const spans = expected.map((q) => {
-      const i = doc.text.indexOf(q);
-      if (i < 0) throw new Error(`label for ${doc.id} not in document: ${q.slice(0, 40)}`);
-      return [i, i + q.length] as [number, number];
-    });
-    const matched = new Set<number>();
-    let tp = 0;
-    for (const c of res.candidates) {
-      const k = spans.findIndex((s, i) => !matched.has(i) && overlaps([c.quoteLocation.start, c.quoteLocation.end], s));
-      if (k >= 0) {
-        matched.add(k);
-        tp++;
-      }
-    }
-    perDocument.push({
-      documentId: doc.id,
-      expected: expected.length,
-      candidates: res.candidates.length,
-      truePositives: tp,
-      recall: ratio(tp, expected.length),
-      precision: ratio(tp, res.candidates.length),
-      rejected: res.rejected.length,
-      unconverted: res.unconverted.length,
-    });
-    E += expected.length; C += res.candidates.length; T += tp;
-  }
-  return { extractor: client.id, perDocument, overall: { expected: E, candidates: C, truePositives: T, recall: ratio(T, E), precision: ratio(T, C) } };
+  for (const { doc, expected } of docs) perDocument.push(scoreDocument(doc, expected, await extractCandidates(doc, client)));
+  return { extractor: client.id, perDocument, overall: overallOf(perDocument) };
 }
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;

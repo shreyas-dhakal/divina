@@ -24,7 +24,7 @@ Divina connects published customer and regulatory commitments to the code a deve
 | --- | --- |
 | Self-hosting | Images build and the Compose stack boots and passes the checks in [infra/README.md](infra/README.md#verified-on) (arm64, localhost TLS). Remaining: a real domain with a public certificate, amd64 images, the upgrade procedure and live webhook delivery. |
 | Webhooks | Deliver to a live HTTPS receiver and verify signature, replay handling and retry behavior. |
-| Extraction | Evaluate with a real model on approved fixtures. Record per-source precision, recall, missed and unconverted clauses and run settings. The recorded-response harness tests the pipeline. [Importer evaluation](packages/importers/README.md#evaluation) |
+| Extraction | Evaluate with a real model on approved fixtures. Record per-source precision, recall, missed and unconverted clauses and run settings. The recorded-response harness tests the pipeline. A budgeted runner (`eval:real`: approved-fixtures directory, hard token/cost cap, dry run, Markdown+JSON report) is built and tested with recorded responses only; it has not been run against a real model. [Importer evaluation](packages/importers/README.md#evaluation) |
 
 ## Open owner decisions
 
