@@ -2,6 +2,8 @@ import type { SourceDocument, SourceKind } from "../types.js";
 
 const MAX_EXPORT_BYTES = 1024 * 1024;
 export const MAX_ROWS = 1000;
+/** Unicode-aware so internationalised addresses (e.g. josé@example.com, user@exämple.com) are masked too. */
+const EMAIL = /(?<![\p{L}\p{N}.!#$%&'*+/=?^_`{|}~-])[\p{L}\p{N}.!#$%&'*+/=?^_`{|}~-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/giu;
 
 export type ConnectorIssue =
   | { row: number; code: "wrong-column-count" | "invalid-record" | "invalid-id" | "invalid-plan" | "invalid-commitment" }
@@ -26,7 +28,7 @@ export function validText(value: unknown, maxBytes: number, minLength = 1): valu
 }
 
 export function makeDocument(sourceId: string, ref: string, locator: string, kind: SourceKind, text: string): SourceDocument {
-  const redacted = text.replace(/(?<![A-Z0-9.!#$%&'*+/=?^_`{|}~-])[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/gi, "[redacted email]");
+  const redacted = text.replace(EMAIL, "[redacted email]");
   return {
     id: `${sourceId}:${ref}`,
     title: `${sourceId} — ${locator}`,

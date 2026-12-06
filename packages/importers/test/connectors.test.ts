@@ -29,7 +29,12 @@ describe("account commitment CSV", () => {
     expect(serialized).not.toMatch(/Casey|acct-1|@example\.invalid/);
   });
 
-  it("rejects missing or duplicate headers, malformed quoting, and oversized files", () => {
+  it("masks internationalised email addresses", () => {
+    const batch = readAccountCommitments("id,plan,commitment\na,team,\"Contact josé@example.com or user@exämple.com for exports.\"\n", "accounts");
+    expect(batch.documents[0]?.text).toBe("# Account CSV row 2\n\nPlan: team\n\nContact [redacted email] or [redacted email] for exports.");
+  });
+
+  it("rejects missing or duplicate headers,malformed quoting, and oversized files", () => {
     expect(() => readAccountCommitments("id,plan\na,b\n", "accounts")).toThrow(/commitment/);
     expect(() => readAccountCommitments("id,plan,commitment,id\n", "accounts")).toThrow(/unique/);
     expect(() => readAccountCommitments('id,plan,commitment\na,b,"unfinished', "accounts")).toThrow(/row 2/i);
