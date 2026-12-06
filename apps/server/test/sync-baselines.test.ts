@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runApprovalMaintenance } from "../src/approvals.js";
 import { bootstrap } from "../src/bootstrap.js";
@@ -60,8 +60,8 @@ describe.skipIf(!databaseUrl)("dedicated sync baseline store", () => {
   const base = "/v1/orgs/acme/projects/web";
   const count = async (table: string, where = "true") =>
     (await db.owner.query(`select count(*)::int as n from ${table} where ${where}`)).rows[0].n as number;
-  const exportMarkdown = async () => {
-    const response = await app.inject({ url: base + "/export", headers: { ...auth(tenant.token), accept: "text/markdown" } });
+  const exportMarkdown = async (url = base, token = tenant.token) => {
+    const response = await app.inject({ url: url + "/export", headers: { ...auth(token), accept: "text/markdown" } });
     expect(response.statusCode, response.body).toBe(200);
     return { markdown: response.body, baseHash: response.headers["x-divina-base-hash"] as string, etag: String(response.headers.etag) };
   };
@@ -78,7 +78,11 @@ describe.skipIf(!databaseUrl)("dedicated sync baseline store", () => {
     url.password = password;
     runtime = new Pool({ connectionString: url.href, max: 2 });
     runtime.on("error", ignorePoolError);
+    // Test pruning explicitly so the background timer cannot delete the race fixture early.
+    await db.owner.query(`revoke execute on function prune_server_replay_state() from ${role}`);
     app = await buildServer(runtime, { logger: false });
+    await app.ready();
+    await db.owner.query(`grant execute on function prune_server_replay_state() to ${role}`);
   }, 30_000);
 
   afterAll(async () => {
@@ -106,17 +110,18 @@ describe.skipIf(!databaseUrl)("dedicated sync baseline store", () => {
 
     // Re-exporting an unchanged project is idempotent and keeps the first capture time.
     await db.owner.query("update sync_baselines set created_at = created_at - interval '1 day'");
-    const created = (await db.owner.query("select created_at from sync_baselines where base_hash = $1", [first.baseHash])).rows[0].created_at;
+    const created = (await db.owner.query("select created_at from sync_baselines where base_hash = $1", [second.baseHash])).rows[0].created_at;
     const again = await exportMarkdown();
     expect(again.baseHash).toBe(second.baseHash);
     expect(await count("sync_baselines")).toBe(2);
-    expect((await db.owner.query("select created_at from sync_baselines where base_hash = $1", [first.baseHash])).rows[0].created_at)
+    expect((await db.owner.query("select created_at from sync_baselines where base_hash = $1", [second.baseHash])).rows[0].created_at)
       .toEqual(created);
 
     // A client holding the older baseline still gets a three-way result (no unknown_base_hash).
     const stale = await app.inject({ method: "POST", url: base + "/sync/import", headers: auth(tenant.token),
       payload: { baseHash: first.baseHash, promises: [] } });
     expect(stale.statusCode, stale.body).toBe(200);
+    expect(stale.json().changedOnServer).toEqual(["p000007"]);
     const unknown = await app.inject({ method: "POST", url: base + "/sync/import", headers: auth(tenant.token),
       payload: { baseHash: "0".repeat(64), promises: [] } });
     expect(unknown.statusCode).toBe(409);
@@ -125,15 +130,82 @@ describe.skipIf(!databaseUrl)("dedicated sync baseline store", () => {
 
   it("falls back to a baseline written to the replay ledger by an older server", async () => {
     const { rows: [token] } = await db.owner.query("select id from api_tokens where org_id = $1 limit 1", [tenant.orgId]);
-    const { snapshot, baseHash } = prepareExport(tenant.projectId, [] as never);
-    expect(snapshot).toEqual([]);
     await db.owner.query(`insert into idempotency_keys (org_id, project_id, token_id, key, request_hash, response)
       values ($1, $2, $3, $4, decode(repeat('00', 32), 'hex'), '[]')`,
     [tenant.orgId, tenant.projectId, token.id, ` sync-base:${"ab".repeat(32)}`]);
     const response = await app.inject({ method: "POST", url: base + "/sync/import", headers: auth(tenant.token),
       payload: { baseHash: "ab".repeat(32), promises: [] } });
     expect(response.statusCode, response.body).toBe(200);
-    expect(baseHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("treats a non-snapshot legacy row as an unknown base", async () => {
+    const baseHash = "cd".repeat(32);
+    await db.owner.query(`insert into idempotency_keys (org_id, project_id, token_id, key, request_hash, response)
+      select org_id, $2, id, $3, decode(repeat('00', 32), 'hex'), '{}' from api_tokens where org_id = $1`,
+    [tenant.orgId, tenant.projectId, ` sync-base:${baseHash}`]);
+    const response = await app.inject({ method: "POST", url: base + "/sync/import", headers: auth(tenant.token),
+      payload: { baseHash, promises: [] } });
+    expect(response.statusCode, response.body).toBe(409);
+    expect(response.json().code).toBe("unknown_base_hash");
+  });
+
+  it("preserves the capture time when re-exporting a base still in the legacy ledger", async () => {
+    const old = await bootstrap(db.owner, "legacy-capture", "web", ["promises:read"]);
+    const { baseHash } = prepareExport(old.projectId, []);
+    const capture = new Date("2026-01-02T03:04:05Z");
+    await db.owner.query(`insert into idempotency_keys (org_id, project_id, token_id, key, request_hash, response, created_at)
+      select org_id, $2, id, $3, decode(repeat('00', 32), 'hex'), '[]', $4 from api_tokens where org_id = $1`,
+    [old.orgId, old.projectId, ` sync-base:${baseHash}`, capture]);
+    const exported = await app.inject({ url: "/v1/orgs/legacy-capture/projects/web/export",
+      headers: { ...auth(old.token), accept: "text/markdown" } });
+    expect(exported.statusCode, exported.body).toBe(200);
+    expect(exported.headers["x-divina-base-hash"]).toBe(baseHash);
+    expect((await db.owner.query("select created_at from sync_baselines where base_hash = $1", [baseHash])).rows)
+      .toEqual([{ created_at: capture }]);
+  });
+
+  it("rejects a baseline whose project belongs to a different tenant", async () => {
+    const foreign = await bootstrap(db.owner, "foreign", "web", ["promises:read"]);
+    const client = await runtime.connect();
+    try {
+      await client.query("begin");
+      await client.query("select set_config('app.org_id', $1, true)", [foreign.orgId]);
+      await expect(client.query(`insert into sync_baselines (org_id, project_id, base_hash, entry_count)
+        values ($1, $2, repeat('c', 64), 0)`, [foreign.orgId, tenant.projectId])).rejects.toMatchObject({ code: "23503" });
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
+  });
+
+  it("reads the complete baseline when maintenance prunes it during lookup", async () => {
+    const racing = await bootstrap(db.owner, "pruning", "web", ["admin", "promises:read", "promises:write", "sync:write"]);
+    const url = "/v1/orgs/pruning/projects/web";
+    await seed(db.owner, racing.orgId, racing.projectId, 2);
+    const old = await exportMarkdown(url, racing.token);
+    const changed = await app.inject({ method: "PUT", url: url + "/promises/p000001", headers: auth(racing.token),
+      payload: { id: "p000001", promise: "Edited during retention test", source: "Terms p000001", severity: "review" } });
+    expect(changed.statusCode, changed.body).toBe(200);
+    await db.owner.query("update sync_baselines set created_at = now() - interval '91 days' where base_hash = $1", [old.baseHash]);
+
+    // Prune after the first baseline read has taken its PostgreSQL statement snapshot.
+    function pruneDuringLookup(client: PoolClient) {
+      const query = client.query.bind(client);
+      client.query = (async (sql: string, params?: unknown[]) => {
+        const result = await query(sql, params);
+        if (sql.includes("from sync_baselines")) {
+          client.query = query;
+          await db.owner.query("select prune_server_replay_state()");
+        }
+        return result;
+      }) as typeof client.query;
+    }
+    runtime.once("acquire", pruneDuringLookup);
+    const imported = await app.inject({ method: "POST", url: url + "/sync/import", headers: auth(racing.token),
+      payload: { baseHash: old.baseHash, promises: [] } });
+    expect(imported.statusCode, imported.body).toBe(200);
+    expect(imported.json().changedOnServer).toEqual(["p000001"]);
+    expect(await count("sync_baselines", `base_hash = '${old.baseHash}'`)).toBe(0);
   });
 
   it("prunes baselines after 90 days, keeps shared entries, and leaves replay keys on their 30-day clock", async () => {
@@ -179,29 +251,34 @@ describe.skipIf(!databaseUrl)("dedicated sync baseline store", () => {
       const { rows: [token] } = await legacy.owner.query("select id from api_tokens where org_id = $1", [org.orgId]);
       const records = (await legacy.owner.query("select slug from promises order by slug collate \"C\"")).rows
         .map(({ slug }) => ({ id: slug, promise: `Synthetic promise ${slug}`, source: `Terms ${slug}`, severity: "review", meta: { rev: 1 } }));
-      const small = prepareExport("old-project", records as never);
-      const larger = prepareExport("old-project", [...records, { id: "p999999", promise: "New", source: "Terms", severity: "review", meta: { rev: 1 } }] as never);
+      const empty = prepareExport(org.projectId, []);
+      const small = prepareExport(org.projectId, records as never);
+      const larger = prepareExport(org.projectId, [...records, { id: "p999999", promise: "New", source: "Terms", severity: "review", meta: { rev: 1 } }] as never);
       const capture = "2026-01-02T03:04:05Z";
-      for (const exported of [small, larger]) {
+      for (const exported of [empty, small, larger]) {
         await legacy.owner.query(`insert into idempotency_keys (org_id, project_id, token_id, key, request_hash, response, created_at)
           values ($1, $2, $3, $4, decode(repeat('00', 32), 'hex'), $5, $6)`,
         [org.orgId, org.projectId, token.id, ` sync-base:${exported.baseHash}`, JSON.stringify(exported.snapshot), capture]);
       }
-      // A client idempotency key that merely looks similar must be left alone.
+      // Leave normal replay responses and non-snapshot legacy rows in the ledger.
       await legacy.owner.query(`insert into idempotency_keys (org_id, project_id, token_id, key, request_hash, response)
-        values ($1, $2, $3, 'client-key', decode(repeat('00', 32), 'hex'), '{}')`, [org.orgId, org.projectId, token.id]);
+        values ($1, $2, $3, 'client-key', decode(repeat('00', 32), 'hex'), '{}'),
+          ($1, $2, $3, ' sync-base:' || repeat('d', 64), decode(repeat('00', 32), 'hex'), '{}')`,
+      [org.orgId, org.projectId, token.id]);
 
       await legacy.owner.query(await readFile(new URL(`../migrations/${target}`, import.meta.url), "utf8"));
       const q = async (sql: string) => (await legacy.owner.query(sql)).rows;
       expect(await q("select base_hash, entry_count, created_at from sync_baselines order by entry_count")).toEqual([
+        { base_hash: empty.baseHash, entry_count: 0, created_at: new Date(capture) },
         { base_hash: small.baseHash, entry_count: 5, created_at: new Date(capture) },
         { base_hash: larger.baseHash, entry_count: 6, created_at: new Date(capture) },
       ]);
       expect(await q("select count(*)::int as n from sync_baseline_entries")).toEqual([{ n: 6 }]);
       expect(await q("select count(*)::int as n from sync_baseline_members")).toEqual([{ n: 11 }]);
-      expect(await q("select key from idempotency_keys")).toEqual([{ key: "client-key" }]);
+      expect((await q("select key from idempotency_keys")).map(({ key }) => key).sort())
+        .toEqual([` sync-base:${"d".repeat(64)}`, "client-key"]);
 
-      // The SQL digest equals the application digest: re-capturing the larger base adds nothing new.
+      // The SQL digest matches the application digest used for deduplication.
       const entries = await q("select entry_hash from sync_baseline_entries");
       expect(entries).toHaveLength(6);
       const { Buffer } = await import("node:buffer");
@@ -216,7 +293,7 @@ describe.skipIf(!databaseUrl)("dedicated sync baseline store", () => {
     }
   }, 30_000);
 
-  it("writes and reads a large synthetic project in bounded chunks", async () => {
+  it("writes a large synthetic project in bounded chunks and reads back the complete baseline", async () => {
     const big = await bootstrap(db.owner, "large", "web", ["admin", "promises:read", "promises:write", "sync:write"]);
     const total = baselineChunk * 3 + 17;
     await seed(db.owner, big.orgId, big.projectId, total);
@@ -233,6 +310,7 @@ describe.skipIf(!databaseUrl)("dedicated sync baseline store", () => {
     const pushed = await app.inject({ method: "POST", url: url + "/sync/import", headers: auth(big.token),
       payload: { baseHash, promises: [] } });
     expect(pushed.statusCode, pushed.body).toBe(200);
+    expect(pushed.json().changedOnServer).toEqual(["p000010"]);
   }, 60_000);
 });
 
@@ -259,11 +337,20 @@ describe.skipIf(!databaseUrl)("perf: sync baseline capture and lookup", () => {
     runtime = new Pool({ connectionString: url.href, max: 2 });
     runtime.on("error", ignorePoolError);
     app = await buildServer(runtime, { logger: false });
+    // Audit event generation is outside the measured export. Skip it for these bulk fixtures.
+    await db.owner.query(`
+      alter table promises disable trigger audit_promise_admin;
+      alter table promise_revisions disable trigger audit_promise_revision;
+      alter table promise_anchors disable trigger audit_promise_anchors`);
     for (const size of sizes) {
       const org = await bootstrap(db.owner, `perf${size}`, "web", ["admin", "promises:read", "sync:write"]);
       await seed(db.owner, org.orgId, org.projectId, size);
       projects.push({ token: org.token, orgId: org.orgId });
     }
+    await db.owner.query(`
+      alter table promises enable trigger audit_promise_admin;
+      alter table promise_revisions enable trigger audit_promise_revision;
+      alter table promise_anchors enable trigger audit_promise_anchors`);
   }, 60_000);
 
   afterAll(async () => {
