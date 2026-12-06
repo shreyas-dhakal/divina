@@ -173,11 +173,13 @@ Ran, and passed:
 - Teardown with `docker compose down -v` left no containers or volumes behind.
 - Host-side, from before: the key-format checks against the server's `webhookEncryptionKey`, and `trustProxy` through Fastify's `inject`.
 
+On 2026-12-06, a separate disposable arm64 Colima rehearsal used synthetic data and retagged copies of the local app images. The helper refused to run with active services or overwrite a dump, kept the backup after a forced migration failure, and completed a successful migration. The apps restarted healthy. Restoring the dump into a fresh Compose project recovered a test row as it was before the upgrade.
+
 Not verified:
 
 - TLS with a real domain and a public certificate (ACME). The run used `localhost` and Caddy's internal CA.
-- amd64 images. Only arm64 was built.
-- The upgrade procedure, and the maintenance and webhook delivery timers running in the container over time.
+- Runtime deployment on amd64.
+- An upgrade between distinct releases on a self-hosted deployment, and the maintenance and webhook delivery timers running in the container over time.
 - Live webhook delivery to a real receiver (the SSRF guard forbids local targets).
 - Behaviour under load, and image vulnerability scanning.
 - `shellcheck` and `hadolint` are not installed.
