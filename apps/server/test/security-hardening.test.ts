@@ -264,7 +264,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     const json = await app.inject({ url, headers });
     expect(json.statusCode).toBe(200);
     const snapshotCount = async () => (await owner.query(
-      "select count(*)::int as total from idempotency_keys where project_id = $1 and key like ' sync-base:%'",
+      "select count(*)::int as total from sync_baselines where project_id = $1",
       [tenant.projectId],
     )).rows[0].total;
     expect(await snapshotCount()).toBe(0);

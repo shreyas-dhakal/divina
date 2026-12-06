@@ -27,10 +27,10 @@ grant select (org_id, owner, group_id) on owner_routes to divina_app;
 
 -- Promises, sync and imports.
 grant select on promises, promise_revisions, promise_anchors, idempotency_keys,
-  source_documents, imports, import_candidates, import_unconverted to divina_app;
+  sync_baselines, sync_baseline_entries, sync_baseline_members, source_documents, imports, import_candidates, import_unconverted to divina_app;
 grant select (org_id, promise_id, rev, source_document_id, locator) on promise_sources to divina_app;
 grant insert on promises, promise_revisions, promise_anchors, idempotency_keys,
-  promise_sources, source_documents, imports, import_candidates, import_unconverted to divina_app;
+  sync_baselines, sync_baseline_entries, sync_baseline_members, promise_sources, source_documents, imports, import_candidates, import_unconverted to divina_app;
 grant update (current_rev) on promises to divina_app;
 grant update (response) on idempotency_keys to divina_app;
 grant update (body, sha256, uri, version, updated_at) on source_documents to divina_app;
