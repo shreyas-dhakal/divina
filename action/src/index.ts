@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
-import { getBooleanInput, getInput, info, setFailed, setOutput, setSecret, warning } from "@actions/core";
+import { getBooleanInput, getIDToken, getInput, info, setFailed, setOutput, setSecret, warning } from "@actions/core";
 import { detect, parseUnifiedDiff } from "@getdivina/core";
 import { HostedClient } from "@getdivina/remote-store";
 import { exportPullRequest } from "./export-run.js";
 import { unwaivedCount } from "./report.js";
 import { createHostedContext, requiredReportFailure } from "./hosted.js";
 import { createGitHubRepo, createGitHubReview } from "./github.js";
+import { withGitHubOidc } from "./oidc.js";
 import { reviewPullRequest } from "./review.js";
 import { openStore, resolveRemoteConnection, type StoreInputs } from "./store.js";
 
@@ -16,15 +17,17 @@ interface PullRequestEvent {
   repository?: { private?: boolean };
 }
 
-function storeInputs(token: string): StoreInputs {
-  return {
-    store: getInput("store"),
+async function storeInputs(audience: string, forceRemote = false): Promise<StoreInputs> {
+  const token = getInput("token");
+  if (token) setSecret(token);
+  return withGitHubOidc({
+    store: forceRemote ? "remote" : getInput("store"),
     serverUrl: getInput("server-url"),
     org: getInput("org"),
     project: getInput("project"),
     token,
     promisesPath: getInput("promises-path"),
-  };
+  }, audience, { getIDToken, setSecret, warning, fetcher: fetch });
 }
 
 async function exportMain(): Promise<void> {
@@ -36,9 +39,8 @@ async function exportMain(): Promise<void> {
   const repository = process.env.GITHUB_REPOSITORY;
   const apiUrl = process.env.GITHUB_API_URL;
   if (!repository || !apiUrl) throw new Error("GitHub did not provide the repository environment.");
-  const token = getInput("token");
-  if (token) setSecret(token);
-  const client = new HostedClient(resolveRemoteConnection(storeInputs(token), process.env, process.cwd()));
+  const inputs = await storeInputs(getInput("oidc-audience"), true);
+  const client = new HostedClient(resolveRemoteConnection(inputs, process.env, process.cwd()));
   const result = await exportPullRequest(getInput("promises-path") || "PROMISES.md", {
     exportPromises: () => client.exportPromises(),
     github: createGitHubRepo({ apiUrl, repository, token: getInput("github-token", { required: true }) }),
@@ -52,8 +54,10 @@ async function main(): Promise<void> {
   const mode = getInput("mode") || "review";
   if (mode === "export-pr") return exportMain();
   if (mode !== "review") throw new Error('Input "mode" must be "review" or "export-pr".');
-  if (process.env.GITHUB_EVENT_NAME !== "pull_request") {
-    info("Divina runs on pull_request events. Skipping.");
+  const eventName = process.env.GITHUB_EVENT_NAME;
+  const audience = getInput("oidc-audience");
+  if (eventName !== "pull_request" && !(audience && eventName === "pull_request_target")) {
+    info("Divina review runs on pull_request or OIDC-enabled pull_request_target events. Skipping.");
     return;
   }
 
@@ -77,10 +81,9 @@ async function main(): Promise<void> {
     repository,
     pullNumber: event.number,
     token: getInput("github-token", { required: true }),
-    allowReadOnlyComments: isFork || isDependabot,
+    allowReadOnlyComments: eventName === "pull_request" && (isFork || isDependabot),
   });
-  const token = getInput("token");
-  if (token) setSecret(token);
+  const inputs = await storeInputs(audience);
   const report = await reviewPullRequest({
     failOnEnforced: getBooleanInput("fail-on-enforced"),
     commentWhenClean: getBooleanInput("comment-when-clean"),
@@ -89,7 +92,7 @@ async function main(): Promise<void> {
       impact: getBooleanInput("impact"),
     },
   }, {
-    openStore: () => openStore(storeInputs(token), process.env, process.cwd()),
+    openStore: () => openStore(inputs, process.env, process.cwd()),
     detect,
     parseUnifiedDiff,
     getDiff: github.getDiff,

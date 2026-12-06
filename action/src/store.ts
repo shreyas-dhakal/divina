@@ -22,6 +22,8 @@ export interface StoreInputs {
   project: string;
   /** From a secret. Empty when not supplied. */
   token: string;
+  /** A short-lived token obtained from the configured server. */
+  oidcToken?: string;
   promisesPath: string;
 }
 
@@ -62,7 +64,9 @@ function resolve(inputs: StoreInputs, env: NodeJS.ProcessEnv, cwd: string) {
     project: inputs.project || undefined,
   };
   // The token input feeds the default variable only; a token never selects the store.
-  const withToken = inputs.token ? { ...env, DIVINA_TOKEN: inputs.token } : env;
+  const token = inputs.oidcToken ?? inputs.token;
+  const withToken = token ? { ...env, DIVINA_TOKEN: token } : env;
   const config = resolveConfig(withToken, cwd, flags);
+  if (config.store === "remote" && inputs.oidcToken) config.remote.token = inputs.oidcToken;
   return { config, store: createStore(config) };
 }
