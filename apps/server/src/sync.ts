@@ -47,21 +47,45 @@ function businessSnapshot(records: HostedPromise[]): Snapshot {
   return records.map((record) => [record.id, { rev: record.meta.rev, fields: fieldHashes(record) }]);
 }
 
-// Stored in the existing response ledger. The leading space reserves this
-// namespace away from public Idempotency-Key values. A reader and a sync writer
-// can use distinct credentials, so base lookup is scoped to the project/tenant.
+// Baselines live in the dedicated sync_baselines store (migration 0080). Each
+// promise entry is content-addressed per project, so a baseline that differs by
+// one promise adds one entry and N membership keys instead of a full snapshot.
+// Baselines are shared across tokens in the same tenant and project. Writes batch entries;
+// lookup reads the entire baseline in one statement for a consistent snapshot.
+export const baselineChunk = 500;
+
+// Must match the digest expression in migrations/0080_sync_baselines.sql.
+function entryHash([id, { rev, fields }]: Snapshot[number]): Buffer {
+  return sha256(`${id}\n${rev}\n${businessFields.map((field) => fields[field]).join(",")}`);
+}
+
 async function rememberBase(client: PoolClient, token: Token, project: string, snapshot: Snapshot): Promise<void> {
   const baseHash = hash([project, snapshot]);
   await client.query("select pg_advisory_xact_lock(184304, hashtext($1))", [baseHash]);
-  await client.query(`
-    insert into idempotency_keys (org_id, project_id, token_id, key, request_hash, response)
-    select $1, $2, $3, $4, $5, $6
-    where not exists (
-      select from idempotency_keys where org_id = $1 and project_id = $2
-      and key = $4 and key like ' sync-base:%'
-    )
-    on conflict (project_id, token_id, key) do nothing`,
-    [token.org_id, project, token.id, ` sync-base:${baseHash}`, Buffer.from(baseHash, "hex"), JSON.stringify(snapshot)]);
+  // Shared with exports; maintenance skips entry cleanup while one is writing.
+  await client.query("select pg_advisory_xact_lock_shared(184306, 0)");
+  const created = await client.query(`
+    insert into sync_baselines (org_id, project_id, base_hash, entry_count, created_at)
+    values ($1, $2, $3, $4, coalesce((
+      select min(created_at) from idempotency_keys where org_id = $1 and project_id = $2
+        and key = ' sync-base:' || $3 and key like ' sync-base:%' and jsonb_typeof(response) = 'array'
+    ), statement_timestamp())) on conflict do nothing`,
+    [token.org_id, project, baseHash, snapshot.length]);
+  if (!created.rowCount) return; // keep the original capture time
+  for (let start = 0; start < snapshot.length; start += baselineChunk) {
+    const chunk = snapshot.slice(start, start + baselineChunk);
+    const hashes = chunk.map(entryHash);
+    await client.query(`
+      insert into sync_baseline_entries (org_id, project_id, entry_hash, promise_id, rev, fields)
+      select $1, $2, h, i, r, f::jsonb from unnest($3::bytea[], $4::text[], $5::int[], $6::text[]) x(h, i, r, f)
+      on conflict do nothing`,
+      [token.org_id, project, hashes, chunk.map(([id]) => id), chunk.map(([, { rev }]) => rev),
+        chunk.map(([, { fields }]) => JSON.stringify(fields))]);
+    await client.query(`
+      insert into sync_baseline_members (org_id, project_id, base_hash, entry_hash)
+      select $1, $2, $3, h from unnest($4::bytea[]) x(h) on conflict do nothing`,
+      [token.org_id, project, baseHash, hashes]);
+  }
 }
 
 export function prepareExport(project: string, records: HostedPromise[]) {
@@ -74,15 +98,29 @@ export function prepareExport(project: string, records: HostedPromise[]) {
     });
     return ["# Promises", ...sections].join("\n\n") + "\n";
   }
-  return { baseHash, markdown, remember: (client: PoolClient, token: Token) => rememberBase(client, token, project, snapshot) };
+  return { baseHash, snapshot, markdown, remember: (client: PoolClient, token: Token) => rememberBase(client, token, project, snapshot) };
 }
 
 async function readBase(client: PoolClient, token: Token, project: string, baseHash: string): Promise<Snapshot | undefined> {
-  const { rows: [base] } = await client.query<{ response: Snapshot }>(`
+  // A single statement sees the header and members before or after pruning.
+  // The left joins distinguish an empty baseline from an unknown hash.
+  const { rows } = await client.query<
+    { promise_id: string; rev: number; fields: Record<Field, string> } | { promise_id: null; rev: null; fields: null }
+  >(`
+    select e.promise_id, e.rev, e.fields from sync_baselines b
+    left join sync_baseline_members m using (org_id, project_id, base_hash)
+    left join sync_baseline_entries e using (org_id, project_id, entry_hash)
+    where b.org_id = $1 and b.project_id = $2 and b.base_hash = $3`,
+    [token.org_id, project, baseHash]);
+  if (rows.length) return rows.flatMap(({ promise_id, rev, fields }) =>
+    promise_id === null ? [] : [[promise_id, { rev, fields }]]);
+  // A baseline written to the replay ledger by a server older than migration 0080.
+  const { rows: [legacy] } = await client.query<{ response: Snapshot }>(`
     select response from idempotency_keys where org_id = $1 and project_id = $2
-    and key = $3 and key like ' sync-base:%' limit 1`,
+    and key = $3 and key like ' sync-base:%' and jsonb_typeof(response) = 'array'
+    order by created_at limit 1`,
     [token.org_id, project, ` sync-base:${baseHash}`]);
-  return base?.response;
+  return legacy?.response;
 }
 
 function changedSince(base: Map<string, Snapshot[number][1]>, current: Snapshot): string[] {
