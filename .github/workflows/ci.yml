@@ -10,6 +10,12 @@ permissions:
   contents: read
 
 jobs:
+  compose-hardening:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: infra/scripts/check-compose-hardening.sh
+
   test:
     runs-on: ubuntu-latest
     services:

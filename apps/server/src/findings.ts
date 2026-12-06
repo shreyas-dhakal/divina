@@ -21,6 +21,10 @@ interface Reason {
   excerpt?: string;
 }
 
+function reasonMetadata({ kind, path, anchor }: Reason) {
+  return { kind, path, anchor };
+}
+
 interface Match {
   promiseId: string;
   reasons: Reason[];
@@ -166,7 +170,8 @@ async function loadFindings(
 }
 
 function visibleFinding(finding: Finding, showImpact: boolean, mode: Impact["mode"], floor: number, org: string): Finding {
-  const { impact, ...details } = finding;
+  const { impact, matches, ...fields } = finding;
+  const details = { ...fields, matches: matches.map((match) => ({ ...match, reasons: match.reasons.map(reasonMetadata) })) };
   if (!showImpact) return details;
   if (mode === "link-only") {
     const ids = finding.matches.map(({ promiseId }) => promiseId);
@@ -202,7 +207,8 @@ export async function registerFindings(
            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
           [token.org_id, project, input.repo, input.prRef, input.ref, input.headSha, `token:${token.id}`,
             input.via, input.severity, input.verdict, impact]);
-        const reasons = new Map(input.matches.map((match) => [match.promiseId, match.reasons]));
+        // Keep the validated legacy input in the idempotency hash, but persist only reason metadata.
+        const reasons = new Map(input.matches.map((match) => [match.promiseId, match.reasons.map(reasonMetadata)]));
         const matched = revisions.map(({ id, promise_id, promise_rev }) => ({ promise_id, promise_rev, reasons: reasons.get(id) }));
         await client.query(
           `insert into finding_matches (org_id, finding_id, promise_id, promise_rev, reasons)

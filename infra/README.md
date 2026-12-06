@@ -157,6 +157,14 @@ The detector runs on developer machines or CI. The Divina API receives promise r
 
 Divina does not claim SOC 2 Type I or Type II. The server, importers and web app are licensed AGPL-3.0-only (see the repository README).
 
+### Check application container hardening
+
+From the checkout root, run `infra/scripts/check-compose-hardening.sh` with Docker Engine, Docker Compose v2, OpenSSL and the bundle's application subnet free. The script builds the server and web images and starts a disposable private Compose stack with temporary credentials and no proxy. It requires a successful migration, healthy applications, a non-root user, a read-only root filesystem, all capabilities dropped and `no-new-privileges` on the application containers. It also checks the running API and web processes through `/proc`. Postgres and the optional Caddy proxy have separate runtime requirements and are outside these hardening assertions. The script removes its project, data volume and tagged images on exit. CI runs the same check.
+
+The private-stack hardening check passed locally on arm64 using Docker 29.5.2 and Compose 5.5.1 on 2026-12-06.
+
+For audit history that can be checked independently of the database owner, run the [external checkpoint command](../apps/server/README.md#external-audit-checkpoints) with a separate key and off-host checkpoint storage.
+
 ## Verified on
 
 Local macOS on Apple Silicon (arm64), Docker 29.5.2 and Compose 5.5.1 against a Colima VM (Ubuntu 24.04, 4 CPUs, 5.8 GiB, `vz`). Run on 2026-12-04 with throwaway secrets that were deleted afterwards.

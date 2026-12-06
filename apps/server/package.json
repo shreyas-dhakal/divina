@@ -11,7 +11,8 @@
     "test": "vitest run && node --test ../../infra/test/migrations.test.mjs",
     "start": "node dist/main.js",
     "migrate": "node dist/migrate.js",
-    "bootstrap": "node dist/bootstrap.js"
+    "bootstrap": "node dist/bootstrap.js",
+    "audit:checkpoint": "node dist/audit-checkpoint.js"
   },
   "dependencies": {
     "@getdivina/importers": "workspace:*",

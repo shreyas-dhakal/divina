@@ -104,6 +104,21 @@ export async function getPromise(client: PoolClient, project: string, slug: stri
   return representation(row);
 }
 
+async function requireWriteAccessToSharedPromise(client: PoolClient, token: Token, project: string, slug: string) {
+  // Serialize the scope check with concurrent attachments, which take a foreign-key lock on the promise.
+  const { rows: [promise] } = await client.query<{ id: string }>(`
+    select p.id from promises p where p.org_id = $1 and p.slug = $2 and p.status = 'active'
+      and exists (select from promise_anchors a where a.org_id = p.org_id and a.promise_id = p.id and a.project_id = $3)
+    for update of p`, [token.org_id, slug, project]);
+  if (!promise) throw new Problem(404, "promise_not_found", "Active promise not found in this project");
+  const outsideScope = await client.query(`
+    select from promise_anchors where org_id = $1 and promise_id = $2 and (project_id = any($3::uuid[])) is not true limit 1`,
+  [token.org_id, promise.id, token.project_ids]);
+  if (outsideScope.rowCount) {
+    throw new Problem(403, "shared_promise_forbidden", "Revising this promise requires access to all of its projects");
+  }
+}
+
 export async function writePromise(
   client: PoolClient, token: Token, project: string, record: PromiseRecord,
   create: boolean, idempotencyKey?: string, origin: PromiseRow["origin"] = "api",
@@ -126,6 +141,7 @@ export async function writePromise(
   }
 
   const actor = `token:${token.id}`;
+  if (!create && token.project_ids !== null) await requireWriteAccessToSharedPromise(client, token, project, record.id);
   await setAuditActor(client, actor);
   if (create) await client.query("select pg_advisory_xact_lock(184303, hashtext($1))", [project]);
   const query = create

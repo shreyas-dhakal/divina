@@ -1,8 +1,12 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { HostedClient } from "@getdivina/remote-store";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runApprovalMaintenance } from "../src/approvals.js";
+import { auditCheckpointCommand } from "../src/audit-checkpoint.js";
 import * as db from "../src/db.js";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
@@ -29,6 +33,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
   let app: Awaited<ReturnType<typeof buildServer>>;
   let tenant: Awaited<ReturnType<typeof bootstrap>>;
   let userSession: string;
+  let runtimeUrl: string;
 
   beforeAll(async () => {
     // The fixture controls delivery through an injected notifier.
@@ -58,6 +63,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     );
     url.username = role;
     url.password = password;
+    runtimeUrl = url.href;
     runtime = new Pool({ connectionString: url.href, max: 1 });
     runtime.on("error", ignorePoolError);
     app = await buildServer(runtime, { logger: false });
@@ -106,6 +112,51 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     expect(verified.json()).toEqual({ valid: true });
   });
 
+  it("verifies externally retained audit checkpoints after appends and detects a different history", async () => {
+    const key = randomBytes(32);
+    const env = { DATABASE_URL: runtimeUrl, DIVINA_AUDIT_CHECKPOINT_KEY: key.toString("base64url") };
+    const directory = await mkdtemp(join(tmpdir(), "divina-checkpoint-"));
+    try {
+      const path = join(directory, "checkpoint.json");
+      const create = ["create", tenant.orgId, "--file", path];
+      const verify = ["verify", tenant.orgId, path];
+      await auditCheckpointCommand(create, env);
+      expect((await stat(path)).mode & 0o777).toBe(0o600);
+      const original = await readFile(path, "utf8");
+      const checkpoint = JSON.parse(original);
+      expect(checkpoint).toMatchObject({ version: 1, orgId: tenant.orgId, seq: expect.stringMatching(/^\d+$/),
+        hash: expect.stringMatching(/^[0-9a-f]{64}$/), mac: expect.stringMatching(/^[0-9a-f]{64}$/) });
+      await expect(auditCheckpointCommand(create, env)).rejects.toThrow();
+      expect(await readFile(path, "utf8")).toBe(original);
+
+      const published = await app.inject({ method: "POST", url: project + "/promises",
+        headers: auth(tenant.token), payload: validRecord("after-checkpoint") });
+      expect(published.statusCode).toBe(201);
+      await expect(auditCheckpointCommand(verify, env)).resolves.toBe("Audit checkpoint verified");
+      const current = JSON.parse((await auditCheckpointCommand(["create", tenant.orgId, "--previous", path], env))!);
+      expect(BigInt(current.seq)).toBeGreaterThan(BigInt(checkpoint.seq));
+      await expect(auditCheckpointCommand(verify, { ...env, DIVINA_AUDIT_CHECKPOINT_KEY: undefined })).rejects
+        .toThrow("DIVINA_AUDIT_CHECKPOINT_KEY");
+      await expect(auditCheckpointCommand(verify, { ...env, DIVINA_AUDIT_CHECKPOINT_KEY: randomBytes(32).toString("base64url") }))
+        .rejects.toThrow("authentication failed");
+      await expect(auditCheckpointCommand(["verify", randomUUID(), path], env)).rejects.toThrow("different organization");
+
+      // A signed checkpoint from another synthetic history at the same sequence still must match the live prefix.
+      const hash = randomBytes(32).toString("hex");
+      const mac = createHmac("sha256", key)
+        .update(JSON.stringify(["divina-audit-checkpoint", 1, checkpoint.orgId, checkpoint.seq, hash])).digest("hex");
+      const alternate = join(directory, "alternate.json");
+      await writeFile(alternate, JSON.stringify({ ...checkpoint, hash, mac }));
+      await expect(auditCheckpointCommand(["verify", tenant.orgId, alternate], env)).rejects.toThrow("history differs");
+      await expect(auditCheckpointCommand(["create", tenant.orgId, "--previous", alternate], env)).rejects
+        .toThrow("history differs");
+      const local = await app.inject({ url: "/v1/orgs/acme/audit/verify", headers: auth(userSession) });
+      expect(local.json()).toEqual({ valid: true });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("escapes formula-leading cells already in audit history", async () => {
     for (const prefix of ["=", "+", "-", "@", "\t", "\r"]) {
       await owner.query("select append_audit_event($1, $2, 'fixture.created', 'fixture', 'legacy', '{}')",
@@ -134,6 +185,38 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     expect(response.json()).toEqual(missing.json());
     expect((await app.inject({ method: "POST", url: project + "/promises",
       headers: auth(tenant.token), payload: visible })).statusCode).toBe(409);
+  });
+
+  it("requires write access to every project for a shared promise revision", async () => {
+    const { rows: [sibling] } = await owner.query<{ id: string }>(
+      "insert into projects (org_id, slug) values ($1, 'shared-sibling') returning id", [tenant.orgId],
+    );
+    const record = validRecord("shared-refunds");
+    const headers = auth(tenant.token);
+    expect((await app.inject({ method: "POST", url: project + "/promises", headers, payload: record })).statusCode).toBe(201);
+    // Provision a shared promise through the owner fixture. The API only creates single-project promises.
+    await owner.query(`
+      insert into promise_anchors (org_id, promise_id, project_id, rev, anchors)
+      select org_id, id, $3, 1, 'null'::jsonb from promises where org_id = $1 and slug = $2`,
+    [tenant.orgId, record.id, sibling!.id]);
+    const orgToken = await issueToken(owner, tenant.orgId, null, ["admin", "promises:read", "promises:write"]);
+    const siblingUrl = `/v1/orgs/acme/projects/shared-sibling/promises/${record.id}`;
+    const before = await app.inject({ url: siblingUrl, headers: auth(orgToken) });
+    expect(before.statusCode).toBe(200);
+
+    const url = `${project}/promises/${record.id}`;
+    const revised = { ...record, promise: "Refunds are available for 45 days.", value: { days: 45 } };
+    const denied = await app.inject({ method: "PUT", url, headers, payload: revised });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json().code).toBe("shared_promise_forbidden");
+    expect((await app.inject({ url: siblingUrl, headers: auth(orgToken) })).json()).toEqual(before.json());
+
+    const anchors = await app.inject({ method: "PUT", url: url + "/anchors",
+      headers: { ...headers, "if-match": '"1"' }, payload: { anchors: { literals: ["refund"] } } });
+    expect(anchors.statusCode).toBe(200);
+    expect((await app.inject({ url: siblingUrl, headers: auth(orgToken) })).json()).toEqual(before.json());
+    expect((await app.inject({ method: "PUT", url, headers: auth(orgToken), payload: revised })).statusCode).toBe(200);
+    expect((await app.inject({ url: siblingUrl, headers: auth(orgToken) })).json().promise).toBe(revised.promise);
   });
 
   it("limits unauthenticated bursts before using the database and ignores forwarded IPs by default", async () => {
@@ -193,19 +276,32 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     }
   });
 
-  it("accepts a trimmed redacted excerpt and refuses source-like findings text", async () => {
+  it("omits excerpts from finding writes, reads, and replays, including legacy findings", async () => {
     const id = "excerpt-policy";
     const headers = auth(tenant.token);
     expect((await app.inject({ method: "POST", url: project + "/promises",
       headers, payload: validRecord(id) })).statusCode).toBe(201);
-    const send = (excerpt: string) => app.inject({ method: "POST", url: project + "/findings", headers,
+    const send = (excerpt: string, idempotencyKey?: string) => app.inject({ method: "POST", url: project + "/findings",
+      headers: idempotencyKey ? { ...headers, "idempotency-key": idempotencyKey } : headers,
       payload: { repo: "acme/web", ref: "main", via: "action", severity: "review",
         matches: [{ promiseId: id, reasons: [{ kind: "file", path: "refund.ts", anchor: "refund.ts", excerpt }] }],
       },
     });
-    const accepted = await send("  [redacted]  ");
+    const accepted = await send("  [redacted]  ", "legacy-excerpt");
     expect(accepted.statusCode).toBe(201);
-    expect(accepted.json().matches[0].reasons[0].excerpt).toBe("[redacted]");
+    const findingId = accepted.json().id;
+    const reasons = [{ kind: "file", path: "refund.ts", anchor: "refund.ts" }];
+    expect(accepted.json().matches[0].reasons).toEqual(reasons);
+    const stored = await owner.query("select reasons from finding_matches where finding_id = $1", [findingId]);
+    expect(stored.rows[0]?.reasons).toEqual(reasons);
+    await owner.query("update finding_matches set reasons = $2 where finding_id = $1",
+      [findingId, JSON.stringify([{ ...reasons[0], excerpt: "[legacy]" }])]);
+    const reader = await issueToken(owner, tenant.orgId, tenant.projectId, ["findings:read"]);
+    const detail = await app.inject({ url: `${project}/findings/${findingId}`, headers: auth(reader) });
+    expect(detail.json().matches[0].reasons).toEqual(reasons);
+    const list = await app.inject({ url: `${project}/findings?promise=${id}`, headers: auth(reader) });
+    expect(list.json().items[0].matches[0].reasons).toEqual(reasons);
+    expect((await send("  [redacted]  ", "legacy-excerpt")).json().matches[0].reasons).toEqual(reasons);
     for (const excerpt of ["   ", "x".repeat(121), "line one\nline two", "  ```ts", "~~~js", "@@ -1 +1 @@"]) {
       expect((await send(excerpt)).statusCode).toBe(400);
     }
