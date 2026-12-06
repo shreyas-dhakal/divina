@@ -158,7 +158,7 @@ describe.skipIf(!databaseUrl)("dedicated sync baseline store", () => {
     [orgId, projectId, token.id]);
     await runApprovalMaintenance(runtime, noDelivery, true);
     const rows = async (table: string, column: string) =>
-      (await db.owner.query(`select ${column} as v from ${table} where org_id = $1 order by 1`, [orgId])).rows.map(({ v }) => v);
+      (await db.owner.query(`select ${column} as v from ${table} where org_id = $1 order by 1 collate "C"`, [orgId])).rows.map(({ v }) => v);
     expect(await rows("sync_baselines", "base_hash")).toEqual(["b".repeat(64)]);
     // Entry 1 was only in the expired baseline; entry 2 is still referenced, entry 3 too.
     expect(await rows("sync_baseline_entries", "promise_id")).toEqual(["p2", "p3"]);
