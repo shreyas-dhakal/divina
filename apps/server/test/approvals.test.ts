@@ -218,7 +218,8 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     expect((await lookup()).json()).toEqual(inactive);
     await owner.query("update approvals set exception_expires_at = $2 where id = $1", [id, expiresAt]);
     expect((await lookup()).json().items[0].active).toBe(true);
-    expect((await send("PUT", `${project}/promises/waived`, acme.token, { ...waived, source: "New terms" })).statusCode).toBe(200);
+    const operator = await issueToken(owner, acme.orgId, null, ["admin", "promises:write"]);
+    expect((await send("PUT", `${project}/promises/waived`, operator, { ...waived, source: "New terms" })).statusCode).toBe(200);
     expect((await lookup()).json()).toEqual(inactive);
   });
 
