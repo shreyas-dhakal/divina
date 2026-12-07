@@ -1,0 +1,15 @@
+{
+  "results": [
+    {
+      "id": "1003",
+      "status": "current",
+      "title": "Old Terms",
+      "spaceId": "98765",
+      "createdAt": "2022-02-10T09:00:00.000Z",
+      "version": { "createdAt": "2023-06-01T00:00:00.000Z", "number": 1 },
+      "body": { "storage": { "representation": "storage", "value": "<p>Legacy.</p>" } },
+      "_links": { "webui": "/spaces/SUP/pages/1003/Old" }
+    }
+  ],
+  "_links": { "base": "https://acme.atlassian.net/wiki" }
+}
