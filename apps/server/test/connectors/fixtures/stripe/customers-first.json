@@ -15,8 +15,8 @@
         "market": "enterprise",
         "private_note": "internal",
         "contact": "jenny@example.com",
-        "contact_label": "Jenny Example",
-        "location": "200 Example St"
+        "contact_label": "Contact Jenny Example",
+        "location": "200 Example St, San Francisco"
       },
       "subscriptions": {
         "object": "list",
