@@ -1,0 +1,7 @@
+{
+  "nextPageToken": "tok-page-2",
+  "files": [
+    { "id": "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456", "name": "Master Services Agreement", "mimeType": "application/vnd.google-apps.document", "modifiedTime": "2026-11-20T10:15:30.123Z", "webViewLink": "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456/edit?usp=drivesdk" },
+    { "id": "1PlainTextFileId000000000000000001", "name": "sla.txt", "mimeType": "text/plain", "modifiedTime": "2026-11-18T08:00:00.000Z", "webViewLink": "https://drive.google.com/file/d/1PlainTextFileId000000000000000001/view?usp=drivesdk" }
+  ]
+}
