@@ -3,12 +3,50 @@ import type { PoolClient } from "pg";
 import { sha256, type Token } from "./auth.js";
 import { invalid, Problem } from "./problem.js";
 import type { WithOrg } from "./server.js";
+import type { ConnectorAccount } from "./connectors/types.js";
 
 const maxRows = 1000;
 const maxColumns = 64;
 export const ATTRIBUTE_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/;
 const termPrefix = "term.";
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const validCell = (cell: string) => Buffer.byteLength(cell) <= 512 && !/[\u0000-\u001f\u007f\uD800-\uDFFF]/u.test(cell);
+
+type AccountRow = { external_ref: string; display_name: string | null; attributes: Record<string, unknown> };
+
+export async function upsertAccounts(client: PoolClient, org: string, rows: AccountRow[], preserveMissingNames = false): Promise<number> {
+  const result = await client.query(
+    `insert into accounts (org_id, external_ref, display_name, attributes)
+     select $1, external_ref, display_name, attributes
+     from jsonb_to_recordset($2::jsonb) as a(external_ref text, display_name text, attributes jsonb)
+     order by external_ref collate "C"
+     on conflict (org_id, external_ref) do update
+     set display_name = case when $3 then coalesce(excluded.display_name, accounts.display_name) else excluded.display_name end,
+       attributes = excluded.attributes, synced_at = statement_timestamp()
+     where (accounts.display_name, accounts.attributes) is distinct from
+       (case when $3 then coalesce(excluded.display_name, accounts.display_name) else excluded.display_name end, excluded.attributes)
+       or not $3`,
+    [org, JSON.stringify(rows), preserveMissingNames]);
+  return result.rowCount ?? 0;
+}
+
+export function connectorAccountRows(items: ConnectorAccount[]): AccountRow[] {
+  if (items.length > maxRows) invalid("Account pages support up to 1000 rows");
+  const rows = new Map<string, AccountRow>();
+  for (const { externalRef, displayName, attributes } of items) {
+    const entries = Object.entries(attributes);
+    if (!externalRef || externalRef.trim() !== externalRef || !validCell(externalRef)
+      || (displayName !== undefined && !validCell(displayName))
+      || entries.length + (displayName === undefined ? 1 : 2) > maxColumns
+      || entries.some(([key, value]) => !ATTRIBUTE_NAME.test(key) || ["external_ref", "contract_terms"].includes(key)
+        || key.startsWith(termPrefix) || typeof value !== "string" || !validCell(value))) {
+      invalid("Connector account violates account import limits");
+    }
+    const name = displayName ?? rows.get(externalRef)?.display_name ?? null;
+    rows.set(externalRef, { external_ref: externalRef, display_name: name, attributes });
+  }
+  return [...rows.values()];
+}
 
 export function requireOrgWide(token: Token): void {
   if (token.project_ids !== null) {
@@ -120,7 +158,7 @@ function readAccounts(text: string) {
   }
   const ids = new Set<string>();
   return rows.map((row, index) => {
-    if (row.length !== header.length || row.some((cell) => Buffer.byteLength(cell) > 512 || /[\u0000-\u001f\u007f]/u.test(cell))) {
+    if (row.length !== header.length || row.some((cell) => !validCell(cell))) {
       invalid(`CSV row ${index + 2} must match the header and have single-line cells of at most 512 bytes`);
     }
     const fields = Object.fromEntries(header.map((key, i) => [key, row[i]!]));
@@ -156,14 +194,7 @@ export function registerAccounts(app: FastifyInstance, withOrg: WithOrg): void {
         }
         return idempotent(client, token, request, "accounts.import", text, async () => {
           const rows = readAccounts(text);
-          await client.query(
-            `insert into accounts (org_id, external_ref, display_name, attributes)
-             select $1, external_ref, display_name, attributes
-             from jsonb_to_recordset($2::jsonb) as a(external_ref text, display_name text, attributes jsonb)
-             order by external_ref collate "C"
-             on conflict (org_id, external_ref) do update
-             set display_name = excluded.display_name, attributes = excluded.attributes, synced_at = statement_timestamp()`,
-            [token.org_id, JSON.stringify(rows)]);
+          await upsertAccounts(client, token.org_id, rows);
           return { imported: rows.length };
         });
       });

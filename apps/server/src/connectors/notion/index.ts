@@ -196,14 +196,16 @@ const notion: Connector<"documents", NotionConfig> = {
     }
 
     const rootId = config.rootPageId!;
+    const childrenStart = "divina:notion:children-start";
     // The root page itself is emitted with the first page of results only.
     if (!cursor) {
       const root = rec(await notionRequest(ctx, "GET", `/v1/pages/${encodeURIComponent(rootId)}`));
       const meta = pageMeta(root);
       if (root.archived !== true && isAfter(meta.updatedAt, options.since)) docs.push(await toDocument(ctx, config, meta));
     }
-    const qs = new URLSearchParams({ page_size: String(limit) });
-    if (cursor) qs.set("start_cursor", cursor);
+    if (docs.length === limit) return { items: docs, nextCursor: childrenStart };
+    const qs = new URLSearchParams({ page_size: String(limit - docs.length) });
+    if (cursor && cursor !== childrenStart) qs.set("start_cursor", cursor);
     const { results, nextCursor } = parseList(
       await notionRequest(ctx, "GET", `/v1/blocks/${encodeURIComponent(rootId)}/children?${qs.toString()}`),
     );

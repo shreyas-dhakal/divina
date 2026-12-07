@@ -198,6 +198,18 @@ describe("notion requests", () => {
     const recent = await notion.list(cfg, ctx, { since: new Date("2026-02-15T00:00:00Z") });
     expect(recent.items.map((d) => d.title)).toEqual(["Security"]);
   });
+
+  it("resumes root mode without repeating the root when its page limit is one", async () => {
+    const { ctx, calls } = makeCtx();
+    const cfg = notion.validateConfig({ rootPageId: ROOT });
+    const page = await notion.list(cfg, ctx, { limit: 1 });
+    expect(page.items.map((doc) => doc.title)).toEqual(["Handbook"]);
+    expect(page.nextCursor).toEqual(expect.any(String));
+    calls.length = 0;
+    await notion.list(cfg, ctx, { cursor: page.nextCursor, limit: 1 });
+    expect(calls.some((call) => call.url.pathname === `/v1/pages/${ROOT}`)).toBe(false);
+    expect(calls.find((call) => call.url.pathname === `/v1/blocks/${ROOT}/children`)?.url.searchParams.get("start_cursor")).toBeNull();
+  });
 });
 
 describe("notion errors and retry", () => {
