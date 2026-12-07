@@ -1,0 +1,7 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#driveItem/$entity",
+  "id": "01FOLDER",
+  "folder": {
+    "childCount": 4
+  }
+}
