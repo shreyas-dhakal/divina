@@ -3,6 +3,7 @@ import { STATUS_CODES } from "node:http";
 import Fastify, { LogController, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from "fastify";
 import Negotiator from "negotiator";
 import type { Pool, PoolClient } from "pg";
+import { registerConnectorRoutes, type ConnectorRouteOptions } from "./connectors/routes.js";
 import { registerApprovals } from "./approvals.js";
 import { authenticate, recordTokenUse, TokenLimiter, type Scope, type Token } from "./auth.js";
 import { assertRuntimeRole, databaseCode, transaction } from "./db.js";
@@ -75,6 +76,7 @@ export async function buildServer(pool: Pool, options: {
   preAuthPerOrg?: number;
   trustProxy?: FastifyServerOptions["trustProxy"];
   imports?: ImportOptions;
+  connectors?: ConnectorRouteOptions;
 } = {}) {
   await assertRuntimeRole(pool);
   const { rows: [tokenMetadata] } = await pool.query<{ writable: boolean }>(
@@ -276,6 +278,7 @@ export async function buildServer(pool: Pool, options: {
   app.register((routes) => registerApprovals(routes, pool, limiter, withOrg));
   registerExceptions(app, projectRoute, withProject);
   registerImports(app, pool, withProject, options.imports);
+  registerConnectorRoutes(app, projectRoute, withProject, options.connectors);
   registerTokenRoutes(app, pool, limiter);
 
   return app;
