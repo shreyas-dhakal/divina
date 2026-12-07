@@ -2,7 +2,7 @@ import { performance } from "node:perf_hooks";
 import type { Pool, PoolClient } from "pg";
 import { connectorAccountRows, upsertAccounts } from "../accounts.js";
 import { setAuditActor } from "../audit.js";
-import { clientTransaction, setTenant } from "../db.js";
+import { clientTransaction, databaseCode, setTenant } from "../db.js";
 import type { ConnectorImports } from "../imports.js";
 import { Problem } from "../problem.js";
 import { openCredentials } from "./credentials.js";
@@ -157,7 +157,7 @@ export async function startConnectorSync(deps: SyncDeps, connectorId: string, tr
       if (!connector || !credentials) throw syncFailure();
       const config = connector.validateConfig(current.config);
       const ctx = { fetch: deps.fetch ?? fetch, credentials, signal: pageSignal };
-      for (let pages = 0; pages < (deps.maxPages ?? 50) && pageSize <= maxItems - itemsSeen; pages++) {
+      for (let pages = 0; pages < (deps.maxPages ?? 50) && pageSize > 0 && pageSize <= maxItems - itemsSeen; pages++) {
         checkTime();
         const options: ListOptions = { cursor, limit: pageSize };
         if (current.last_sync_at) options.since = current.last_sync_at;
@@ -168,6 +168,11 @@ export async function startConnectorSync(deps: SyncDeps, connectorId: string, tr
         }
 
         const committed = await scoped(async (db) => {
+          checkTime();
+          // Bound statements that wait on row locks while preserving a shorter operator timeout.
+          const remainingMs = Math.max(1, Math.ceil(deadline - performance.now()));
+          await db.query(`select set_config('statement_timeout', least($1::int, nullif(setting::int, 0))::text, true)
+            from pg_settings where name = 'statement_timeout'`, [remainingMs]);
           const active = await db.query(`select 1 from connectors
             where org_id = $1 and project_id = $2 and id = $3 and enabled and config = $4::jsonb for update`,
           [...selector, JSON.stringify(current.config)]);
@@ -207,8 +212,10 @@ export async function startConnectorSync(deps: SyncDeps, connectorId: string, tr
         if (cursor === null) break;
       }
     } catch (error) {
+      const timedOut = budgetEnded() && ((error instanceof ConnectorError && error.code === "aborted")
+        || databaseCode(error) === "57014");
       if (runSignal.aborted) errorCode = "aborted";
-      else if (!(budgetEnded() && error instanceof ConnectorError && error.code === "aborted")) {
+      else if (!timedOut) {
         errorCode = error instanceof ConnectorError && ERROR_CODES.has(error.code) ? error.code : "internal";
       }
     } finally {

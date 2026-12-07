@@ -581,8 +581,7 @@ export function registerImports(
   });
   return {
     async store(db, { org, project, connector, actor }, document) {
-      if (!document.externalId || !noControl(document.externalId) || !noControl(document.title)
-        || !noControl(document.text) || Buffer.byteLength(document.text) > limits.maxSourceBytes) {
+      if (!document.externalId || !noControl(document.externalId) || !noControl(document.title) || !noControl(document.text)) {
         throw new ConnectorError("invalid_response", "Connector document violates source limits");
       }
       const title = Array.from(document.title.trim() || "Untitled").slice(0, 200).join("");

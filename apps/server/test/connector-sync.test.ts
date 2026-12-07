@@ -211,6 +211,16 @@ describe.skipIf(!databaseUrl)("connector sync with PostgreSQL", () => {
     ]);
   });
 
+  it("stores documents larger than the URL upload limit without sending them to a model", async () => {
+    const text = "a".repeat(1024 * 1024 + 1);
+    const id = await seed("notion", async () => ({ items: [doc(text)], nextCursor: null }));
+    expect(await run(id)).toMatchObject({ status: "succeeded", itemsNew: 1 });
+    expect((await owner.query(`select octet_length(s.body) as bytes, i.status, i.error_code from imports i
+      join source_documents s on s.id = i.source_document_id where s.connector_id = $1`, [id])).rows).toEqual([
+      { bytes: text.length, status: "failed", error_code: "source_too_large_for_extraction" },
+    ]);
+  });
+
   it("masks and truncates ticket evidence before writing and isolates it through RLS", async () => {
     const id = await seed("freshdesk", async () => ({ items: [ticket("t-1")], nextCursor: null }));
     expect(await run(id)).toMatchObject({ status: "succeeded", itemsNew: 1 });
@@ -303,6 +313,30 @@ describe.skipIf(!databaseUrl)("connector sync with PostgreSQL", () => {
     const id = await seed("stripe", async () => new Promise(() => {}));
     expect(await run(id, { timeoutMs: 50 })).toMatchObject({ status: "succeeded", itemsSeen: 0 });
     expect(await state(id)).toMatchObject({ sync_cursor: null, last_sync_at: null });
+  });
+
+  it("abandons an uncommitted page blocked by a database lock at the run deadline", async () => {
+    let subject = "original";
+    const id = await seed("freshdesk", async () => ({ items: [ticket("locked", { subject })], nextCursor: null }));
+    expect(await run(id)).toMatchObject({ status: "succeeded", itemsNew: 1 });
+    const initial = await state(id);
+    subject = "updated";
+    await transaction(owner, async (db) => {
+      await db.query("select id from support_tickets where connector_id = $1 for update", [id]);
+      let guard: NodeJS.Timeout | undefined;
+      try {
+        const blocked = new Promise<never>((_, reject) => {
+          guard = setTimeout(() => reject(new Error("Sync exceeded its database deadline")), 500);
+        });
+        expect(await Promise.race([run(id, { timeoutMs: 100 }), blocked]))
+          .toMatchObject({ status: "succeeded", itemsSeen: 0 });
+      } finally {
+        clearTimeout(guard);
+      }
+      expect(await state(id)).toMatchObject({ last_sync_at: initial.last_sync_at });
+    });
+    expect((await owner.query("select subject_masked from support_tickets where connector_id = $1", [id])).rows)
+      .toEqual([{ subject_masked: "original" }]);
   });
 
   it("returns 202 before syncing and rejects unauthorized, cross-tenant and concurrent triggers", async () => {
