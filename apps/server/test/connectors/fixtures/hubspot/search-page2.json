@@ -1,0 +1,12 @@
+{
+  "total": 2,
+  "results": [
+    {
+      "id": "515",
+      "properties": { "hs_lastmodifieddate": "2025-03-04T08:00:00.000Z", "hs_object_id": "515", "name": "Umbrella", "plan": "pro", "region": "apac", "segment": "enterprise" },
+      "createdAt": "2024-04-12T09:00:00.000Z",
+      "updatedAt": "2025-03-04T08:00:00.000Z",
+      "archived": false
+    }
+  ]
+}

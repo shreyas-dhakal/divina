@@ -1,0 +1,13 @@
+{
+  "total": 2,
+  "results": [
+    {
+      "id": "514",
+      "properties": { "hs_lastmodifieddate": "2025-03-03T08:00:00.000Z", "hs_object_id": "514", "name": "Initech", "plan": "pro", "region": "amer", "segment": "mid-market" },
+      "createdAt": "2024-03-12T09:00:00.000Z",
+      "updatedAt": "2025-03-03T08:00:00.000Z",
+      "archived": false
+    }
+  ],
+  "paging": { "next": { "after": "1" } }
+}
