@@ -1,0 +1,39 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#driveItem",
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/drives/b!library/root/delta(token='page-two')",
+  "value": [
+    {
+      "id": "01OLD",
+      "name": "Old.txt",
+      "file": {},
+      "lastModifiedDateTime": "2025-05-31T23:59:59Z",
+      "parentReference": {
+        "id": "01FOLDER"
+      }
+    },
+    {
+      "id": "01OTHER",
+      "name": "Unrelated.txt",
+      "file": {},
+      "lastModifiedDateTime": "2025-06-02T00:00:00Z",
+      "parentReference": {
+        "id": "01SIBLING"
+      }
+    },
+    {
+      "id": "01DELETED",
+      "deleted": {
+        "state": "deleted"
+      }
+    },
+    {
+      "id": "01POLICY",
+      "name": "Policy.MD",
+      "file": {},
+      "lastModifiedDateTime": "2025-06-01T00:00:00Z",
+      "parentReference": {
+        "id": "01FOLDER"
+      }
+    }
+  ]
+}

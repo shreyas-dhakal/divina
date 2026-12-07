@@ -1,0 +1,14 @@
+{
+  "@odata.deltaLink": "https://graph.microsoft.com/v1.0/drives/b!library/root/delta?token=next-sync",
+  "value": [
+    {
+      "id": "01NOTES",
+      "name": "Notes.txt",
+      "file": {},
+      "lastModifiedDateTime": "2025-06-02T10:00:00Z",
+      "parentReference": {
+        "id": "01FOLDER"
+      }
+    }
+  ]
+}
