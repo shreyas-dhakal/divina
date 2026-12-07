@@ -1,0 +1,15 @@
+{
+  "type": "conversation",
+  "id": "101",
+  "created_at": 1767139200,
+  "source": {
+    "type": "email",
+    "delivered_as": "customer_initiated",
+    "subject": "Invoice export",
+    "body": "Can I export invoices & credits?\nI need < 20 rows.",
+    "author": {"type": "user", "id": "69412625ed34696a377a42b1", "email": "customer@example.test", "name": "Fixture Customer"},
+    "url": null
+  },
+  "contacts": {"type": "contact.list", "contacts": [{"type": "contact", "id": "69412625ed34696a377a42b1", "external_id": "customer@example.test"}]},
+  "conversation_parts": {"type": "conversation_part.list", "total_count": 0, "conversation_parts": [], "pages": {"page": 1, "next": null}}
+}
