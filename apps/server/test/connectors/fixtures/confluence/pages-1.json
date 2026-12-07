@@ -1,0 +1,30 @@
+{
+  "results": [
+    {
+      "id": "1001",
+      "status": "current",
+      "title": "Refund Policy",
+      "spaceId": "98765",
+      "parentId": "900",
+      "authorId": "712020:aaaa-bbbb",
+      "createdAt": "2024-01-10T09:00:00.000Z",
+      "version": { "createdAt": "2025-03-02T10:15:00.000Z", "message": "", "number": 4, "minorEdit": false, "authorId": "712020:aaaa-bbbb" },
+      "body": { "storage": { "representation": "storage", "value": "<h1>Refunds</h1><p>We will refund <strong>within 14 days</strong> &amp; notify you.</p><ul><li>Card</li><li>Bank <a href=\"https://example.com/b\">transfer</a></li></ul><table><tbody><tr><th>Plan</th><th>SLA</th></tr><tr><td>Pro</td><td>99.9%</td></tr></tbody></table><ac:structured-macro ac:name=\"code\"><ac:parameter ac:name=\"language\">js</ac:parameter><ac:plain-text-body><![CDATA[if (a < b) { x(); }]]></ac:plain-text-body></ac:structured-macro><ac:image><ri:attachment ri:filename=\"x.png\" /></ac:image>" } },
+      "_links": { "webui": "/spaces/SUP/pages/1001/Refund+Policy", "tinyui": "/x/abc" }
+    },
+    {
+      "id": "1002",
+      "status": "current",
+      "title": "Uptime Commitment",
+      "spaceId": "98765",
+      "createdAt": "2024-02-10T09:00:00.000Z",
+      "version": { "createdAt": "2025-02-01T00:00:00.000Z", "number": 2 },
+      "body": { "storage": { "representation": "storage", "value": "<p>Uptime is 99.9%.</p>" } },
+      "_links": { "webui": "/spaces/SUP/pages/1002/Uptime" }
+    }
+  ],
+  "_links": {
+    "next": "/wiki/api/v2/pages?body-format=storage&limit=2&cursor=eyJpZCI6IjEwMDIifQ%3D%3D",
+    "base": "https://acme.atlassian.net/wiki"
+  }
+}

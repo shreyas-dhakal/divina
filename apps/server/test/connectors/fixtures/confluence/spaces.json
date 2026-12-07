@@ -1,0 +1,1 @@
+{ "results": [ { "id": "98765", "key": "SUP", "name": "Support", "type": "global", "status": "current" } ], "_links": { "base": "https://acme.atlassian.net/wiki" } }
