@@ -1,0 +1,54 @@
+{
+  "object": "list",
+  "url": "/v1/customers",
+  "has_more": true,
+  "data": [
+    {
+      "id": "cus_NffrFeUfNV2Hib",
+      "object": "customer",
+      "created": 1680893993,
+      "name": "Jenny Example",
+      "email": "jenny@example.com",
+      "address": { "line1": "100 Example St", "city": "San Francisco" },
+      "shipping": { "name": "Jenny Example", "address": { "line1": "200 Example St" } },
+      "metadata": {
+        "market": "enterprise",
+        "private_note": "internal",
+        "contact": "jenny@example.com",
+        "contact_label": "Contact Jenny Example",
+        "location": "200 Example St, San Francisco"
+      },
+      "subscriptions": {
+        "object": "list",
+        "url": "/v1/customers/cus_NffrFeUfNV2Hib/subscriptions",
+        "has_more": false,
+        "data": [
+          {
+            "id": "sub_1MowQVLkdIwHu7ixeRlqHVzs",
+            "object": "subscription",
+            "status": "active",
+            "items": {
+              "object": "list",
+              "url": "/v1/subscription_items?subscription=sub_1MowQVLkdIwHu7ixeRlqHVzs",
+              "has_more": false,
+              "data": [
+                {
+                  "id": "si_Na6dzxczY5fwHx",
+                  "object": "subscription_item",
+                  "plan": { "id": "price_Enterprise", "object": "plan", "nickname": "Enterprise Annual" },
+                  "price": { "id": "price_Enterprise", "object": "price", "nickname": "Enterprise Annual" }
+                },
+                {
+                  "id": "si_Na6dzxczY5fwHy",
+                  "object": "subscription_item",
+                  "plan": { "id": "price_Priority", "object": "plan", "nickname": null },
+                  "price": { "id": "price_Priority", "object": "price", "nickname": null }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
