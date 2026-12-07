@@ -1,0 +1,22 @@
+{
+  "object": "list",
+  "url": "/v1/customers",
+  "has_more": false,
+  "data": [
+    {
+      "id": "cus_Na6dX7aXxi11N4",
+      "object": "customer",
+      "created": 1680800000,
+      "name": null,
+      "email": "alex@example.com",
+      "address": null,
+      "metadata": {},
+      "subscriptions": {
+        "object": "list",
+        "url": "/v1/customers/cus_Na6dX7aXxi11N4/subscriptions",
+        "has_more": false,
+        "data": []
+      }
+    }
+  ]
+}
