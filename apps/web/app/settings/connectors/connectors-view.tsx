@@ -236,7 +236,7 @@ export function ConnectorsView({ connectors, types, csrf }: { connectors: Connec
             </p>
             <div className="flex gap-2">
               <Button type="button" variant="destructive" onClick={confirmDelete} disabled={delBusy}>{delBusy ? "Deleting…" : "Delete"}</Button>
-              <Button type="button" variant="outline" autoFocus onClick={() => setDeleting(null)}>Cancel</Button>
+              <Button type="button" variant="outline" data-autofocus onClick={() => setDeleting(null)}>Cancel</Button>
             </div>
           </div>
         )}

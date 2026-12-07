@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState, useEffect, useState } from "react"
+import { useActionState, useEffect, useState, startTransition } from "react"
 
 import { createConnectorAction, updateConnectorAction, type FormState } from "../../connector-actions"
 import { ProblemText } from "@/components/app/problem-text"
@@ -13,6 +13,20 @@ import { KIND_LABEL } from "@/lib/connector-status"
 
 const field = "h-8 w-full rounded-lg border border-input bg-background px-2 text-sm dark:bg-input/30"
 const area = "w-full rounded-lg border border-input bg-background p-2 font-mono text-xs dark:bg-input/30"
+
+/**
+ * Submit through the action without `<form action>`: React would reset the form afterwards, which puts
+ * controlled selects and checkboxes back to their first state while our state keeps the person's choice.
+ * Uncontrolled credential inputs are still cleared by us, by unmounting on success or by the next render.
+ */
+function submit(e: React.FormEvent<HTMLFormElement>, action: (f: FormData) => void) {
+  e.preventDefault()
+  const form = e.currentTarget
+  const data = new FormData(form)
+  // Credentials never stay in the DOM after they are submitted.
+  form.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach((i) => { i.value = "" })
+  startTransition(() => action(data))
+}
 
 const pretty = (v: unknown) => JSON.stringify(v ?? {}, null, 2)
 
@@ -111,15 +125,16 @@ export function AddConnectorForm({ types, csrf, onDone }: { types: ConnectorType
   }, [state.done, onDone])
   const valid = parseConfigJson(cfg).ok
   return (
-    <form action={action} className="space-y-4">
+    <form onSubmit={(e) => submit(e, action)} className="space-y-4">
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="key" value={key} />
+      <input type="hidden" name="type" value={type} />
       {state.problem && <ProblemText problem={state.problem} />}
       <div className="space-y-1">
         <label htmlFor="ctype" className="text-sm font-medium">Type</label>
         <select
           id="ctype"
-          name="type"
+          data-autofocus
           className={field}
           value={type}
           onChange={(e) => {
@@ -159,20 +174,21 @@ export function EditConnectorForm({ connector, csrf, onDone }: { connector: Conn
   }, [state.done, onDone])
   const valid = parseConfigJson(cfg).ok
   return (
-    <form action={action} className="space-y-4">
+    <form onSubmit={(e) => submit(e, action)} className="space-y-4">
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="id" value={connector.id} />
       <input type="hidden" name="type" value={connector.type} />
+      {replace && <input type="hidden" name="replaceCredentials" value="on" />}
       {state.problem && <ProblemText problem={state.problem} />}
       <p className="text-sm text-muted-foreground">Type: <span className="font-mono text-xs">{connector.type}</span> (cannot be changed)</p>
       <Guidance type={connector.type} kind={connector.kind} />
       <div className="space-y-1">
         <label htmlFor="ename" className="text-sm font-medium">Name</label>
-        <Input id="ename" name="name" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+        <Input id="ename" data-autofocus name="name" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <ConfigField value={cfg} onChange={setCfg} />
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="replaceCredentials" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+        <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
         Replace credentials
       </label>
       {!replace && <p className="text-xs text-muted-foreground">The stored credentials stay as they are. They are never shown.</p>}
