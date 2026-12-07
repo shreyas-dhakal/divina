@@ -30,7 +30,7 @@ describe("Freshdesk", () => {
   it.each([
     null, [], {}, { ...config, apiKey: token }, { subdomain: "example-team.freshdesk.com" },
     { subdomain: "https://example-team" }, { subdomain: "127.0.0.1" }, { subdomain: "test@other" },
-    { subdomain: "test:8080" }, { subdomain: "-test" }, { subdomain: "a".repeat(64) },
+    { subdomain: "test:8080" }, { subdomain: "-test" }, { subdomain: "test\n" }, { subdomain: "a".repeat(64) },
     { ...config, tags: "support" }, { ...config, tags: [1] }, { ...config, tags: [" "] },
   ])("rejects invalid config %# without echoing its contents", (raw) => {
     const validate = () => freshdesk.validateConfig(raw);
@@ -79,11 +79,32 @@ describe("Freshdesk", () => {
     );
   });
 
-  it("filters tickets by tags and caps the page size", async () => {
-    const fetch = vi.fn<ConnectorContext["fetch"]>().mockResolvedValue(Response.json(page1));
-    const result = await freshdesk.list({ ...config, tags: ["access"] }, context(fetch), { limit: 500 });
-    expect(result).toEqual({ items: [], nextCursor: null });
-    expect(new URL(String(fetch.mock.calls[0]![0])).searchParams.get("per_page")).toBe("100");
+  it("continues past a filtered page and constructs the next URL locally", async () => {
+    const fetch = vi.fn<ConnectorContext["fetch"]>()
+      .mockResolvedValueOnce(Response.json(page1, {
+        headers: { Link: '<https://other.example.test/?page=99>; rel="next"' },
+      }))
+      .mockResolvedValueOnce(Response.json(page2));
+    const ctx = context(fetch);
+    const taggedConfig = { ...config, tags: ["access"] };
+    const first = await freshdesk.list(taggedConfig, ctx, { limit: 500 });
+    expect(first.items).toEqual([]);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const second = await freshdesk.list(taggedConfig, ctx, { limit: 500, cursor: first.nextCursor });
+    expect(second.items.map((item) => item.externalId)).toEqual(["39"]);
+    expect(second.nextCursor).toBeNull();
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      `${tenant}/api/v2/tickets?page=1&per_page=100&include=description`,
+      `${tenant}/api/v2/tickets?page=2&per_page=100&include=description`,
+    ]);
+  });
+
+  it("rejects malformed cursors before sending credentials", async () => {
+    const fetch = vi.fn<ConnectorContext["fetch"]>();
+    await expect(freshdesk.list(config, context(fetch), { cursor: token })).rejects.toMatchObject({
+      code: "invalid_response",
+    });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("omits a requester reference if the upstream field contains an email", async () => {
