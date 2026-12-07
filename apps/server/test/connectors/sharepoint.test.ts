@@ -54,7 +54,8 @@ describe("SharePoint connector", () => {
   it("checks folder access with one authenticated metadata GET", async () => {
     const ctx = fake(jsonFixture("folder.json"));
     await sharepoint.check(sharepoint.validateConfig(driveConfig), ctx);
-    expect(ctx.fetch).toHaveBeenCalledExactlyOnceWith(
+    expect(ctx.fetch).toHaveBeenCalledTimes(1);
+    expect(ctx.fetch).toHaveBeenCalledWith(
       `${folderRoute}?%24select=id%2Cfolder`,
       expect.objectContaining({ method: "GET", headers: { Authorization: `Bearer ${token}` }, redirect: "manual" }),
     );
@@ -102,6 +103,17 @@ describe("SharePoint connector", () => {
     expect(second.nextCursor).toBeNull();
   });
 
+  it("resolves the folder ID and lists its children for a driveId", async () => {
+    const config = sharepoint.validateConfig({ ...driveConfig, extensions: [".txt"] });
+    const ctx = fake(jsonFixture("folder.json"), jsonFixture("children-second.json"), new Response("Notes"));
+    const page = await sharepoint.list(config, ctx, { limit: 500 });
+    expect(page.items.map((item) => item.externalId)).toEqual(["01NOTES"]);
+    const url = new URL(String(ctx.fetch.mock.calls[1]?.[0]));
+    expect(url.pathname).toBe("/v1.0/drives/b!library/items/01FOLDER/children");
+    expect(url.searchParams.get("$top")).toBe("200");
+    expect(ctx.fetch).toHaveBeenCalledTimes(3);
+  });
+
   it("uses a drive delta timestamp, retains scope on resume, and ends at deltaLink", async () => {
     const config = sharepoint.validateConfig(driveConfig);
     const ctx = fake(
@@ -144,6 +156,15 @@ describe("SharePoint connector", () => {
     });
     expect(ctx.fetch).toHaveBeenCalledTimes(1);
     expect(ctx.sleep).not.toHaveBeenCalled();
+  });
+
+  it("bounds retries for repeated 5xx responses", async () => {
+    const ctx = fake(...Array.from({ length: 3 }, () => new Response(token, { status: 500 })));
+    const operation = sharepoint.check(sharepoint.validateConfig(driveConfig), ctx);
+    await expect(operation).rejects.toMatchObject({ code: "upstream_error" });
+    await expect(operation).rejects.not.toThrow(token);
+    expect(ctx.fetch).toHaveBeenCalledTimes(3);
+    expect(ctx.sleep.mock.calls).toEqual([[250], [500]]);
   });
 
   it.each([401, 403])("maps %i to auth_failed and suppresses upstream body text", async (status) => {
@@ -194,6 +215,18 @@ describe("SharePoint connector", () => {
     await expect(operation).rejects.not.toThrow(token);
     expect(redirect.fetch).toHaveBeenCalledTimes(2);
     expect(redirect.fetch.mock.calls[1]?.[1]?.redirect).toBe("manual");
+  });
+
+  it("cancels an in-progress body read on abort", async () => {
+    const controller = new AbortController();
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>({ cancel });
+    const ctx = { ...fake(new Response(stream)), signal: controller.signal };
+    const operation = sharepoint.check(sharepoint.validateConfig(driveConfig), ctx);
+    await vi.waitFor(() => expect(stream.locked).toBe(true));
+    controller.abort(new Error(token));
+    await expect(operation).rejects.toMatchObject({ code: "aborted" });
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 
   it("rejects malformed DOCX content with a sanitized error", async () => {
