@@ -1,0 +1,25 @@
+[
+  {
+    "id": 42,
+    "subject": "Export availability",
+    "description": "<div>Can we export &amp; retain reports?</div>",
+    "description_text": "Can we export & retain reports?",
+    "requester_id": 50000067379,
+    "cc_emails": ["cc@example.test"],
+    "status": 2,
+    "spam": false,
+    "tags": ["compliance", "exports"],
+    "created_at": "2025-12-28T12:00:00Z",
+    "updated_at": "2026-01-03T12:00:00Z"
+  },
+  {
+    "id": 41,
+    "subject": "Spam",
+    "description_text": "Unwanted message",
+    "requester_id": 123,
+    "spam": true,
+    "tags": ["compliance"],
+    "created_at": "2025-12-27T12:00:00Z",
+    "updated_at": "2026-01-02T12:00:00Z"
+  }
+]
