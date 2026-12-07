@@ -8,13 +8,18 @@ export function checkAbort(signal?: AbortSignal): void {
   if (signal?.aborted) throw new ConnectorError("aborted", "Intercom request aborted");
 }
 
-function retryAfterMs(header: string | null, ctx: ConnectorContext): number | undefined {
-  if (!header) return;
-  const value = header.trim();
-  const delay = /^\d+$/.test(value)
-    ? Number(value) * 1000
-    : Date.parse(value) - (ctx.now?.() ?? new Date()).getTime();
-  return Number.isFinite(delay) ? Math.max(0, delay) : undefined;
+function retryAfterMs(response: Response, ctx: ConnectorContext): number | undefined {
+  const value = response.headers.get("Retry-After")?.trim();
+  const now = () => (ctx.now?.() ?? new Date()).getTime();
+  if (value) {
+    const delay = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - now();
+    if (Number.isFinite(delay)) return Math.max(0, delay);
+  }
+  const reset = response.headers.get("X-RateLimit-Reset")?.trim();
+  if (response.status === 429 && reset && /^\d+$/.test(reset)) {
+    const delay = Number(reset) * 1000 - now();
+    if (Number.isFinite(delay)) return Math.max(0, delay);
+  }
 }
 
 async function wait(ms: number, ctx: ConnectorContext): Promise<void> {
@@ -94,7 +99,7 @@ export async function requestJson(
       throw new ConnectorError("upstream_error", "Intercom returned an unexpected HTTP status");
     }
 
-    const retryAfter = retryAfterMs(response.headers.get("Retry-After"), ctx);
+    const retryAfter = retryAfterMs(response, ctx);
     const delay = Math.max(retryAfter ?? 0, 250 * 2 ** attempt);
     if (attempt + 1 === MAX_ATTEMPTS || delay > MAX_RETRY_DELAY_MS) {
       throw new ConnectorError(

@@ -144,6 +144,32 @@ describe("Intercom connector", () => {
     expect(ctx.fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("uses Intercom's rate limit reset when Retry-After is absent", async () => {
+    const ctx = {
+      ...context(new Response(null, { status: 429, headers: { "X-RateLimit-Reset": "1767225603" } }),
+        Response.json({ conversations: [] })),
+      now: () => new Date("2026-01-01T00:00:00Z"),
+      sleep: vi.fn(async (_ms: number) => {}),
+    };
+    await intercom.check(config, ctx);
+    expect(ctx.sleep.mock.calls).toEqual([[3000]]);
+  });
+
+  it.each([[429, "rate_limited"], [503, "upstream_error"]] as const)(
+    "limits retries of HTTP %i and reports %s",
+    async (status, code) => {
+      const ctx = {
+        ...context(...Array.from({ length: 4 }, () => new Response(secret, { status }))),
+        sleep: vi.fn(async (_ms: number) => {}),
+      };
+      const result = intercom.check(config, ctx);
+      await expect(result).rejects.toMatchObject({ code });
+      await expect(result).rejects.not.toThrow(secret);
+      expect(ctx.fetch).toHaveBeenCalledTimes(4);
+      expect(ctx.sleep.mock.calls).toEqual([[250], [500], [1000]]);
+    },
+  );
+
   it.each([401, 403])("maps HTTP %s to a sanitized authentication error", async (status) => {
     const ctx = context(new Response(secret, { status, statusText: secret }));
     const result = intercom.check(config, ctx);
