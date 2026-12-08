@@ -74,6 +74,12 @@ grant select, insert on audit_events to divina_app;
 grant select on audit_heads to divina_app;
 grant usage on sequence audit_events_seq_seq to divina_app;
 
+-- Weekly reports run tenant-scoped after discovering only organizations with due work.
+grant select, insert on weekly_report_schedules, weekly_report_runs to divina_app;
+grant update (enabled, day, hour, timezone, webhook_url, recipients, secret, next_due_at)
+  on weekly_report_schedules to divina_app;
+grant update (state, attempted_at, finished_at, result, http_status) on weekly_report_runs to divina_app;
+grant execute on function public.weekly_report_maintenance_orgs(timestamptz) to divina_app;
 -- Connectors. Credentials are sealed by the application; the runtime writes the sealed bytes but never edits
 -- tenant, project or type after creation. Audit rows come from an owner trigger and a narrow function.
 grant select on connectors, connector_runs to divina_app;

@@ -108,6 +108,42 @@ An unrecognized base returns `409 unknown_base_hash` with the current hash in `X
 
 Both sync writes accept `Idempotency-Key` and use the 64 KiB request limit. JSON requests can include `repoSha` (a full Git commit SHA) and `confirmedBy` (the reported commit author). A new confirmed anchor revision records the reported provenance and appends an `anchors.confirmed` audit event attributed to the authenticated token. The optional author is provenance.
 
+## Weekly reports
+
+Weekly reports use the project prefix `/v1/orgs/{org}/projects/{project}/weekly-report`. All endpoints require an organization admin human session. Apply the latest migration and [runtime grants](../../infra/scripts/runtime-grants.sql), and set the same `DIVINA_WEBHOOK_ENCRYPTION_KEY` on every server instance.
+
+| Method and path relative to the prefix | Behavior |
+| --- | --- |
+| `GET` at the prefix | Returns the schedule with `nextDueAt`, or `404` before setup. |
+| `PUT` at the prefix | Replaces the schedule and delivery settings. |
+| `POST /runs` | Queues a report and returns `202` with its metadata and a `Location` header. Send no body and include an `Idempotency-Key` of 1 to 128 visible ASCII characters. Reuse the key to retrieve the same run. Manual reports can run while automatic scheduling is disabled. |
+| `GET /runs` | Returns up to 50 run summaries, newest first. Pass `nextCursor` as `?before=<run-id>` to get the next page. |
+| `GET /runs/{id}` | Returns run metadata plus the saved JSON `report` and `markdown`. |
+
+To configure the project, send a JSON object like the following. On initial setup, also send `secret` as 32 random bytes encoded in unpadded base64url. Configure the same signing secret at the receiver. Later updates can omit `secret` to keep it. API responses contain only the schedule and routing details.
+
+```json
+{
+  "enabled": true,
+  "day": 1,
+  "hour": 9,
+  "timezone": "America/New_York",
+  "webhookUrl": "https://notifications.example.com/divina",
+  "recipients": ["operations@example.com"]
+}
+```
+
+`day` uses 0 for Sunday through 6 for Saturday. `hour` uses the 24-hour clock. The first run is the next occurrence in the selected timezone. When daylight saving skips the configured hour, the run moves forward by the offset change. When the hour repeats, it runs once at the later occurrence. The five-second maintenance poll catches up on overdue slots after a restart. Changes to day, hour or timezone reschedule from the current time. Setting `enabled` to false stops automatic scheduling. Queued runs use the destination, recipients and secret configured when a worker claims delivery.
+
+The webhook uses the [existing HTTPS signature protocol](#hardening). The JSON payload contains `event: "weekly_report"`, `runId`, `org`, `project`, `recipients`, `report` and `markdown`. The run UUID is the `X-Divina-Delivery` value. Recipients are optional routing addresses for the webhook receiver, which handles any email delivery.
+
+- Coverage counts active project promises and how many have one or more detector anchors. Confirmed coverage also requires the latest project anchor revision to be confirmed.
+- New findings were recorded within the reporting interval, inclusive of its start and exclusive of its end. Resolved findings had every linked approval requested by the end of that interval close before its end, with a human decision on at least one. The last closure must fall within the interval. A manual run covers the previous 168 hours. A scheduled run covers the interval between consecutive slots.
+- Expiring exceptions are active approvals for the current promise revision and expire in the next 168 hours. Stale sources are project documents that have gone 30 days without an update or are past their effective end date in UTC. Coverage, expiring exceptions and stale sources reflect the report's generation time.
+- Each section includes a total and up to 100 items. Delivery includes identifiers, timestamps, finding severity and source staleness reason. It excludes document titles and text, finding excerpts, approval notes and account data.
+
+The server records a run before attempting delivery and makes at most one outbound attempt per run. History shows `queued`, `sending`, `sent`, `failed` or `unknown`, along with the outcome and HTTP status when available. A transport error or an interrupted attempt has an unknown delivery outcome. After one minute the worker marks abandoned claims `unknown`. If the encryption key is absent, queued deliveries wait for a server with the key. Inspect the receiver before triggering a replacement for a run with an unknown outcome, and use a fresh manual key for the replacement.
+
 ## Findings and account impact
 
 | Route | Required bearer access | Response |
@@ -445,7 +481,7 @@ The server applies per-process, one-minute limits of 900 requests per remote add
 
 A direct promise revision affects every project linked to the promise. The write requires the credential to cover every linked project or be org-wide. A token can still replace anchors within its own project using the existing anchor scopes.
 
-Runtime PostgreSQL timeouts default to 10 seconds per statement and 15 seconds idle in a transaction. Override with positive millisecond values in `DIVINA_DB_STATEMENT_TIMEOUT_MS` and `DIVINA_DB_IDLE_TRANSACTION_TIMEOUT_MS`. Webhook delivery runs outside the claim and result transactions. A 30-second claim lease lets another worker recover an interrupted delivery. Receivers should deduplicate by `x-divina-delivery`.
+Runtime PostgreSQL timeouts default to 10 seconds per statement and 15 seconds idle in a transaction. Override with positive millisecond values in `DIVINA_DB_STATEMENT_TIMEOUT_MS` and `DIVINA_DB_IDLE_TRANSACTION_TIMEOUT_MS`. Webhook delivery runs outside the claim and result transactions. Approval webhooks use a 30-second claim lease so another worker can recover an interrupted attempt. Receivers should deduplicate by `x-divina-delivery`.
 
 Promise and sync write, finding and account check, and approval idempotency keys expire after 30 days. Sync baselines expire after 90 days from their first capture. The dedicated `sync_baselines` store shares content-addressed promise entries within each project. The server writes up to 500 entries per batch and reads a baseline in one database statement. Maintenance prunes expired baselines and removes entries when no baseline references them. Enable pruning with the approval maintenance grant and `grant execute on function prune_server_replay_state() to divina_app;` as the migration owner.
 
