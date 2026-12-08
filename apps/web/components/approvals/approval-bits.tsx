@@ -1,11 +1,15 @@
 import Link from "next/link"
 
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { Approval, ApprovalDecision, AuditEvent } from "@/lib/review/api"
 import {
   APPROVAL_KINDS, APPROVAL_STATES, badgeVariantForState, describeRemaining, exceptionView, formatTime, KIND_LABEL, proposedEntries, withParams,
 } from "@/lib/review/view"
+import { cn } from "@/lib/utils"
 
 export function StateBadge({ state }: { state: Approval["state"] }) {
   return <Badge variant={badgeVariantForState(state)}>{state}</Badge>
@@ -38,9 +42,13 @@ export function ExceptionStatus({ approval, now }: { approval: Approval; now?: n
 
 export function ApprovalFilterBar({ status, kind }: { status?: string; kind?: string }) {
   const link = (s?: string, k?: string) => withParams("/approvals", { status: s, kind: k && k !== "all" ? k : undefined })
-  const pill = (on: boolean) => `rounded-md border px-2.5 py-1 text-sm ${on ? "bg-secondary font-medium" : "hover:bg-accent"}`
+  const pill = (on: boolean) => cn(buttonVariants({
+    variant: on ? "secondary" : "ghost",
+    size: "sm",
+    className: on ? "bg-accent text-accent-foreground" : "text-muted-foreground",
+  }))
   return (
-    <div className="mb-4 space-y-2">
+    <div className="mb-4 space-y-1.5">
       <div className="flex flex-wrap gap-1" role="group" aria-label="State">
         {[undefined, ...APPROVAL_STATES].map((s) => (
           <Link key={s ?? "any"} href={link(s, kind)} aria-current={status === s ? "true" : undefined} className={pill(status === s)}>
@@ -63,11 +71,11 @@ export function ProposedChange({ change }: { change: Approval["proposedChange"] 
   const entries = proposedEntries(change)
   if (entries.length === 0) return <p className="text-sm text-muted-foreground">No field changes. The decision applies to the request as written.</p>
   return (
-    <dl className="grid grid-cols-[7rem_1fr] gap-y-1 text-sm">
+    <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm wrap-anywhere">
       {entries.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="text-muted-foreground">{k}</dt>
-          <dd className="font-mono text-xs break-all">{v}</dd>
+          <dd className="font-mono text-xs">{v}</dd>
         </div>
       ))}
     </dl>
@@ -77,9 +85,9 @@ export function ProposedChange({ change }: { change: Approval["proposedChange"] 
 export function DecisionList({ decisions }: { decisions: ApprovalDecision[] }) {
   if (decisions.length === 0) return <p className="text-sm text-muted-foreground">No decisions yet.</p>
   return (
-    <ol className="space-y-2 text-sm">
+    <ol className="divide-y text-sm">
       {decisions.map((d, i) => (
-        <li key={i} className="rounded-md border p-2">
+        <li key={i} className="space-y-1 py-3 wrap-anywhere first:pt-0 last:pb-0">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={d.decision === "reject" ? "destructive" : "secondary"}>{d.decision}</Badge>
             <span className="text-xs text-muted-foreground">
@@ -87,15 +95,15 @@ export function DecisionList({ decisions }: { decisions: ApprovalDecision[] }) {
             </span>
             {d.exceptionExpiresAt && <span className="text-xs text-muted-foreground">expires {formatTime(d.exceptionExpiresAt)}</span>}
           </div>
-          <p className="mt-1 whitespace-pre-wrap">{d.note}</p>
-          {d.source && <p className="mt-1 text-xs text-muted-foreground">Source: {d.source}</p>}
+          <p className="whitespace-pre-wrap">{d.note}</p>
+          {d.source && <p className="text-xs text-muted-foreground">Source: {d.source}</p>}
         </li>
       ))}
     </ol>
   )
 }
 
-const field = "w-full rounded-lg border bg-transparent px-2.5 py-1.5 text-sm"
+const field = "w-full min-w-0 rounded-md border border-input bg-card px-3 py-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring md:text-sm dark:bg-input/20"
 
 /** The decision form. A reason is always required; approve needs a source; an exception needs an expiry. */
 export function DecisionForm({
@@ -104,27 +112,27 @@ export function DecisionForm({
   const isException = approval.kind === "exception"
   const isRepoEdit = approval.kind === "repo_edit"
   return (
-    <form action={action} className="space-y-3" aria-label="Decide">
+    <form action={action} className="space-y-4" aria-label="Decide">
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="id" value={approval.id} />
       <input type="hidden" name="kind" value={approval.kind} />
       <input type="hidden" name="key" value={idempotencyKey} />
       <label className="block text-sm">
         <span className="mb-1 block font-medium">Reason (required)</span>
-        <textarea name="note" required maxLength={2000} rows={3} className={field} />
+        <textarea name="note" required maxLength={2000} rows={3} className={field + " block resize-y"} />
       </label>
       {!isException && (
         <label className="block text-sm">
           <span className="mb-1 block font-medium">Source for approval</span>
-          <input name="source" maxLength={2000} className={field} placeholder="Where this is authorised, for example a contract clause or ticket" />
-          <span className="text-xs text-muted-foreground">Needed to approve. Not used for the other decisions.</span>
+          <Input name="source" maxLength={2000} placeholder="For example, a contract clause or ticket" />
+          <span className="mt-1 block text-xs text-muted-foreground">Needed to approve. Not used for the other decisions.</span>
         </label>
       )}
       {!isRepoEdit && (
         <label className="block text-sm">
           <span className="mb-1 block font-medium">Exception expiry (UTC end of day)</span>
-          <input name="expires" type="date" className={field + " max-w-48"} />
-          <span className="text-xs text-muted-foreground">Needed to grant an exception. At most 365 days ahead.</span>
+          <Input name="expires" type="date" className="block max-w-48 dark:scheme-dark" />
+          <span className="mt-1 block text-xs text-muted-foreground">Needed to grant an exception. At most 365 days ahead.</span>
         </label>
       )}
       <fieldset className="flex flex-wrap gap-2">
@@ -154,24 +162,24 @@ export function ExceptionRequestForm({
   returnTo: string
 }) {
   return (
-    <form action={action} className="space-y-3" aria-label="Request an exception">
+    <form action={action} className="space-y-4" aria-label="Request an exception">
       <input type="hidden" name="csrf" value={csrf} />
       <input type="hidden" name="key" value={idempotencyKey} />
       <input type="hidden" name="returnTo" value={returnTo} />
       {findingId && <input type="hidden" name="findingId" value={findingId} />}
       <label className="block text-sm">
         <span className="mb-1 block font-medium">Promise</span>
-        <select name="promiseId" required className={field + " max-w-sm"}>
+        <select name="promiseId" required className={field + " h-9 max-w-sm py-1 dark:scheme-dark"}>
           {promiseIds.map((id) => <option key={id} value={id}>{id}</option>)}
         </select>
       </label>
       <label className="block text-sm">
         <span className="mb-1 block font-medium">Pull request link</span>
-        <input name="prUrl" type="url" required defaultValue={prUrl ?? ""} placeholder="https://github.com/owner/name/pull/1" className={field} />
+        <Input name="prUrl" type="url" required defaultValue={prUrl ?? ""} placeholder="https://github.com/owner/name/pull/1" />
       </label>
       <label className="block text-sm">
         <span className="mb-1 block font-medium">Why an exception is justified</span>
-        <textarea name="summary" required maxLength={2000} rows={3} className={field} />
+        <textarea name="summary" required maxLength={2000} rows={3} className={field + " block resize-y"} />
       </label>
       <Button type="submit">Request exception</Button>
       <p className="text-xs text-muted-foreground">A person with approval rights sets the expiry when they grant it. Needs an API token with approvals:request.</p>
@@ -180,30 +188,32 @@ export function ExceptionRequestForm({
 }
 
 export function AuditTable({ events }: { events: AuditEvent[] }) {
-  if (events.length === 0) return <p className="text-sm text-muted-foreground">No audit events.</p>
+  if (events.length === 0) {
+    return <Card><CardContent className="text-muted-foreground">No audit events.</CardContent></Card>
+  }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-left text-muted-foreground">
-            {["#", "When", "Actor", "Action", "Subject", "Hash"].map((h) => <th key={h} className="py-1 pr-3 font-normal">{h}</th>)}
-          </tr>
-        </thead>
-        <tbody>
+    <Card className="py-0">
+      <Table aria-label="Audit events" className="min-w-[46rem]">
+        <TableHeader>
+          <TableRow className="bg-muted/50">
+            {["#", "When", "Actor", "Action", "Subject", "Hash"].map((h) => <TableHead key={h} scope="col">{h}</TableHead>)}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {events.map((e) => (
-            <tr key={e.seq} className="border-t align-top">
-              <td className="py-1 pr-3 font-mono text-xs">{e.seq}</td>
-              <td className="py-1 pr-3 whitespace-nowrap">{formatTime(e.at)}</td>
-              <td className="py-1 pr-3 font-mono text-xs break-all">{e.actorKind}:{e.actorId}</td>
-              <td className="py-1 pr-3">{e.action}</td>
-              <td className="py-1 pr-3 font-mono text-xs break-all">
+            <TableRow key={e.seq}>
+              <TableCell className="align-top font-mono text-xs text-muted-foreground">{e.seq}</TableCell>
+              <TableCell className="align-top text-xs text-muted-foreground tabular-nums">{formatTime(e.at)}</TableCell>
+              <TableCell className="min-w-28 align-top font-mono text-xs wrap-anywhere whitespace-normal">{e.actorKind}:{e.actorId}</TableCell>
+              <TableCell className="min-w-40 align-top wrap-anywhere whitespace-normal">{e.action}</TableCell>
+              <TableCell className="min-w-44 align-top font-mono text-xs wrap-anywhere whitespace-normal">
                 {e.subjectKind === "approval" ? <Link href={`/approvals/${e.subjectId}`} className="underline underline-offset-4">{e.subjectKind}:{e.subjectId}</Link> : `${e.subjectKind}:${e.subjectId}`}
-              </td>
-              <td className="py-1 font-mono text-xs" title={e.hash}>{e.hash.slice(0, 10)}</td>
-            </tr>
+              </TableCell>
+              <TableCell className="align-top font-mono text-xs text-muted-foreground" title={e.hash}>{e.hash.slice(0, 10)}</TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </TableBody>
+      </Table>
+    </Card>
   )
 }
