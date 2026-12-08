@@ -74,6 +74,10 @@ test("the packaged migration CLI works from another directory and reapplies runt
       await client.query("update impact_preview_budget set used = 1 where false");
       await client.query("select id, org_id, token_hash, scopes, project_ids, expires_at, revoked_at, created_by from api_tokens");
       await client.query("select org_id, user_id, secret_hash, revoked_at, expires_at from approval_sessions");
+      await client.query("select id, connector_type, credentials_sealed from connectors");
+      await client.query("update connectors set name = name, credentials_sealed = credentials_sealed where false");
+      await client.query("update connector_runs set status = status where false");
+      await client.query("delete from connectors where false");
       for (const statement of [
         "select * from api_tokens",
         "update api_tokens set token_hash = null",
@@ -91,6 +95,12 @@ test("the packaged migration CLI works from another directory and reapplies runt
         "update sync_baseline_entries set rev = 0",
         "delete from check_idempotency_keys",
         "delete from approval_idempotency_keys",
+        "update connectors set connector_type = 'x'",
+        "update connectors set org_id = org_id",
+        "update connectors set project_id = project_id",
+        "update connectors set created_by = null",
+        "delete from connector_runs",
+        "update connector_runs set started_at = statement_timestamp()",
         "select * from users",
         "insert into users default values",
         "update users set email = null",

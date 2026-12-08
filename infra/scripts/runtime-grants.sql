@@ -73,3 +73,15 @@ grant execute on function public.approval_maintenance_orgs() to divina_app;
 grant select, insert on audit_events to divina_app;
 grant select on audit_heads to divina_app;
 grant usage on sequence audit_events_seq_seq to divina_app;
+
+-- Connectors. Credentials are sealed by the application; the runtime writes the sealed bytes but never edits
+-- tenant, project or type after creation. Audit rows come from an owner trigger and a narrow function.
+grant select on connectors, connector_runs to divina_app;
+grant insert (id, org_id, project_id, connector_type, name, config, credentials_sealed, enabled, created_by)
+  on connectors to divina_app;
+grant update (name, config, credentials_sealed, enabled, updated_at, sync_cursor, last_sync_at, last_status, last_error_code)
+  on connectors to divina_app;
+grant delete on connectors to divina_app;
+grant insert (id, connector_id, org_id, project_id, started_at, status) on connector_runs to divina_app;
+grant update (finished_at, status, items_seen, items_new, error_code) on connector_runs to divina_app;
+grant execute on function public.audit_connector_checked(uuid, text, boolean, text) to divina_app;
