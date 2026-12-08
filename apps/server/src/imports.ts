@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
-  AnthropicModelClient, DEFAULT_RETRY_POLICY, type ModelClient, type RetryPolicy, type SourceKind,
+  DEFAULT_RETRY_POLICY, type ModelClient, type RetryPolicy, type SourceKind,
 } from "@getdivina/importers";
 import type { PromiseRecord } from "@getdivina/spec";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -10,6 +10,7 @@ import { authenticateHuman, requireAdmin, setAuditActor } from "./audit.js";
 import { sha256, type Access, type Scope, type Token, type TokenLimiter } from "./auth.js";
 import { ConnectorError, type ConnectorDocument } from "./connectors/types.js";
 import { transaction } from "./db.js";
+import { createModelClient, EXTRACTION_SETUP_HINT } from "./model-client.js";
 import { ExtractionWorker, type WorkerTiming } from "./extraction-worker.js";
 import { fetchPublicDocument, FetchBlocked, type FetchPolicy } from "./fetch-source.js";
 import { invalid, Problem } from "./problem.js";
@@ -49,7 +50,7 @@ export interface ImportLimits {
 export interface ImportOptions {
   /** Feature flag. Default: env DIVINA_EXTRACTION === "on"; otherwise off. */
   extraction?: "on" | "off";
-  /** Default: AnthropicModelClient when ANTHROPIC_API_KEY is set (allowRestricted only if DIVINA_EXTRACTION_ALLOW_RESTRICTED=on). */
+  /** Default: createModelClient() (agent CLI or ANTHROPIC_API_KEY, see DIVINA_EXTRACTION_AGENT) (allowRestricted only if DIVINA_EXTRACTION_ALLOW_RESTRICTED=on). */
   modelClient?: ModelClient;
   /** Tests only; there is no environment or API route to loosen it. */
   fetchPolicy?: FetchPolicy;
@@ -299,8 +300,7 @@ export function registerImports(
   let client: ModelClient | undefined = options.modelClient;
   const modelClient = (): ModelClient | undefined => {
     if (client) return client;
-    if (!process.env.ANTHROPIC_API_KEY) return undefined;
-    client = new AnthropicModelClient({ allowRestricted: process.env.DIVINA_EXTRACTION_ALLOW_RESTRICTED === "on" });
+    client = createModelClient();
     return client;
   };
   // The queue is the extraction_jobs table, so a restart loses nothing. This process runs a worker unless told not to;
@@ -485,11 +485,11 @@ export function registerImports(
     const outcome = await operator(request, async (db, token, project) => {
       // Authenticated before the flag is revealed, so configuration is not visible to anonymous callers.
       if (extraction !== "on") {
-        throw new Problem(503, "extraction_unavailable", "Document extraction is switched off (DIVINA_EXTRACTION is not \"on\")");
+        throw new Problem(503, "extraction_unavailable", `Document extraction is switched off (DIVINA_EXTRACTION is not "on"). ${EXTRACTION_SETUP_HINT}`);
       }
       const model = modelClient();
       if (!model) {
-        throw new Problem(503, "extraction_unavailable", "No model client is configured (set ANTHROPIC_API_KEY)");
+        throw new Problem(503, "extraction_unavailable", `No model client is available. ${EXTRACTION_SETUP_HINT}`);
       }
       const sourceId = uuidParam(request);
       const { rows: [source] } = await db.query<{

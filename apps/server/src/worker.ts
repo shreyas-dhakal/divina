@@ -1,17 +1,18 @@
 // Standalone extraction worker: claims durable jobs from the same database as the API and runs them. Use it to scale
 // extraction separately, or run the API with DIVINA_EXTRACT_WORKER=off. It serves no HTTP.
-import { AnthropicModelClient } from "@getdivina/importers";
 import { Pool } from "pg";
 import { assertRuntimeRole, databaseCode, runtimeTimeouts } from "./db.js";
 import { ExtractionWorker } from "./extraction-worker.js";
+import { createModelClient, EXTRACTION_SETUP_HINT } from "./model-client.js";
 import { resolveRetry, resolveWorkerTiming } from "./imports.js";
 
 const connectionString = process.env.DATABASE_URL;
 const log = (level: "info" | "warn" | "error") => (fields: object, message: string) =>
   console.log(JSON.stringify({ level, message, ...fields }));
 
-if (!connectionString || process.env.DIVINA_EXTRACTION !== "on" || !process.env.ANTHROPIC_API_KEY) {
-  console.error("Set DATABASE_URL, DIVINA_EXTRACTION=on and ANTHROPIC_API_KEY to run the extraction worker");
+const model = connectionString && process.env.DIVINA_EXTRACTION === "on" ? createModelClient() : undefined;
+if (!connectionString || !model) {
+  console.error(`Set DATABASE_URL to run the extraction worker. ${EXTRACTION_SETUP_HINT}`);
   process.exitCode = 1;
 } else {
   const pool = new Pool({ connectionString, connectionTimeoutMillis: 5_000, ...runtimeTimeouts() });
@@ -21,7 +22,7 @@ if (!connectionString || process.env.DIVINA_EXTRACTION !== "on" || !process.env.
   const concurrency = Number(process.env.DIVINA_EXTRACT_CONCURRENCY);
   const worker = new ExtractionWorker({
     pool,
-    model: new AnthropicModelClient({ allowRestricted: process.env.DIVINA_EXTRACTION_ALLOW_RESTRICTED === "on" }),
+    model,
     retry: resolveRetry(),
     timing: resolveWorkerTiming(),
     ...(Number.isInteger(concurrency) && concurrency > 0 ? { concurrency } : {}),

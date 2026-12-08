@@ -378,7 +378,8 @@ Webhook jobs are rechecked when claimed for each attempt. Destinations have no s
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `DIVINA_EXTRACTION` | `off` | The feature flag. Anything but `on` answers extraction with `503 extraction_unavailable` (sources can still be registered). |
-| `ANTHROPIC_API_KEY` | unset | With the flag on, the default client is `AnthropicModelClient` (model from `DIVINA_IMPORT_MODEL`). With no key: `503 extraction_unavailable`. A different `ModelClient` can be passed to `buildServer(pool, { imports: { modelClient } })`. |
+| `DIVINA_EXTRACTION_AGENT` | `auto` | Which model runs extraction: `claude` or `codex` (the signed-in agent CLI on `PATH`, no API key needed), or `auto` (`ANTHROPIC_API_KEY` if set, else the first of `claude`/`codex` found on `PATH`). An explicit agent wins over an API key. The no-API-key setup is `DIVINA_EXTRACTION=on DIVINA_EXTRACTION_AGENT=claude`. |
+| `ANTHROPIC_API_KEY` | unset | With the flag on and `DIVINA_EXTRACTION_AGENT` unset or `auto`, the default client is `AnthropicModelClient` (model from `DIVINA_IMPORT_MODEL`). With no key and no agent CLI: `503 extraction_unavailable`. A different `ModelClient` can be passed to `buildServer(pool, { imports: { modelClient } })`. |
 | `DIVINA_EXTRACTION_ALLOW_RESTRICTED` | off | Set `on` to flag the default client `allowRestricted`. Otherwise a `restricted` source is refused with `403 restricted_not_allowed` before any model call. |
 | `DIVINA_SOURCE_MAX_BYTES` | 1 MiB | Largest uploaded or fetched text (`413 source_too_large`); the JSON body limit for this route is this plus 64 KiB. |
 | `DIVINA_EXTRACT_MAX_CHARS` | 200000 | Largest source sent to a model (`413 source_too_large_for_extraction`). |
@@ -391,6 +392,9 @@ Webhook jobs are rechecked when claimed for each attempt. Destinations have no s
 | `DIVINA_EXTRACT_LEASE_MS` | 60000 | A running job's lease. The worker renews it every third of this; a worker that stops renewing loses the job. |
 | `DIVINA_EXTRACT_POLL_MS` | 2000 | How often a worker looks for due jobs (an enqueue also wakes the local worker at once). |
 | `DIVINA_EXTRACT_SHUTDOWN_MS` | 10000 | On shutdown, how long running jobs may finish before their leases are released. |
+
+**Agent CLI extraction.** With `DIVINA_EXTRACTION_AGENT=claude|codex` the server spawns that CLI per request (no shell, prompt on stdin, 180 s timeout, output capped). Document text is sent to whichever provider the CLI is signed in to (Anthropic for `claude`, OpenAI for `codex`). `claude` runs with all tools disabled (`--tools ""`) and no saved session; `codex` runs with `--sandbox read-only` in an empty temporary directory that is deleted afterwards, so document text cannot trigger file or shell access. The CLI must be installed and logged in as the user that runs the server (and the worker). `DIVINA_EXTRACTION` stays off by default; it is never enabled implicitly.
+
 
 The request cost of a model call is the caller's org; there is no spend cap beyond these counts.
 
@@ -415,7 +419,7 @@ Extraction is a Postgres-backed queue, so a restart or a crash does not lose wor
 
 `GET /imports/{id}` (and the `POST /extract` response) add a `job` object: `state` (`queued running succeeded failed dead`), `attempts`, `maxAttempts`, `nextAttemptAt` (set while a failed job waits out its backoff), `lastErrorCode` and `heartbeatAt` (while running). `import.status` stays `queued`, `running`, `ready` or `failed`. The per-org counts above apply to the queue as they did before.
 
-The API process runs a worker by default when `DIVINA_EXTRACTION=on` and a model client exists. To scale or isolate extraction, set `DIVINA_EXTRACT_WORKER=off` on the API and run `pnpm --filter @getdivina/server build && pnpm --filter @getdivina/server start:worker` (`node dist/worker.js`) with `DATABASE_URL` (the runtime role), `DIVINA_EXTRACTION=on` and `ANTHROPIC_API_KEY`. Stop the old API before running migration `0094` so that its in-process runner cannot update imports while they are being re-queued. The migration re-queues queued or running model imports linked to a source. Apply [the runtime grants](../../infra/scripts/runtime-grants.sql) after migrating. Keep a compatible worker running until its queue drains before changing the model ID or restricted-document policy.
+The API process runs a worker by default when `DIVINA_EXTRACTION=on` and a model client exists. To scale or isolate extraction, set `DIVINA_EXTRACT_WORKER=off` on the API and run `pnpm --filter @getdivina/server build && pnpm --filter @getdivina/server start:worker` (`node dist/worker.js`) with `DATABASE_URL` (the runtime role), `DIVINA_EXTRACTION=on` and `ANTHROPIC_API_KEY` or `DIVINA_EXTRACTION_AGENT`. Stop the old API before running migration `0094` so that its in-process runner cannot update imports while they are being re-queued. The migration re-queues queued or running model imports linked to a source. Apply [the runtime grants](../../infra/scripts/runtime-grants.sql) after migrating. Keep a compatible worker running until its queue drains before changing the model ID or restricted-document policy.
 
 Failures record only a stable `errorCode`; provider error text and document text are never stored or logged (logs carry job ids, attempt numbers and codes). If the source text changes while a job runs, the job fails with `source_changed` rather than storing offsets for old text. Retried calls to a provider are paid for each time; the attempt cap bounds the cost of a poison document.
 
