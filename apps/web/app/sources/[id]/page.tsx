@@ -2,6 +2,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 
 import { acceptCandidate, rejectCandidate, runExtraction, saveCandidate } from "../actions"
+import { PageHeader } from "@/components/app/page-header"
 import { ProblemCard } from "@/components/app/problem"
 import { SeverityBadge } from "@/components/app/promise-bits"
 import { AutoRefresh } from "@/components/sources/auto-refresh"
@@ -27,7 +28,7 @@ export default async function SourceDetail({ params, searchParams }: { params: P
   const r = await loadSource(id, filter)
   if (r.state === "not-found") notFound()
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="max-w-4xl space-y-6">
       <Link href="/sources" className="text-sm text-muted-foreground underline-offset-4 hover:underline">← Sources</Link>
       {r.state === "error" && <ProblemCard problem={r.problem} />}
       {r.state === "local" && (
@@ -45,17 +46,21 @@ function Body({ r, filter, sp }: { r: Extract<Awaited<ReturnType<typeof loadSour
   const stats = r.import ? numericStats(r.import.stats) : []
   return (
     <>
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">{source.title}</h1>
-        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <PageHeader
+        title={source.title}
+        description={
+          <>
+        <span className="flex flex-wrap items-center gap-2">
           <span>{source.kind}</span>
           <SensitivityBadge value={source.sensitivity} />
           <span>v{source.version}</span>
           <span>{source.bytes.toLocaleString("en")} bytes</span>
           <span className="font-mono text-xs" title={source.sha256}>sha256 {source.sha256.slice(0, 12)}…</span>
-        </div>
-        {source.url && <div className="mt-1 break-all text-xs text-muted-foreground">{source.url}</div>}
-      </div>
+        </span>
+        {source.url && <span className="mt-1 block break-all text-xs">{source.url}</span>}
+          </>
+        }
+      />
       <Notice notice={sp.notice} error={sp.error} />
       <AutoRefresh active={active} />
       <Card>
@@ -87,11 +92,11 @@ function Body({ r, filter, sp }: { r: Extract<Awaited<ReturnType<typeof loadSour
         </CardContent>
       </Card>
 
-      <h2 className="text-base font-semibold">Extracted clauses</h2>
+      <h2 className="pt-2 text-base font-semibold">Extracted clauses</h2>
       <nav aria-label="Clause state" className="flex flex-wrap gap-1">
         {CANDIDATE_FILTERS.map((f) => (
           <Link key={f} href={`/sources/${source.id}?state=${f}`} aria-current={f === filter ? "page" : undefined}
-            className={`rounded-md px-2 py-1 text-sm ${f === filter ? "bg-accent font-medium" : "text-muted-foreground hover:bg-accent"}`}>
+            className={`rounded-md px-2.5 py-1 text-sm ${f === filter ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted"}`}>
             {f}
           </Link>
         ))}

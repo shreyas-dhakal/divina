@@ -184,8 +184,7 @@ export function ConnectorsView({ connectors, types, csrf }: { connectors: Connec
   const groups = KIND_ORDER.map((k) => ({ kind: k, items: connectors.filter((c) => (c.kind ?? "documents") === k) })).filter((g) => g.items.length)
   return (
     <>
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Read-only links to the systems Divina pulls documents, accounts and tickets from.</p>
+      <div className="mb-6 flex items-center justify-end gap-2">
         <Button type="button" onClick={() => setAdding(true)}>Add connector</Button>
       </div>
       {connectors.length === 0 ? (
@@ -199,7 +198,7 @@ export function ConnectorsView({ connectors, types, csrf }: { connectors: Connec
       ) : (
         groups.map((g) => (
           <section key={g.kind} aria-labelledby={`g-${g.kind}`} className="mb-6">
-            <h2 id={`g-${g.kind}`} className="mb-2 text-base font-semibold">{KIND_LABEL[g.kind]}</h2>
+            <h2 id={`g-${g.kind}`} className="mb-3 text-base font-semibold">{KIND_LABEL[g.kind]}</h2>
             <Table>
               <TableHeader>
                 <TableRow>

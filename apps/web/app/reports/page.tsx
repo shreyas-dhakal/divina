@@ -1,5 +1,6 @@
 import Link from "next/link"
 
+import { PageHeader } from "@/components/app/page-header"
 import { ProblemCard } from "@/components/app/problem"
 import { Stat } from "@/components/reports/stat"
 import { Badge } from "@/components/ui/badge"
@@ -21,20 +22,20 @@ export default async function ReportsPage() {
   const active = d.exceptions?.filter((e) => e.active) ?? []
   const dl = (q: string) => `/reports/export?${q}`
   return (
-    <div className="max-w-5xl space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Report</h1>
-          <p className="text-sm text-muted-foreground">{d.label} · generated <time dateTime={d.generatedAt}>{d.generatedAt}</time></p>
-        </div>
+    <div className="max-w-5xl space-y-6">
+      <PageHeader
+        title="Report"
+        description={<>{d.label} · generated <time dateTime={d.generatedAt}>{d.generatedAt}</time></>}
+        actions={
         <div className="flex flex-wrap gap-2" role="group" aria-label="Export">
           <a href={dl("format=md")} className={buttonVariants({ variant: "outline", size: "sm" })} download>Markdown report</a>
           <a href={dl("format=csv&section=promises")} className={buttonVariants({ variant: "outline", size: "sm" })} download>Promises CSV</a>
           {d.findings && <a href={dl("format=csv&section=findings")} className={buttonVariants({ variant: "outline", size: "sm" })} download>Findings CSV</a>}
           {d.exceptions && <a href={dl("format=csv&section=exceptions")} className={buttonVariants({ variant: "outline", size: "sm" })} download>Exceptions CSV</a>}
         </div>
-      </div>
-      {d.notes.map((n) => <p key={n} role="status" className="rounded-md border p-3 text-sm">{n}</p>)}
+        }
+      />
+      {d.notes.map((n) => <p key={n} role="status" className="rounded-md border bg-muted px-3.5 py-2.5 text-sm">{n}</p>)}
 
       <Card>
         <CardHeader><CardTitle>Promise coverage</CardTitle></CardHeader>

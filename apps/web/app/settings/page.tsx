@@ -1,5 +1,6 @@
 import Link from "next/link"
 
+import { PageHeader } from "@/components/app/page-header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { config } from "@/lib/server-session"
@@ -10,14 +11,14 @@ export default function SettingsPage() {
   const cfg = config()
   const c = cfg.ok ? cfg.config : null
   return (
-    <div className="max-w-3xl space-y-4">
-      <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
+    <div className="max-w-3xl space-y-6">
+      <PageHeader title="Settings" description="Connection details, API tokens and connectors." />
       <Card>
         <CardHeader>
           <CardTitle>Connection</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
+          <dl className="grid grid-cols-[8rem_1fr] gap-y-3 text-sm">
             <dt className="text-muted-foreground">Data source</dt>
             <dd>{c?.mode === "server" ? "Divina server" : "Local preview (PROMISES.md on disk)"}</dd>
             {c?.mode === "server" && (

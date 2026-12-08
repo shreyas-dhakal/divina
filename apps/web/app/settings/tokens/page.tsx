@@ -5,6 +5,7 @@ import { CreateTokenForm } from "./create-form"
 import { ProblemCard } from "@/components/app/problem"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { PageHeader } from "@/components/app/page-header"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ApiError, type TokenItem } from "@/lib/api"
@@ -48,10 +49,10 @@ export default async function TokensPage({ searchParams }: { searchParams: Promi
   }
   return (
     <Page>
-      {sp.error && <p role="alert" className="mb-4 rounded-md border border-destructive p-3 text-sm">{sp.error}</p>}
-      {sp.revoked && <p role="status" className="mb-4 rounded-md border p-3 text-sm">Token revoked.</p>}
+      {sp.error && <p role="alert" className="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive">{sp.error}</p>}
+      {sp.revoked && <p role="status" className="mb-4 rounded-md border bg-muted px-3.5 py-2.5 text-sm">Token revoked.</p>}
       <CreateTokenForm csrf={session.csrf} idempotencyKey={crypto.randomUUID()} projects={[cfg.config.project]} />
-      <h2 className="mt-8 mb-2 text-base font-semibold">Existing tokens</h2>
+      <h2 className="mt-8 mb-3 text-base font-semibold">Existing tokens</h2>
       {tokens.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">No tokens yet.</CardContent>
@@ -118,11 +119,11 @@ export default async function TokensPage({ searchParams }: { searchParams: Promi
 
 function Page({ children }: { children: React.ReactNode }) {
   return (
-    <div className="max-w-5xl">
+    <div className="max-w-5xl space-y-6">
       <Link href="/settings" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
         ← Settings
       </Link>
-      <h1 className="mb-4 text-xl font-semibold tracking-tight">API tokens</h1>
+      <PageHeader title="API tokens" description="Create tokens for agents and CI, and revoke them." />
       {children}
     </div>
   )

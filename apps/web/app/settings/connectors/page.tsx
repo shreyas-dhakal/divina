@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
+import { PageHeader } from "@/components/app/page-header"
 
 import { ConnectorsView } from "./connectors-view"
 import { ProblemCard } from "@/components/app/problem"
@@ -53,11 +54,11 @@ export default async function ConnectorsPage() {
 
 function Page({ children }: { children: React.ReactNode }) {
   return (
-    <div className="max-w-5xl">
+    <div className="max-w-5xl space-y-6">
       <Link href="/settings" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
         ← Settings
       </Link>
-      <h1 className="mb-4 text-xl font-semibold tracking-tight">Connectors</h1>
+      <PageHeader title="Connectors" description="Read-only links to the systems Divina pulls documents, accounts and tickets from." />
       {children}
     </div>
   )
