@@ -1,5 +1,7 @@
 import Link from "next/link"
 
+import { PageHeader } from "@/components/app/page-header"
+
 import { CodeStatusBadge, EnforceBadge, ErrorList, SeverityBadge } from "@/components/app/promise-bits"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -42,7 +44,7 @@ export default async function PromisesPage({ searchParams }: { searchParams: Sea
   return (
     <Section label={result.label} mode={result.mode}>
       {result.parseErrors.length > 0 && (
-        <Card className="mb-4 border-destructive">
+        <Card className="mb-6 border-destructive/40">
           <CardHeader>
             <CardTitle>
               {result.parseErrors.length} problem{result.parseErrors.length === 1 ? "" : "s"} in the file
@@ -53,13 +55,13 @@ export default async function PromisesPage({ searchParams }: { searchParams: Sea
           </CardContent>
         </Card>
       )}
-      <form action="/promises" className="mb-4 flex flex-wrap items-center gap-2">
+      <form action="/promises" className="mb-6 flex flex-wrap items-center gap-2">
         <Input name="q" aria-label="Search promises" defaultValue={q ?? ""} placeholder="Search id, promise, source, owner" className="max-w-sm" />
         {sev && <input type="hidden" name="severity" value={sev} />}
         <Button type="submit" variant="secondary">
           Search
         </Button>
-        <div className="flex gap-1" role="group" aria-label="Severity">
+        <div className="ml-auto flex gap-1" role="group" aria-label="Severity">
           {[undefined, "block", "review", "info"].map((s) => (
             <Button key={s ?? "all"} variant={sev === s ? "default" : "outline"} size="sm" render={<Link href={href(s)} />}>
               {s ?? "all"}
@@ -76,6 +78,7 @@ export default async function PromisesPage({ searchParams }: { searchParams: Sea
           </CardContent>
         </Card>
       ) : (
+        <Card className="py-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -118,8 +121,9 @@ export default async function PromisesPage({ searchParams }: { searchParams: Sea
             ))}
           </TableBody>
         </Table>
+        </Card>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">
+      <p className="mt-4 text-xs text-muted-foreground">
         {rows.length} of {result.promises.length} promises
       </p>
     </Section>
@@ -129,11 +133,15 @@ export default async function PromisesPage({ searchParams }: { searchParams: Sea
 function Section({ label, mode, children }: { label: string; mode?: "server" | "local"; children: React.ReactNode }) {
   return (
     <div>
-      <h1 className="text-xl font-semibold tracking-tight">Promises</h1>
-      <p className="mb-4 font-mono text-xs text-muted-foreground">
-        {mode === "local" ? "Local preview · " : mode === "server" ? "Server · " : ""}
-        {label}
-      </p>
+      <PageHeader
+        title="Promises"
+        description={
+          <span className="font-mono text-xs">
+            {mode === "local" ? "Local preview · " : mode === "server" ? "Server · " : ""}
+            {label}
+          </span>
+        }
+      />
       {children}
     </div>
   )

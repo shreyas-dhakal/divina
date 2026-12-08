@@ -3,6 +3,7 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 
 import { LoginForm } from "./login-form"
+import { PageHeader } from "@/components/app/page-header"
 import { ProblemCard } from "@/components/app/problem"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { loginFormToken, loginNonceCookie } from "@/lib/login-csrf"
@@ -33,10 +34,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const nonce = (await cookies()).get(loginNonceCookie(cfg.config.cookieSecure))?.value
   const loginToken = nonce ? loginFormToken(nonce, cfg.config.sessionSecret) : ""
   return (
-    <div className="max-w-lg space-y-4">
-      <h1 className="text-xl font-semibold tracking-tight">Sign in</h1>
+    <div className="max-w-lg">
+      <PageHeader title="Sign in" />
       {error === "unauthorised" && (
-        <p role="alert" className="rounded-md border border-destructive p-3 text-sm">
+        <p role="alert" className="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive">
           Your session ended or the server no longer accepts it. Paste a token to sign in again.
         </p>
       )}
