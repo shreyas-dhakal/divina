@@ -37,6 +37,12 @@ grant update (title, body, sha256, uri, version, updated_at, visibility) on sour
 grant update (status, stats, error_code, finished_at) on imports to divina_app;
 grant update (state, proposed, edited_by, resolved_by_actor, resolved_at, resulting_promise_id, reject_reason)
   on import_candidates to divina_app;
+-- Durable extraction jobs. Workers discover due orgs through an owner-run function that returns org ids only, then
+-- claim, heartbeat and finish jobs in tenant-scoped transactions.
+grant select, insert on extraction_jobs to divina_app;
+grant update (state, attempts, run_after, lease_token, lease_owner, lease_expires_at, heartbeat_at, last_error_code,
+  updated_at, finished_at) on extraction_jobs to divina_app;
+grant execute on function public.extraction_job_orgs() to divina_app;
 
 -- Account sync and finding ingest.
 grant select (org_id, id, external_ref, display_name, attributes) on accounts to divina_app;

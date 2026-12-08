@@ -2,7 +2,7 @@
 
 **Private, `AGPL-3.0-only`, not published.** Server-side library that turns source documents into **candidate** promises for a human to confirm. It is the one place in Divina where a model may be used (see `docs/hosted/design.md` sections 4 and 4.3). The open-source core (spec, core, mcp, cli, action, remote-store) never uses a model and does not depend on this package.
 
-It is a pure library with no HTTP server or database. The hosted server calls `extractCandidates` and stores the results as `import_candidates` rows.
+It is a pure library: no HTTP server, no database. The hosted server calls `extractCandidates` from a durable, restart-safe worker (`apps/server`, [the job queue](../../apps/server/README.md#the-durable-job-queue)) and stores the result as `import_candidates` rows.
 
 ## How it fits the design
 
@@ -62,6 +62,14 @@ For library callers, `await extractCandidates(doc, modelClient)` returns the usu
 - `AnthropicModelClient`: official `@anthropic-ai/sdk`, structured outputs (`output_config.format` JSON schema) re-validated with zod, SDK retries (default 3), 120 s timeout, one extra attempt on invalid output. Model from `DIVINA_IMPORT_MODEL`, default `claude-sonnet-5-5`; key from `ANTHROPIC_API_KEY`. Not set: refusal fallbacks, effort, caching. The prompt is sent to the provider, which is a subprocessor decision still open (design 4.3).
 - `RecordedModelClient`: replays canned responses by document id. Used by tests and the fake eval. No network.
 
+## Retries and failure classes
+
+The server queues extraction in Postgres and retries failed jobs. This package owns the DB-free rules, so they are testable without a database and stay next to the provider interface:
+
+- `classifyExtractionError(error)` returns `{ code, retryable }`. `RestrictedDocumentError` (`restricted_not_allowed`) and `ModelRefusalError` (`model_refused`, thrown by `AnthropicModelClient` when the provider refuses) are permanent. Everything else is `extraction_failed` and transient. The code is a stable string; provider and document text never leave in it.
+- `retryDelayMs(failedAttempts, policy, random?)` is exponential backoff (`baseDelayMs * 2^(n-1)`, capped at `maxDelayMs`, with up to 20% shaved off, never added). `DEFAULT_RETRY_POLICY` is 5 attempts, 30 s base, 15 min cap.
+- `ModelClient` is unchanged. A provider is still one `complete(prompt, schema)` call, so any client, including `RecordedModelClient`, works behind the durable worker, and `extractCandidates` stays a pure function of document and client. A re-run after a crash simply calls it again; the server makes the write idempotent.
+
 ## Evaluation
 
 `fixtures/` holds five synthetic documents (terms of service, SLA, DPA, support policy, sales-call transcript) with 23 hand-labelled expected clauses in `labels.json`. A candidate matches a label when their spans overlap by at least half of the shorter one. Recall = labelled clauses found; precision = candidates that matched a distinct label.
@@ -102,4 +110,4 @@ Five short documents are too few for a stable number. Treat the output as a smok
 
 ## Not done
 
-PDF/DOCX input and real-model evaluation on approved fixtures remain open. The export connectors are library entry points. Hosted review uses the existing document source route.
+PDF/DOCX input and real-model evaluation on approved fixtures remain open. The export connectors are library entry points. Hosted review uses the existing document source route. Persistence, queueing, leases and retries belong to the server.
