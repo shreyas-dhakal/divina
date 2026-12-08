@@ -29,11 +29,14 @@ export async function createApproval(
   const { rows: [created] } = await client.query<{ id: string }>(`
     insert into approvals (org_id, project_id, kind, promise_id, promise_rev, finding_id, summary, proposed_change,
       routed_group_id, required_decisions, requested_by, requester_user_id, pr_url, expires_at, route_owner, source_citation, impact_counts)
-    select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'token:' || t.id, t.created_by,
+    select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $15, r.user_id,
       $11, statement_timestamp() + interval '7 days', $12, $13, $14
-    from api_tokens t where t.org_id = $1 and t.id = $15 returning id`,
+    from (select case when $15 like 'user:%' then substr($15, 6)::uuid
+        else (select t.created_by from api_tokens t where t.org_id = $1 and t.id = substr($15, 7)::uuid) end as user_id
+      where $15 like 'user:%' or exists (select from api_tokens t where t.org_id = $1 and t.id = substr($15, 7)::uuid)) r
+    returning id`,
   [token.org_id, projectId, data.kind, promiseId, record.meta.rev, data.findingId, data.summary, data.proposedChange,
-    route?.group_id ?? null, route?.required_decisions ?? 1, data.prUrl, route?.owner ?? "", record.source, counts, token.id]);
+    route?.group_id ?? null, route?.required_decisions ?? 1, data.prUrl, route?.owner ?? "", record.source, counts, token.actor]);
   const id = created!.id;
   await client.query(`
     insert into approval_webhook_jobs (org_id, approval_id, kind, route_owner, due_at)

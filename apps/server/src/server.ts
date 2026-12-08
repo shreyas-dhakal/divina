@@ -209,7 +209,7 @@ export async function buildServer(pool: Pool, options: {
 
   // A session is a person, not a credential with scopes: it may read promises, and operator
   // routes decide by role. It never satisfies a machine scope (findings, sync, approvals).
-  const SESSION_READS: readonly Scope[] = ["promises:read"];
+  const SESSION_READS: readonly Scope[] = ["promises:read", "findings:read"];
   async function authenticateSession(
     client: PoolClient, request: OrgRequest, access: Access | undefined, scopes: RequiredScopes,
   ): Promise<Token> {

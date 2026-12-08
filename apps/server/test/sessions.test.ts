@@ -314,14 +314,18 @@ describe.skipIf(!databaseUrl)("human sessions with PostgreSQL (F-05)", () => {
       expect(audit.rows[0].actor_kind).toBe("user");
     });
 
-    it("keeps machine routes for tokens and refuses sessions on them", async () => {
+    it("keeps machine routes for tokens; a session may read promises and findings and request exceptions", async () => {
       const { session } = await newSession();
       expect((await call("GET", `${project}/promises`, session)).statusCode).toBe(200); // a person may read
       expect((await call("GET", `${project}/promises`, readerToken)).statusCode).toBe(200);
+      expect((await call("GET", `${project}/findings`, session)).statusCode).toBe(200); // the web findings views
       expect((await call("POST", `${project}/sync/import`, session, { promises: [] })).statusCode).toBe(403);
       expect((await call("POST", `${project}/findings`, session, {})).json().code).toBe("token_required");
       expect((await call("GET", `${org}/impact`, session)).statusCode).toBe(403);
-      expect((await call("POST", `${org}/approvals`, session, {})).statusCode).toBe(403);
+      // A person can request an exception (here the body is empty, so it is rejected as invalid, not as forbidden).
+      expect((await call("POST", `${org}/approvals`, session, {})).statusCode).toBe(400);
+      const viewer = await humanSession(owner, orgId, "viewer");
+      expect((await call("POST", `${org}/approvals`, viewer, {})).statusCode).toBe(403);
     });
 
     it("lets a sync:write token keep replacing anchors, and refuses promises:write alone", async () => {
