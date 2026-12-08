@@ -7,6 +7,8 @@ export interface WebConfig {
   project: string
   sessionSecret: string
   cookieSecure: boolean
+  /** True when a trusted reverse proxy sets X-Forwarded-For, so the sign-in limiter can key on the client. */
+  trustProxy: boolean
 }
 
 export type ConfigResult = { ok: true; config: WebConfig } | { ok: false; problems: string[]; mode: SourceMode }
@@ -24,9 +26,10 @@ export function readConfig(env: Env = process.env): ConfigResult {
     return { ok: false, mode: "local", problems: [`DIVINA_WEB_SOURCE must be "server" or "local", got "${requested}"`] }
   }
   const mode: SourceMode = (requested as SourceMode | undefined) ?? (url ? "server" : "local")
+  const trustProxy = env.DIVINA_TRUST_PROXY === "true"
   const secure = env.DIVINA_COOKIE_SECURE ? env.DIVINA_COOKIE_SECURE !== "false" : env.NODE_ENV === "production"
   if (mode === "local") {
-    return { ok: true, config: { mode, serverUrl: "", org: "", project: "", sessionSecret: "", cookieSecure: secure } }
+    return { ok: true, config: { mode, serverUrl: "", org: "", project: "", sessionSecret: "", cookieSecure: secure, trustProxy } }
   }
   const problems: string[] = []
   const org = env.DIVINA_ORG?.trim() ?? ""
@@ -40,6 +43,6 @@ export function readConfig(env: Env = process.env): ConfigResult {
   if (problems.length) return { ok: false, mode, problems }
   return {
     ok: true,
-    config: { mode, serverUrl: url.replace(/\/+$/, ""), org, project, sessionSecret: secret, cookieSecure: secure },
+    config: { mode, serverUrl: url.replace(/\/+$/, ""), org, project, sessionSecret: secret, cookieSecure: secure, trustProxy },
   }
 }

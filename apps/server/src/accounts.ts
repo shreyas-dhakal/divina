@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { PoolClient } from "pg";
-import { sha256, type Token } from "./auth.js";
+import { sha256, type Access, type Token } from "./auth.js";
 import { invalid, Problem } from "./problem.js";
 import type { WithOrg } from "./server.js";
 import type { ConnectorAccount } from "./connectors/types.js";
@@ -183,7 +183,7 @@ export function registerAccounts(app: FastifyInstance, withOrg: WithOrg): void {
   void app.register(async (accounts) => {
     accounts.addContentTypeParser("text/csv", { parseAs: "buffer" }, (_request, body, done) => done(null, body));
     accounts.post<{ Params: { org: string } }>("/v1/orgs/:org/accounts/import", async (request, reply) => {
-      const result = await withOrg(request, ["admin"], async (client, token) => {
+      const result = await withOrg(request, [], async (client, token) => {
         requireOrgWide(token);
         if (!Buffer.isBuffer(request.body)) throw new Problem(415, "unsupported_media_type", "Account import requires text/csv");
         let text: string;
@@ -197,7 +197,7 @@ export function registerAccounts(app: FastifyInstance, withOrg: WithOrg): void {
           await upsertAccounts(client, token.org_id, rows);
           return { imported: rows.length };
         });
-      });
+      }, undefined, { human: ["admin"] } satisfies Access);
       return reply.header("cache-control", "no-store").send(result);
     });
   });

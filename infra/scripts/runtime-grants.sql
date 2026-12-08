@@ -17,7 +17,12 @@ grant insert (id, org_id, name, kind, prefix, token_hash, scopes, project_ids, e
 grant update (revoked_at, revoked_by_token, last_used_at) on api_tokens to divina_app;
 grant select (org_id, token_id, key, request_hash) on token_idempotency to divina_app;
 grant insert (org_id, token_id, key, request_hash, created_token_id) on token_idempotency to divina_app;
-grant select (org_id, user_id, secret_hash, revoked_at, expires_at) on approval_sessions to divina_app;
+grant select (org_id, user_id, secret_hash, revoked_at, expires_at, id, created_at, rotated_at, source, issuer_token_id)
+  on approval_sessions to divina_app;
+-- Sessions are minted by issue_token_session (owner-run, re-checks the token). The runtime may
+-- only rotate a secret and record revocation; it cannot create identities or extend a session.
+grant update (secret_hash, revoked_at, rotated_at) on approval_sessions to divina_app;
+grant execute on function public.issue_token_session(uuid, uuid, bytea, int) to divina_app;
 grant select (org_id, user_id, role) on memberships to divina_app;
 grant select (id, slug) on orgs to divina_app;
 grant select (id, org_id, slug, repo_url, impact_exposure, impact_count_floor, promise_limit) on projects to divina_app;

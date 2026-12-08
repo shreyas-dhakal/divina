@@ -3,6 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import type { ModelClient, ModelPrompt, OutputSchema } from "@getdivina/importers";
 import { Pool } from "pg";
+import { humanSession } from "./human.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { setTenant, transaction } from "../src/db.js";
@@ -194,6 +195,7 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
   let owner: Pool;
   let pool: Pool;
   let writer: string;
+  let adminToken: string;
   let reader: string;
   let other: string;
   let acmeId: string;
@@ -255,8 +257,9 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
     const second = await bootstrap(owner, "other", "web", [...scopes]);
     acmeId = acme.orgId;
     otherId = second.orgId;
-    writer = acme.token;
-    other = second.token;
+    adminToken = acme.token; // an API token with admin + promises:write: no longer enough (F-05)
+    writer = await humanSession(owner, acme.orgId, "editor");
+    other = await humanSession(owner, second.orgId, "admin");
     reader = await issueToken(owner, acme.orgId, acme.projectId, ["promises:read"]);
 
     httpServer = http.createServer((req, res) => {
@@ -334,13 +337,20 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
     expect(url.statusCode).toBe(400);
   });
 
-
-  it("requires admin and promises:write; a read-only token is refused everywhere", async () => {
+  it("needs a human editor or admin session; every API token is refused, even admin + promises:write", async () => {
     for (const [method, path] of [["GET", "/sources"], ["POST", "/sources"], ["GET", "/imports/00000000-0000-4000-8000-000000000000"],
       ["POST", "/candidates/00000000-0000-4000-8000-000000000000/confirm"]] as const) {
       const r = await server.inject({ method, url: `${base}${path}`, headers: auth(reader), ...(method === "POST" ? { payload: {} } : {}) });
       expect(r.statusCode, path).toBe(403);
-      expect(r.json().code).toBe("insufficient_scope");
+      expect(r.json().code).toBe("human_required");
+      const strong = await server.inject({ method, url: `${base}${path}`, headers: auth(adminToken), ...(method === "POST" ? { payload: {} } : {}) });
+      expect(strong.statusCode, path).toBe(403);
+      expect(strong.json().code).toBe("human_required");
+      for (const role of ["viewer", "approver"] as const) {
+        const weak = await server.inject({ method, url: `${base}${path}`, headers: auth(await humanSession(owner, acmeId, role)), ...(method === "POST" ? { payload: {} } : {}) });
+        expect(weak.statusCode, `${role} ${path}`).toBe(403);
+        expect(weak.json().code).toBe("insufficient_role");
+      }
     }
     expect((await server.inject({ url: `${base}/sources` })).statusCode).toBe(401);
   });
@@ -439,7 +449,7 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
       const patched = await server.inject({ method: "PATCH", url: `${base}/candidates/${target.id}`, headers: auth(writer),
         payload: { promise: "Priority tickets get a response within 4 business hours", owner: "support", id: "support-first-response" } });
       expect(patched.statusCode, patched.body).toBe(200);
-      expect(patched.json()).toMatchObject({ edited: true, editedBy: expect.stringMatching(/^token:/),
+      expect(patched.json()).toMatchObject({ edited: true, editedBy: expect.stringMatching(/^user:/),
         proposed: { id: "support-first-response", owner: "support", promise: "Priority tickets get a response within 4 business hours" } });
       for (const bad of [{ enforce: true }, { anchors: { files: ["a"] } }, { severity: "urgent" }, { id: "Bad Slug" }, { nope: 1 }, {}, { severity: null }]) {
         const r = await server.inject({ method: "PATCH", url: `${base}/candidates/${target.id}`, headers: auth(writer), payload: bad });
@@ -452,7 +462,7 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
       const confirmed = await post(server, `${base}/candidates/${target.id}/confirm`, writer, { owner: "legal" });
       expect(confirmed.statusCode, confirmed.body).toBe(201);
       const body = confirmed.json();
-      expect(body.candidate).toMatchObject({ state: "confirmed", resolvedBy: expect.stringMatching(/^token:[0-9a-f-]{36}$/), promiseId: target.proposed.id });
+      expect(body.candidate).toMatchObject({ state: "confirmed", resolvedBy: expect.stringMatching(/^user:[0-9a-f-]{36}$/), promiseId: target.proposed.id });
       expect(body.promise).toMatchObject({
         id: target.proposed.id, severity: "block", owner: "legal", value: { refund_window_days: 30 },
         meta: { origin: "import", rev: 1, sources: [{ documentId: sourceId, locator: expect.stringContaining("4.2") }] },
@@ -466,7 +476,7 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
       expect(items[0]).not.toHaveProperty("enforce");
       expect(items[0]).not.toHaveProperty("anchors");
       const row = (await owner.query("select origin, enforce, enforce_specified, created_by from promise_revisions where org_id = $1", [acmeId])).rows;
-      expect(row).toEqual([{ origin: "import", enforce: false, enforce_specified: false, created_by: expect.stringMatching(/^token:/) }]);
+      expect(row).toEqual([{ origin: "import", enforce: false, enforce_specified: false, created_by: expect.stringMatching(/^user:/) }]);
       const prov = (await owner.query("select quote, quote_start, quote_end from promise_sources where org_id = $1", [acmeId])).rows;
       expect(prov).toEqual([{ quote: REFUND, quote_start: DOC.indexOf(REFUND), quote_end: DOC.indexOf(REFUND) + REFUND.length }]);
       const anchors = (await owner.query("select anchors, confirmed from promise_anchors where org_id = $1", [acmeId])).rows;
@@ -521,7 +531,7 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
       expect((await post(server, `${base}/candidates/${first!.id}/reject`, writer, {})).statusCode).toBe(400);
       const rejected = await post(server, `${base}/candidates/${first!.id}/reject`, writer, { reason: "Marketing copy, not a commitment" });
       expect(rejected.statusCode).toBe(200);
-      expect(rejected.json().candidate).toMatchObject({ state: "rejected", rejectReason: "Marketing copy, not a commitment", resolvedBy: expect.stringMatching(/^token:/) });
+      expect(rejected.json().candidate).toMatchObject({ state: "rejected", rejectReason: "Marketing copy, not a commitment", resolvedBy: expect.stringMatching(/^user:/) });
       expect((await post(server, `${base}/candidates/${first!.id}/reject`, writer, { reason: "again" })).json().replay).toBe(true);
       expect((await post(server, `${base}/candidates/${first!.id}/confirm`, writer)).statusCode).toBe(409);
       expect((await server.inject({ method: "PATCH", url: `${base}/candidates/${first!.id}`, headers: auth(writer), payload: { owner: "x" } })).statusCode).toBe(409);
@@ -672,9 +682,9 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
     expect(await served(other, theirBase)).toEqual([]);
   });
 
-  it("restricts source metadata, import results, candidate quotes and imported promises to the named token", async () => {
-    const visibility = { mode: "restricted", tokenIds: [writer.split(".")[0]!.slice(4)] };
-    const unlistedAdmin = await issueToken(owner, acmeId, null, ["admin", "promises:write", "promises:read"]);
+  it("restricts source metadata, import results, candidate quotes and imported promises to the listed role", async () => {
+    const visibility = { mode: "restricted", roles: ["editor"] };
+    const unlistedAdmin = await humanSession(owner, acmeId, "admin");
     const sourceInput = { title: "visibility-regression", kind: "terms", text: DOC, visibility };
     const registered = await post(server, `${base}/sources`, writer, sourceInput, { "idempotency-key": "visibility-source" });
     expect(registered.statusCode, registered.body).toBe(201);
@@ -699,7 +709,7 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
     expect(await served(unlistedAdmin)).not.toContainEqual(expect.objectContaining({ id: "visibility-regression" }));
     expect((await candidates(source.id, "all")).unconverted[0].quote).toBe(FLUFF);
     await owner.query("update source_documents set visibility = $2 where id = $1", [
-      source.id, { mode: "restricted", tokenIds: [unlistedAdmin.slice(4, 40)] },
+      source.id, { mode: "restricted", roles: ["admin"] },
     ]);
     expect((await post(server, `${base}/candidates/${candidate.id}/confirm`, writer,
       { id: "visibility-regression" }, { "idempotency-key": "visibility-confirm" })).statusCode).toBe(404);

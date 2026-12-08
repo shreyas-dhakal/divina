@@ -75,4 +75,18 @@ describe("api client", () => {
     expect(calls[1]!.init.method).toBe("DELETE")
     expect(calls[1]!.url).toBe("http://s:3000/v1/orgs/acme/tokens/i")
   })
+
+  it("signs in with a token, rotates and ends a session through the auth routes", async () => {
+    const issued = { session: "dvs_x", id: "s1", expiresAt: "2030-01-01T00:00:00.000Z", user: { id: "u", role: "admin" } }
+    const { client, calls } = mock([json(issued, 201), json({ ...issued, session: "dvs_y" }), json({ revoked: true })])
+    expect(await client.tokenSignIn("203.0.113.5")).toEqual(issued)
+    expect(calls[0]!.url).toBe("http://s:3000/v1/orgs/acme/auth/token-signin")
+    expect(calls[0]!.init.method).toBe("POST")
+    expect((calls[0]!.init.headers as Record<string, string>)["x-forwarded-for"]).toBe("203.0.113.5")
+    expect((await client.rotateSession()).session).toBe("dvs_y")
+    expect(calls[1]!.url).toBe("http://s:3000/v1/orgs/acme/auth/session/rotate")
+    await client.logout()
+    expect(calls[2]!.url).toBe("http://s:3000/v1/orgs/acme/auth/logout")
+    expect(calls[2]!.init.method).toBe("POST")
+  })
 })

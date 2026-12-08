@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { ModelRefusalError, type ModelClient, type ModelPrompt, type OutputSchema } from "@getdivina/importers";
 import { Pool } from "pg";
+import { humanSession } from "./human.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootstrap } from "../src/bootstrap.js";
 import { ExtractionWorker, type ExtractionWorkerOptions } from "../src/extraction-worker.js";
@@ -118,8 +119,8 @@ describe.skipIf(!databaseUrl)("durable extraction worker with PostgreSQL", () =>
     const acme = await bootstrap(owner, "acme", "web", [...scopes]);
     const other = await bootstrap(owner, "other", "web", [...scopes]);
     acmeId = acme.orgId;
-    token = acme.token;
-    otherToken = other.token;
+    token = await humanSession(owner, acme.orgId);
+    otherToken = await humanSession(owner, other.orgId);
     // The API only enqueues here (worker: false); each test drives its own workers.
     server = await buildServer(pool, {
       logger: false,

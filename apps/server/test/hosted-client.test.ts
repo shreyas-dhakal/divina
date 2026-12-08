@@ -91,7 +91,7 @@ describe.skipIf(!databaseUrl)("HostedClient against the hosted server and Postgr
     orgImpact = new HostedClient({ ...config.remote, token: adminToken });
     admin = new HostedClient({ ...config.remote, token: operator.bearer });
     requesterSession = new HostedClient({ ...config.remote, token: requester.bearer });
-    expect(await orgImpact.publishPromise(fixture)).toMatchObject({ id, meta: { rev: 1 } });
+    expect(await admin.publishPromise(fixture)).toMatchObject({ id, meta: { rev: 1 } });
   }, 20_000);
 
   afterAll(async () => {
@@ -126,7 +126,7 @@ describe.skipIf(!databaseUrl)("HostedClient against the hosted server and Postgr
     await expect(agent.putAnchors(id, null, current.anchorRevision))
       .rejects.toMatchObject({ status: 412, code: "anchor_revision_mismatch", anchorRevision: 3 });
 
-    expect(await orgImpact.replacePromise({ ...fixture, promise: "Annual refunds apply for 30 days." }))
+    expect(await admin.replacePromise({ ...fixture, promise: "Annual refunds apply for 30 days." }))
       .toMatchObject({ id, meta: { rev: 2 } });
     const staleEdit = editedAnchors.replace(fixture.promise, "Annual refunds are available for 60 days.");
     const conflict = await agent.syncImport(staleEdit, baseHash);
@@ -143,7 +143,7 @@ describe.skipIf(!databaseUrl)("HostedClient against the hosted server and Postgr
   });
 
   it("returns counts or a link for findings and impact, with stable finding replay", async () => {
-    expect(await orgImpact.importAccounts("id,display_name,plan,term.refund_window_days\nprivate-id,Private Name,annual,45\n"))
+    expect(await admin.importAccounts("id,display_name,plan,term.refund_window_days\nprivate-id,Private Name,annual,45\n"))
       .toEqual({ imported: 1 });
     expect(await agent.getImpact([id])).toEqual({
       mode: "link-only", url: "/v1/orgs/acme/impact?promises=" + id,

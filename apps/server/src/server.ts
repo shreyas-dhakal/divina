@@ -7,7 +7,8 @@ import { registerConnectorRoutes, type ConnectorRouteOptions } from "./connector
 import { connectorEncryptionKey } from "./connectors/credentials.js";
 import type { SyncServices } from "./connectors/sync.js";
 import { registerApprovals } from "./approvals.js";
-import { authenticate, recordTokenUse, TokenLimiter, type Scope, type Token } from "./auth.js";
+import { authenticate, recordTokenUse, TokenLimiter, type Access, type Scope, type Token } from "./auth.js";
+import { authenticateHuman, setAuditActor } from "./audit.js";
 import { assertRuntimeRole, databaseCode, transaction } from "./db.js";
 import { registerExceptions } from "./exceptions.js";
 import { registerFindings } from "./findings.js";
@@ -15,6 +16,7 @@ import { registerGitHubOidc, type GitHubOidcConfig } from "./github-oidc.js";
 import { invalid, Problem } from "./problem.js";
 import { etag, getPromise, listPromises, projectETag, writePromise } from "./promises.js";
 import { registerImports, type ImportOptions } from "./imports.js";
+import { registerSessions, type SessionOptions } from "./sessions.js";
 import { anchorRevision, anchorRevisionHeader, baseHashHeader, prepareExport, registerSyncRoutes } from "./sync.js";
 import { registerTokenRoutes } from "./tokens.js";
 import { setSourceReader } from "./source-visibility.js";
@@ -31,6 +33,8 @@ declare module "fastify" {
   }
 }
 
+// F-05: publishing is an operator write, so it needs a human session, never an API token.
+const operatorWrite: Access = { human: ["admin", "editor"] };
 const projectRoute = "/v1/orgs/:org/projects/:project";
 const promiseRoute = `${projectRoute}/promises`;
 const securityHeaders = {
@@ -45,11 +49,11 @@ type OrgRequest = FastifyRequest<{ Params: { org: string } }>;
 type RequiredScopes = readonly (Scope | readonly Scope[])[];
 export type WithOrg = <T>(
   request: OrgRequest, scopes: RequiredScopes,
-  work: (client: PoolClient, token: Token) => Promise<T>, readOnly?: boolean,
+  work: (client: PoolClient, token: Token) => Promise<T>, readOnly?: boolean, access?: Access,
 ) => Promise<T>;
 export type WithProject = <T>(
   request: RouteRequest, scopes: RequiredScopes,
-  work: (client: PoolClient, token: Token, project: string) => Promise<T>, readOnly?: boolean,
+  work: (client: PoolClient, token: Token, project: string) => Promise<T>, readOnly?: boolean, access?: Access,
 ) => Promise<T>;
 const bodyErrors: Record<number, [string, string]> = {
   400: ["invalid_request", "Malformed request or JSON body"],
@@ -85,6 +89,7 @@ export async function buildServer(pool: Pool, options: {
   preAuthPerOrg?: number;
   trustProxy?: FastifyServerOptions["trustProxy"];
   imports?: ImportOptions;
+  sessions?: SessionOptions;
   weeklyReports?: WeeklyReportOptions;
   githubOidc?: { config: GitHubOidcConfig; fetcher?: typeof fetch };
   connectors?: ConnectorRouteOptions;
@@ -170,8 +175,16 @@ export async function buildServer(pool: Pool, options: {
   const withOrg: WithOrg = async (
     request, scopes, work,
     readOnly = request.method === "GET" || request.method === "HEAD",
+    access,
   ) => {
     const { result, token } = await transaction(pool, async (client) => {
+      const session = /^Bearer dvs_/i.test(request.headers.authorization ?? "");
+      // Operator routes (`access`) take a human session; a token is refused unless the route
+      // also lists a machine path. Read routes accept a session too, for the web catalogue.
+      if (session || (access && !access.token)) {
+        const principal = await authenticateSession(client, request, access, scopes);
+        return { result: await work(client, principal), token: undefined };
+      }
       const token = await authenticate(client, request.headers.authorization);
       limiter.check(token.id);
       if (scopes.some((scope) => typeof scope === "string"
@@ -186,7 +199,7 @@ export async function buildServer(pool: Pool, options: {
       await setSourceReader(client, `token:${token.id}`);
       return { result: await work(client, token), token };
     }, readOnly);
-    if (tokenMetadata?.writable && token.useDue) {
+    if (token && tokenMetadata?.writable && token.useDue) {
       await transaction(pool, (client) => recordTokenUse(client, token)).catch((error: unknown) => {
         app.log.warn({ requestId: request.id, code: databaseCode(error) }, "could not record token usage");
       });
@@ -194,7 +207,28 @@ export async function buildServer(pool: Pool, options: {
     return result;
   };
 
-  const withProject: WithProject = (request, scopes, work, readOnly) => {
+  // A session is a person, not a credential with scopes: it may read promises, and operator
+  // routes decide by role. It never satisfies a machine scope (findings, sync, approvals).
+  const SESSION_READS: readonly Scope[] = ["promises:read"];
+  async function authenticateSession(
+    client: PoolClient, request: OrgRequest, access: Access | undefined, scopes: RequiredScopes,
+  ): Promise<Token> {
+    const human = await authenticateHuman(client, request, request.params.org, limiter);
+    if (access) {
+      if (!access.human.includes(human.role)) {
+        throw new Problem(403, "insufficient_role", `This route needs a session with role ${access.human.join(" or ")}`);
+      }
+    } else if (scopes.some((scope) => typeof scope !== "string" || !SESSION_READS.includes(scope))) {
+      throw new Problem(403, "token_required", "This route is for API tokens, not human sessions");
+    }
+    await setAuditActor(client, `user:${human.userId}`);
+    return {
+      org_id: human.orgId, id: human.userId, scopes: access ? [] : [...SESSION_READS], project_ids: null,
+      actor: `user:${human.userId}`,
+    };
+  }
+
+  const withProject: WithProject = (request, scopes, work, readOnly, access) => {
     return withOrg(request, scopes, async (client, token) => {
       const { project, id } = request.params;
       if (!PROJECT_SLUG.test(project)) invalid("project must be a valid project slug");
@@ -208,7 +242,7 @@ export async function buildServer(pool: Pool, options: {
       }
       if (!projectId) throw new Problem(404, "project_not_found", "Project not found");
       return work(client, token, projectId);
-    }, readOnly);
+    }, readOnly, access);
   };
 
   app.get("/healthz", { config: { liveness: true } }, async () => {
@@ -263,25 +297,25 @@ export async function buildServer(pool: Pool, options: {
   });
 
   app.post<{ Params: RouteParams }>(promiseRoute, async (request, reply) => {
-    const body = await withProject(request, ["admin", "promises:write"], (client, token, project) => {
+    const body = await withProject(request, [], (client, token, project) => {
       const record = readRecord(request.body);
       const key = request.headers["idempotency-key"];
       if (key !== undefined && (typeof key !== "string" || !/^[!-~]{1,128}$/.test(key))) {
         invalid("Idempotency-Key must have 1 to 128 visible ASCII characters");
       }
       return writePromise(client, token, project, record, true, key);
-    });
+    }, undefined, operatorWrite);
     return reply.code(201).header("cache-control", "no-store")
       .header("location", `/v1/orgs/${request.params.org}/projects/${request.params.project}/promises/${body.id}`)
       .send(body);
   });
 
   app.put<{ Params: RouteParams }>(`${promiseRoute}/:id`, async (request, reply) => {
-    const body = await withProject(request, ["admin", "promises:write"], (client, token, project) => {
+    const body = await withProject(request, [], (client, token, project) => {
       const record = readRecord(request.body);
       if (record.id !== request.params.id) invalid("body id must match the promise id in the path");
       return writePromise(client, token, project, record, false);
-    });
+    }, undefined, operatorWrite);
     return reply.header("cache-control", "no-store").send(body);
   });
 
@@ -298,6 +332,7 @@ export async function buildServer(pool: Pool, options: {
   app.decorate("connectorSync", connectorSync);
   registerConnectorRoutes(app, projectRoute, withProject, connectorSync, options.connectors);
   registerTokenRoutes(app, pool, limiter);
+  registerSessions(app, pool, limiter, options.sessions);
   registerWeeklyReportRoutes(app, pool, limiter, projectRoute, options.weeklyReports);
   if (options.githubOidc) registerGitHubOidc(app, pool, options.githubOidc.config, options.githubOidc.fetcher);
 

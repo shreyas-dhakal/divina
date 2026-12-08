@@ -9,6 +9,14 @@ export interface PromiseMeta {
 }
 export type HostedPromise = PromiseRecord & { meta?: PromiseMeta }
 
+/** What the server returns when it issues or rotates a session. The secret is `session`. */
+export interface IssuedSession {
+  session: string
+  id: string
+  expiresAt: string
+  user: { id?: string; role: string }
+}
+
 export type TokenStatus = "active" | "expired" | "revoked"
 export interface TokenItem {
   id: string
@@ -173,6 +181,22 @@ export function createClient(o: ClientOptions) {
       throw new ApiError(502, "too_many_pages", "The promise list did not end")
     },
     getPromise: (id: string) => request<HostedPromise>(`${promises}/${encodeURIComponent(id)}`),
+    /**
+     * Interim sign-in. The client's bearer must be an org-wide admin API token; the server answers
+     * with a human session (`dvs_…`). `clientAddress` is forwarded for the server's sign-in limiter
+     * when this app runs behind a proxy the server trusts.
+     */
+    tokenSignIn: (clientAddress?: string) =>
+      request<IssuedSession>(`/v1/orgs/${org}/auth/token-signin`, {
+        method: "POST",
+        headers: clientAddress ? { "x-forwarded-for": clientAddress } : {},
+      }),
+    /** Swaps this session's secret for a new one. The expiry does not move. */
+    rotateSession: () => request<Pick<IssuedSession, "session" | "id" | "expiresAt">>(`/v1/orgs/${org}/auth/session/rotate`, { method: "POST" }),
+    /** Revokes this session on the server. */
+    async logout(): Promise<void> {
+      await request<{ revoked: boolean }>(`/v1/orgs/${org}/auth/logout`, { method: "POST" })
+    },
     async listTokens(): Promise<TokenItem[]> {
       return (await request<{ items: TokenItem[] }>(`/v1/orgs/${org}/tokens`)).items
     },

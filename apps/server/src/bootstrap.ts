@@ -32,7 +32,7 @@ export async function issueToken(pool: Pool, orgId: string, projectId: string | 
   });
 }
 
-export async function bootstrap(pool: Pool, org: string, project: string, scopes: Scope[], days = 30) {
+export async function bootstrap(pool: Pool, org: string, project: string, scopes: Scope[], days = 30, orgWide = false) {
   if (!ORG_SLUG.test(org) || !PROJECT_SLUG.test(project)) throw new Error("Invalid org or project slug");
   return transaction(pool, async (client) => {
     // Use existing org/project rows when minting a new token. The operator's
@@ -47,23 +47,24 @@ export async function bootstrap(pool: Pool, org: string, project: string, scopes
     );
     const found = await client.query<{ id: string }>("select id from projects where org_id = $1 and slug = $2", [orgId, project]);
     const projectId = found.rows[0]!.id;
-    const token = await createToken(client, orgId, projectId, scopes, days);
+    // Token sign-in (F-05) needs an organization-wide admin token; project tokens cannot start a session.
+    const token = await createToken(client, orgId, orgWide ? null : projectId, scopes, days);
     return { orgId, projectId, token };
   });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const connectionString = process.env.DATABASE_ADMIN_URL;
-  const [org, project, scopes = "promises:read,promises:write,admin", days = "30"] = process.argv.slice(2);
+  const [org, project, scopes = "promises:read,promises:write,admin", days = "30", wide] = process.argv.slice(2);
   if (!connectionString || !org || !project || !ORG_SLUG.test(org) || !PROJECT_SLUG.test(project)
     || !scopes.split(",").every((scope) => SCOPES.includes(scope as Scope)) || !/^\d+$/.test(days)
-    || Number(days) < 1 || Number(days) > 365 || process.argv.length > 6) {
-    console.error("Set DATABASE_ADMIN_URL and run bootstrap <org> <project> [comma-separated scopes] [lifetime in days, 1–365]");
+    || Number(days) < 1 || Number(days) > 365 || (wide !== undefined && wide !== "org-wide") || process.argv.length > 7) {
+    console.error("Set DATABASE_ADMIN_URL and run bootstrap <org> <project> [comma-separated scopes] [lifetime in days, 1–365] [org-wide]");
     process.exitCode = 1;
   } else {
     const pool = new Pool({ connectionString });
     try {
-      const { token } = await bootstrap(pool, org, project, scopes.split(",") as Scope[], Number(days));
+      const { token } = await bootstrap(pool, org, project, scopes.split(",") as Scope[], Number(days), wide === "org-wide");
       console.log(token);
     } catch (error) {
       console.error(`Bootstrap failed (${databaseCode(error) ?? "connection or configuration error"})`);

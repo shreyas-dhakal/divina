@@ -6,6 +6,7 @@ import { runStoreConformance } from "@getdivina/remote-store/conformance";
 import { RemoteStore } from "@getdivina/remote-store";
 import { parsePromisesMarkdown, type PromiseRecord } from "@getdivina/spec";
 import { Pool } from "pg";
+import { humanSession } from "./human.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "../src/server.js";
 import { migrate } from "../src/migrate.js";
@@ -36,6 +37,8 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
   let fixtures: PromiseRecord[];
   let reader: string;
   let writer: string;
+  let operator: string; // human session: operator writes (F-05)
+  let otherOperator: string;
   let other: string;
   let acmeId: string;
   let otherId: string;
@@ -77,6 +80,8 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
     reader = await issueToken(owner, acme.orgId, acme.projectId, ["promises:read"]);
     readWrite = await issueToken(owner, acme.orgId, acme.projectId, ["promises:read", "promises:write"]);
     restricted = mobile.token;
+    operator = await humanSession(owner, acme.orgId, "admin");
+    otherOperator = await humanSession(owner, second.orgId, "admin");
     await owner.query("insert into projects (org_id, slug) values ($1, 'mobile')", [mobile.orgId]);
 
     cacheDir = await mkdtemp(join(tmpdir(), "divina-server-"));
@@ -86,11 +91,11 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
     expect(parsed.errors).toEqual([]);
     fixtures = parsed.promises.sort((a, b) => (a.id < b.id ? -1 : 1));
     for (const record of fixtures) {
-      const response = await server.inject({ method: "POST", url: path, headers: auth(writer), payload: record });
+      const response = await server.inject({ method: "POST", url: path, headers: auth(operator), payload: record });
       expect(response.statusCode, response.body).toBe(201);
     }
     expect((await server.inject({
-      method: "POST", url: otherPath, headers: auth(other), payload: { ...fixtures[0], id: "private-other" },
+      method: "POST", url: otherPath, headers: auth(otherOperator), payload: { ...fixtures[0], id: "private-other" },
     })).statusCode).toBe(201);
     otherPromiseId = (await owner.query("select id from promises where org_id = $1", [otherId])).rows[0].id;
   }, 20_000);
@@ -148,7 +153,7 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
       expect(cached.body).toBe("");
     }
     const record = fixtures.at(-1)!;
-    const updated = await server.inject({ method: "PUT", url: `${path}/${record.id}`, headers: auth(writer), payload: record });
+    const updated = await server.inject({ method: "PUT", url: `${path}/${record.id}`, headers: auth(operator), payload: record });
     expect(updated.statusCode, updated.body).toBe(200);
     expect(updated.json().meta.rev).toBe(2);
     const changed = await server.inject({
@@ -191,7 +196,7 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
 
   it("keeps promises and anchors scoped to the requested project", async () => {
     await owner.query("insert into projects (org_id, slug) values ($1, 'second')", [acmeId]);
-    const admin = await issueToken(owner, acmeId, null, ["promises:read", "promises:write", "admin"]);
+    const admin = operator;
     const secondPath = "/v1/orgs/acme/projects/second/promises";
     expect((await server.inject({ url: secondPath, headers: auth(admin) })).json().items).toEqual([]);
     const record = fixtures[0]!;
@@ -225,7 +230,7 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
       value: { desc: " a, b ", very_small: 1.25e-9 },
       anchors: { files: ["src/{a,b}/**"], literals: ["30 in `src/{a,b}/**`"], confirmed: false },
     };
-    const headers = { ...auth(writer), "idempotency-key": "same-request" };
+    const headers = { ...auth(operator), "idempotency-key": "same-request" };
     const post = (body: PromiseRecord) => server.inject({ method: "POST", url: path, headers, payload: body });
     const [first, second] = await Promise.all([post(payload), post(payload)]);
     expect(first.statusCode, first.body).toBe(201);
@@ -242,12 +247,13 @@ describe.skipIf(!databaseUrl)("hosted API with PostgreSQL", () => {
     const oversized = await post({ ...payload, promise: "x".repeat(70_000) });
     expect(oversized.statusCode).toBe(413);
     expect(logs.join("")).not.toContain("Private citation");
+    expect(logs.join("")).not.toContain(operator);
     expect(logs.join("")).not.toContain(writer);
   });
 
   it("omits retired promises and proposed imports", async () => {
     const record = { ...fixtures[0]!, id: "retire-me" };
-    expect((await server.inject({ method: "POST", url: path, headers: auth(writer), payload: record })).statusCode).toBe(201);
+    expect((await server.inject({ method: "POST", url: path, headers: auth(operator), payload: record })).statusCode).toBe(201);
     await owner.query("update promises set status = 'retired' where org_id = $1 and slug = 'retire-me'", [acmeId]);
     await owner.query(`with i as (insert into imports (org_id, extractor) values ($1, 'manual') returning id)
       insert into import_candidates (org_id, import_id, proposed)

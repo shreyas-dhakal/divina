@@ -1,21 +1,37 @@
 import { describe, expect, it } from "vitest"
 import { readConfig } from "../lib/config"
-import { csrfValid, newSession, open, seal, SESSION_TTL_MS } from "../lib/session"
+import type { IssuedSession } from "../lib/api"
+import { cookieName, cookieOptions, csrfValid, needsRotation, newSession, open, rotated, ROTATE_AFTER_MS, seal, SESSION_TTL_MS } from "../lib/session"
 import { parseCreateForm, relativeTime } from "../lib/token-form"
 
 const secret = "s".repeat(40)
-const TOKEN = "dvn_11111111-1111-1111-1111-111111111111.22222222-2222-2222-2222-222222222222.abc"
+const issued = (over: Partial<IssuedSession> = {}): IssuedSession => ({
+  session: "dvs_11111111-1111-1111-1111-111111111111.abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ",
+  id: "33333333-3333-3333-3333-333333333333",
+  expiresAt: new Date(Date.now() + 2 * SESSION_TTL_MS).toISOString(),
+  user: { role: "admin" },
+  ...over,
+})
 
 describe("sealed session", () => {
-  it("round-trips and hides the token", () => {
-    const s = newSession(TOKEN, true)
+  it("round-trips and hides the server session bearer", () => {
+    const i = issued()
+    const s = newSession(i)
     const sealed = seal(s, secret)
-    expect(sealed).not.toContain(TOKEN)
-    expect(Buffer.from(sealed, "base64url").toString("latin1")).not.toContain("dvn_")
+    expect(sealed).not.toContain(i.session)
+    expect(Buffer.from(sealed, "base64url").toString("latin1")).not.toContain("dvs_")
     expect(open(sealed, secret)).toEqual(s)
+    expect(s).toMatchObject({ bearer: i.session, sid: i.id, admin: true })
+  })
+  it("never outlives the server's expiry or the web limit", () => {
+    const now = 1_000_000
+    expect(newSession(issued({ expiresAt: new Date(now + 60_000).toISOString() }), now).exp).toBe(now + 60_000)
+    expect(newSession(issued({ expiresAt: new Date(now + 99 * SESSION_TTL_MS).toISOString() }), now).exp).toBe(now + SESSION_TTL_MS)
+    expect(newSession(issued({ expiresAt: "garbage" }), now).exp).toBe(now)
+    expect(newSession(issued({ user: { role: "editor" } })).admin).toBe(false)
   })
   it("rejects tampering, a wrong secret and expiry", () => {
-    const sealed = seal(newSession(TOKEN, false, 1000), secret)
+    const sealed = seal(newSession(issued(), 1000), secret)
     const flipped = Buffer.from(sealed, "base64url")
     flipped[flipped.length - 1]! ^= 1
     expect(open(flipped.toString("base64url"), secret, 2000)).toBeNull()
@@ -25,8 +41,23 @@ describe("sealed session", () => {
     expect(open("garbage", secret)).toBeNull()
     expect(open(undefined, secret)).toBeNull()
   })
+  it("rotation swaps the bearer and keeps the CSRF secret and expiry", () => {
+    const s = newSession(issued(), 1000)
+    expect(needsRotation(s, 1000 + ROTATE_AFTER_MS - 1)).toBe(false)
+    expect(needsRotation(s, 1000 + ROTATE_AFTER_MS)).toBe(true)
+    const next = rotated(s, "dvs_new", 5000)
+    expect(next).toMatchObject({ bearer: "dvs_new", csrf: s.csrf, exp: s.exp, issuedAt: 5000 })
+    expect(needsRotation(next, 5000)).toBe(false)
+  })
+  it("sets httpOnly, SameSite, Secure cookie options that expire with the session", () => {
+    const s = { exp: 10_000 + 90_000 }
+    expect(cookieOptions(true, s, 10_000)).toEqual({ httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 90 })
+    expect(cookieOptions(false).secure).toBe(false)
+    expect(cookieOptions(true, { exp: 0 }, 10_000).maxAge).toBe(1)
+    expect(cookieName(true)).toBe("__Host-divina_session")
+  })
   it("compares CSRF tokens strictly", () => {
-    const s = newSession(TOKEN, true)
+    const s = newSession(issued())
     expect(csrfValid(s, s.csrf)).toBe(true)
     expect(csrfValid(s, s.csrf + "x")).toBe(false)
     expect(csrfValid(s, "")).toBe(false)
@@ -46,6 +77,11 @@ describe("readConfig", () => {
   it("accepts a full server configuration and trims the URL", () => {
     const r = readConfig({ DIVINA_SERVER_URL: "http://h:1/", DIVINA_ORG: "acme", DIVINA_PROJECT: "web", DIVINA_SESSION_SECRET: secret })
     expect(r).toMatchObject({ ok: true, config: { mode: "server", serverUrl: "http://h:1", cookieSecure: false } })
+  })
+  it("trusts forwarded client addresses only when told to", () => {
+    const env = { DIVINA_SERVER_URL: "http://h", DIVINA_ORG: "a", DIVINA_PROJECT: "w", DIVINA_SESSION_SECRET: secret }
+    expect(readConfig(env)).toMatchObject({ config: { trustProxy: false } })
+    expect(readConfig({ ...env, DIVINA_TRUST_PROXY: "true" })).toMatchObject({ config: { trustProxy: true } })
   })
   it("allows forcing local mode and rejects unknown modes", () => {
     expect(readConfig({ DIVINA_WEB_SOURCE: "local", DIVINA_SERVER_URL: "http://h" })).toMatchObject({ ok: true, config: { mode: "local" } })

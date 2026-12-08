@@ -22,6 +22,6 @@ export async function requireClient(cfg: WebConfig): Promise<{ session: SessionD
   if (!session) redirect("/login")
   return {
     session,
-    client: createClient({ baseUrl: cfg.serverUrl, org: cfg.org, project: cfg.project, token: session.token }),
+    client: createClient({ baseUrl: cfg.serverUrl, org: cfg.org, project: cfg.project, token: session.bearer }),
   }
 }

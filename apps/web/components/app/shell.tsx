@@ -15,7 +15,7 @@ export async function Shell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-svh flex-col">
       <div role="status" className="border-b bg-muted px-4 py-1.5 text-center text-xs text-muted-foreground">
         {server
-          ? "Interim sign-in: an admin API token kept in a server-side session. Single sign-on is not built yet."
+          ? "Interim sign-in: an admin API token is exchanged once for a server-side human session. Single sign-on is not built yet."
           : "Local preview: reading PROMISES.md from disk, no server, no sign-in"}
       </div>
       <div className="flex flex-1 flex-col md:flex-row">

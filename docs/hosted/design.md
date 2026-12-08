@@ -481,15 +481,17 @@ SOC 2 implications (a young company selling a trust product must expect this que
 | `impact:read` | Counts only | ✓ | ✓ | |
 | `approvals:request` | Request a decision, read its status | ✓ | ✓ | |
 | `sync:write` | Push anchors, first-connect import | | ✓ | |
-| `admin` + `promises:write` | M1 operator publish and import review, including promise edits and candidate decisions | no | no | M1 operator only |
-| `admin` | M1 operator account CSV import with an organization-wide token | no | no | M1 operator only |
-| `promises:write` | M1 operator anchor replacement | no | no | M1 operator only |
-| `admin` | M1 Settings token management via the web app's server-held operator credential | no | no | M1 operator only |
+| Publish and edit promises, import review (sources, extraction, candidates) | Human session, `admin` or `editor` | no | no | no |
+| Replace anchors | `sync:write` token, or a human session, `admin` or `editor` | | ✓ | |
+| Account CSV import | Human session, `admin` | no | no | no |
+| Token management, session list and revocation | Human session, `admin` | no | no | no |
 | Approval decisions | Human session | no | no | no |
 
-M1 operator exceptions above are temporary. Remove the token paths for human decisions,
-including operator publish, account import, import review, and token management,
-once the server supports them through verified human sessions.
+Operator writes no longer accept API tokens (security review F-05). `admin` and
+`promises:write` remain valid scope names so existing tokens parse, but they grant no write.
+Human sessions come from the interim token sign-in (an organization-wide `admin` token is
+exchanged once for a session) or, when it exists, an OIDC provider; the OIDC flow itself is
+not built yet.
 
 The audit chain is tamper-evident against the app role. Operators can sign the
 chain head with an external HMAC key and retain the checkpoint outside the
@@ -736,7 +738,7 @@ The sections above record the design. Use the [server reference](../../apps/serv
 | --- | --- |
 | D1 · Store boundary | `PromiseStore` remains `list/get`. `RemoteStore` supplies promise reads and `HostedClient` supplies hosted operations. Remote mode registers four extra stdio tools, including `report_finding`. |
 | D2 · Detector locality | CLI, MCP and Action match diffs on the developer's machine or CI runner. Hosted requests can carry promise IDs, paths, anchors and PR/ref metadata. The shipped reporters omit changed lines and excerpts. The finding API accepts and discards valid legacy excerpt input and omits excerpts from all responses. Keep code out of all free-text metadata. |
-| D3 · Ownership and scopes | Server owns business fields and membership. The sync merge preserves repository anchors on pull and export PR, and push uses `sync:write`. Operator `promises:write` may also replace anchors. Publish/edit and candidate review need `admin` plus `promises:write`. Account CSV needs an org-wide `admin` token. Settings token management uses `admin`. Approval decisions/routing and audit require provisioned human sessions. The web app's eight-hour sealed API-token cookie differs from the proposed OIDC or magic-link human identity and cannot authenticate those routes. |
+| D3 · Ownership and scopes | Server owns business fields and membership. The sync merge preserves repository anchors on pull and export PR, and push uses `sync:write`. Publish/edit, candidate review, account CSV, Settings token management and anchor edits by a person need a human session with the right role. Approval decisions/routing and audit also require human sessions. The web app holds a sealed, server-revocable session bearer minted by the interim token sign-in; the proposed OIDC or magic-link provider is not built yet. |
 | D4 · Human confirmation | Pending candidates stay outside the published promise reads. An operator confirms the candidate and publishes a promise with neither enforce nor anchors set. Models only run in extraction, which defaults off. A review UI and role-based candidate approval remain open. |
 | D5 · Counts-only impact | Machine results contain counts or a link, without account identities, contract values or citations from the richer design example. The project floor defaults to 5 and suppresses both in-scope and conflicting counts below the floor, including zero, as strings such as `"<5"`. Floor 0 disables suppression. Org counts use the highest floor of the promise's projects. Org-wide preview takes declared value keys only and allows 20 requests per token and promise per UTC hour. The Action hides counts in public PRs unless explicitly enabled, and project link-only mode remains respected. |
 | D6 · Deployment and security | Tenant RLS, restricted runtime grants and Postgres integration tests are in place. The Compose bundle contains Postgres, migration, API, web and proxy services, with a runtime hardening check for the application containers. Runtime webhook signing secrets are AES-256-GCM ciphertext under `DIVINA_WEBHOOK_ENCRYPTION_KEY`. Signatures use `X-Divina-Signature: t=<unix-seconds>,v1=<hex>`, with HMAC-SHA256 over `timestamp.deliveryId.` followed by the exact body bytes. Receivers verify freshness and deduplicate `X-Divina-Delivery`. Live-receiver checks remain open. Operators can use external HMAC checkpoints to detect an owner rewrite of a checkpointed audit prefix. |
