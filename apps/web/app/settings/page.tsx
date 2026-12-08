@@ -47,6 +47,16 @@ export default function SettingsPage() {
           Create tokens for agents and CI, and revoke them.
         </CardContent>
       </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <Link href="/settings/connectors" className="underline-offset-4 hover:underline">Connectors →</Link>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm text-muted-foreground">
+          Link Confluence, Zendesk, Stripe and other systems, check them and see their sync runs.
+        </CardContent>
+      </Card>
       <p className="text-xs text-muted-foreground">
         Members, routing, projects and privacy settings are not built yet.
       </p>
