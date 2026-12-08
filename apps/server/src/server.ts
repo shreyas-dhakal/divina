@@ -17,6 +17,8 @@ import { etag, getPromise, listPromises, projectETag, writePromise } from "./pro
 import { registerImports, type ImportOptions } from "./imports.js";
 import { anchorRevision, anchorRevisionHeader, baseHashHeader, prepareExport, registerSyncRoutes } from "./sync.js";
 import { registerTokenRoutes } from "./tokens.js";
+import { registerWeeklyReportRoutes } from "./weekly-report-routes.js";
+import type { WeeklyReportOptions } from "./weekly-scheduler.js";
 import { listQuery, ORG_SLUG, PROJECT_SLUG, readRecord } from "./validation.js";
 
 declare module "fastify" {
@@ -82,6 +84,7 @@ export async function buildServer(pool: Pool, options: {
   preAuthPerOrg?: number;
   trustProxy?: FastifyServerOptions["trustProxy"];
   imports?: ImportOptions;
+  weeklyReports?: WeeklyReportOptions;
   githubOidc?: { config: GitHubOidcConfig; fetcher?: typeof fetch };
   connectors?: ConnectorRouteOptions;
 } = {}) {
@@ -293,6 +296,7 @@ export async function buildServer(pool: Pool, options: {
   app.decorate("connectorSync", connectorSync);
   registerConnectorRoutes(app, projectRoute, withProject, connectorSync, options.connectors);
   registerTokenRoutes(app, pool, limiter);
+  registerWeeklyReportRoutes(app, pool, limiter, projectRoute, options.weeklyReports);
   if (options.githubOidc) registerGitHubOidc(app, pool, options.githubOidc.config, options.githubOidc.fetcher);
 
   return app;
