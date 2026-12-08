@@ -347,8 +347,8 @@ All under `/v1/orgs/{org}/projects/{project}`. Document registration, extraction
 | --- | --- |
 | `POST /sources` | Register a document. Body: `{ title, kind, sensitivity?, visibility?, text }` **or** `{ title, kind, sensitivity: "public", visibility?, url }`. `kind`: `terms contract compliance policy support call other`. `sensitivity`: `public internal restricted` (default `internal`). `201` new; `200` with `change: "unchanged"` for identical text or `change: "updated"` (new `version`, `previousSha256`) when the same `title` is registered with different text. Re-registering with another `kind`, `sensitivity` or explicit `visibility` is `409 source_metadata_mismatch`. Text is stored with its SHA-256. |
 | `GET /sources`, `GET /sources/{id}` | Metadata and the latest import (never the text). Up to 200. |
-| `POST /sources/{id}/extract` | Starts a background extraction, `202` with `import` and a `Location`. If the newest import already covers this exact text it is returned (`reused: true`, no model call). A changed document needs a new call. |
-| `GET /imports/{id}` | `status` (`queued running ready failed`), `stats` (`chunks candidates unconverted skippedKnown rejected droppedFields`), `errorCode`, and `sourceChangedSince`. |
+| `POST /sources/{id}/extract` | Queues a durable extraction job, `202` with `import` (including its `job`) and a `Location`. If the newest import already covers this exact text it is returned (`reused: true`, no model call). A changed document needs a new call. |
+| `GET /imports/{id}` | `status` (`queued running ready failed`), `stats` (`chunks candidates unconverted skippedKnown rejected droppedFields`), `errorCode`, `sourceChangedSince`, and `job` (below). |
 | `GET /sources/{id}/candidates?state=&limit=` | `state`: `proposed` (default), `confirmed`, `rejected`, `superseded`, `all`. Each item has the proposed fields, exact `quote`, `quoteLocation {start,end,locator}`, `confidence` (the model's own number, not calibrated), `rationale`, `adjustments`, and who resolved it. `unconverted` lists clauses that look like commitments but were not structured, so omissions are visible. |
 | `PATCH /candidates/{id}` | Edit `id promise severity owner value scope` of a `proposed` candidate (`null` removes an optional field). `enforce` and `anchors` are rejected. |
 | `POST /candidates/{id}/confirm` | Optionally with the same edit fields. Publishes through the same `writePromise` path as `POST /promises`, with `origin: "import"`, links `promise_sources` to the quote, and stores `token:<id>` as `resolved_by_actor`. `201`; confirming again returns `200 replay: true` and writes nothing. Id collision is `409 promise_exists`; fix with an edited `id`. |
@@ -383,7 +383,13 @@ Webhook jobs are rechecked when claimed for each attempt. Destinations have no s
 | `DIVINA_EXTRACT_MAX_CHARS` | 200000 | Largest source sent to a model (`413 source_too_large_for_extraction`). |
 | `DIVINA_EXTRACT_PER_HOUR` | 20 | Extractions an org may start per rolling hour (`429 extraction_rate_limited`, with `Retry-After`). |
 | `DIVINA_EXTRACT_ACTIVE_PER_ORG` | 2 | Queued plus running jobs per org (`429 extraction_busy`). |
-| `DIVINA_EXTRACT_CONCURRENCY` | 2 | Jobs one server process runs at once. |
+| `DIVINA_EXTRACT_CONCURRENCY` | 2 | Jobs one worker runs at once. |
+| `DIVINA_EXTRACT_WORKER` | on | Set `off` to stop this API process from running a worker (run `pnpm --filter @getdivina/server start:worker` elsewhere). |
+| `DIVINA_EXTRACT_MAX_ATTEMPTS` | 5 | Attempts per job, first included (1 to 20), then the job is dead-lettered. |
+| `DIVINA_EXTRACT_RETRY_BASE_MS`, `DIVINA_EXTRACT_RETRY_MAX_MS` | 30000, 900000 | Backoff: the delay doubles from the base up to the maximum, with up to 20% shaved off. |
+| `DIVINA_EXTRACT_LEASE_MS` | 60000 | A running job's lease. The worker renews it every third of this; a worker that stops renewing loses the job. |
+| `DIVINA_EXTRACT_POLL_MS` | 2000 | How often a worker looks for due jobs (an enqueue also wakes the local worker at once). |
+| `DIVINA_EXTRACT_SHUTDOWN_MS` | 10000 | On shutdown, how long running jobs may finish before their leases are released. |
 
 The request cost of a model call is the caller's org; there is no spend cap beyond these counts.
 
@@ -391,9 +397,28 @@ The request cost of a model call is the caller's org; there is no spend cap beyo
 
 Only `public` sources can be fetched by URL (internal and restricted text is uploaded). `src/fetch-source.ts`: `https` only, default port only, no credentials in the URL; every address the host resolves to must be public (loopback, private, link-local including `169.254.169.254`, CGNAT, multicast, reserved, IPv4-mapped IPv6 are refused); the connection is pinned to the checked address, so DNS cannot change between check and connect; redirects are followed manually (at most 3) and every hop is re-checked; 10 s total timeout; response capped at the source size limit; only `text/plain`, `text/markdown` and `text/html` (converted to plain text with a small built-in converter, not a renderer) with identity encoding and valid UTF-8; the request carries a fixed set of headers, never cookies or authorization. Failures: `400 url_blocked|url_scheme|url_credentials|url_port|url_invalid`, `422 fetch_*`. Not covered: a public site that serves different text to the server than to a browser, and PDF/DOCX (not supported yet).
 
-### The job queue and its limits
+### The durable job queue
 
-`imports` rows are the durable state (`queued`, `running`, `ready`, `failed`). Execution is **in-process**: a bounded FIFO in the API server that sets the org for each job and runs under the same row-level security. This is deliberately simple. Limits: a job running when the process dies is not resumed; its row is marked `failed` / `interrupted` after 15 minutes the next time that org starts an extraction, and the caller starts it again. There is no cross-process worker, so several API replicas each run their own jobs and a restart loses queued ones. A shared worker needs a claim function that can look across orgs (the runtime role cannot, by design), which is not built. If the source text changes while a job runs, the job fails with `source_changed` rather than storing offsets for old text. Failures record only an `errorCode`; provider error text and document text are not stored or logged.
+Extraction is a Postgres-backed queue, so a restart or a crash does not lose work. Migration `0094_extraction_jobs.sql` adds `extraction_jobs`: one row per `imports` row, inserted **in the same transaction** as the import, so an accepted request always has a queue entry. The `imports` row stays the API-facing record; the job row holds the queue mechanics. Both carry the same tenant row-level security as the rest of the schema.
+
+| Mechanism | Behavior |
+| --- | --- |
+| Claim | A worker claims one due job with `FOR UPDATE SKIP LOCKED`, sets `running`, adds one to `attempts` and takes a lease: a random `lease_token` and an expiry. Any number of workers in any number of processes may share the table; none can claim the same job at once. |
+| Cross-org discovery | The runtime role cannot see across tenants, so workers call the owner-run `extraction_job_orgs()` (returns org ids only, `EXECUTE` granted to the runtime role, like `approval_maintenance_orgs()`), then claim in a transaction scoped to that org. A worker only claims jobs whose `extractor` is its own `model:<id>`, and restricted sources only if its client is `allowRestricted`. |
+| Heartbeat | The owner extends an active lease every `lease/3`. Once the lease expires, a later heartbeat cannot renew it and another worker can reclaim the job. |
+| Fencing | The result transaction locks the job row and checks the lease token and expiry. A worker that lost its lease cannot commit results. Results (candidates, unconverted clauses, stats, `succeeded`) commit atomically, so a re-run never leaves partial rows. A reclaimed job is also idempotent at the data level: clauses already proposed, confirmed or rejected are skipped (`skippedKnown`). |
+| Retry | A transient failure sets the job back to `queued` with `run_after = now + backoff` and records `lastErrorCode`. The import stays `queued`, not `failed`, while retries remain. |
+| Permanent failure | A restricted-document refusal, a model refusal (`model_refused`) or a source that changed (`source_changed`) is not retried: job `failed`, import `failed`. |
+| Dead letter | When attempts are used up the job becomes `dead` and the import `failed` with the last code. A lease that lapses with no attempts left is dead-lettered as `interrupted` by the next claim, so a job that crashes its worker cannot loop. A dead job is never claimed again; `POST /extract` on the source starts a new import and job. |
+| Graceful shutdown | Closing the server (or `SIGTERM` to the worker) stops claiming, lets running jobs finish for `DIVINA_EXTRACT_SHUTDOWN_MS`, then releases the leases it still holds: the job returns to `queued`, the attempt is refunded, and another worker can take it immediately. A late result from the released call is fenced out. |
+
+`GET /imports/{id}` (and the `POST /extract` response) add a `job` object: `state` (`queued running succeeded failed dead`), `attempts`, `maxAttempts`, `nextAttemptAt` (set while a failed job waits out its backoff), `lastErrorCode` and `heartbeatAt` (while running). `import.status` stays `queued`, `running`, `ready` or `failed`. The per-org counts above apply to the queue as they did before.
+
+The API process runs a worker by default when `DIVINA_EXTRACTION=on` and a model client exists. To scale or isolate extraction, set `DIVINA_EXTRACT_WORKER=off` on the API and run `pnpm --filter @getdivina/server build && pnpm --filter @getdivina/server start:worker` (`node dist/worker.js`) with `DATABASE_URL` (the runtime role), `DIVINA_EXTRACTION=on` and `ANTHROPIC_API_KEY`. Stop the old API before running migration `0094` so that its in-process runner cannot update imports while they are being re-queued. The migration re-queues queued or running model imports linked to a source. Apply [the runtime grants](../../infra/scripts/runtime-grants.sql) after migrating. Keep a compatible worker running until its queue drains before changing the model ID or restricted-document policy.
+
+Failures record only a stable `errorCode`; provider error text and document text are never stored or logged (logs carry job ids, attempt numbers and codes). If the source text changes while a job runs, the job fails with `source_changed` rather than storing offsets for old text. Retried calls to a provider are paid for each time; the attempt cap bounds the cost of a poison document.
+
+Tests ([`extraction-worker.test.ts`](test/extraction-worker.test.ts)) use a fake provider and real PostgreSQL: a worker killed mid-job and a successor finishing it once, a stale worker's late result discarded, heartbeat, retry then success, dead letter, permanent failure, a poison job, 16 jobs across 3 concurrent workers each run exactly once, graceful shutdown releasing leases, provider and restricted-source filtering, and tenant isolation. Not verified: behavior under a real model's latency, several OS processes (the concurrency tests share one process and one pool), and a Postgres failover mid-claim.
 
 ### Review semantics worth knowing
 
@@ -405,7 +430,7 @@ Every resolution records the actor (`token:<id>`) and time on the candidate (`re
 
 ### Not done
 
-Approver role for confirming `block` promises (no roles on tokens yet), encrypted storage of restricted text (stored as plain text in Postgres, rely on disk/database encryption), PDF/DOCX parsing, the review UI, support-ticket importer, extraction-quality numbers from a real model (the existing harness has been run with recorded model responses).
+Approver role for confirming `block` promises (no roles on tokens yet), encrypted storage of restricted text (stored as plain text in Postgres, rely on disk/database encryption), PDF/DOCX parsing, the review UI, support-ticket importer, extraction-quality numbers from a real model (the existing harness has been run with recorded model responses). The worker has not run against a real provider.
 
 ### Database grants for the runtime role
 
@@ -420,7 +445,8 @@ grant update (state, proposed, edited_by, resolved_by_actor, resolved_at, result
   on import_candidates to divina_app;
 ```
 
-Migration `0040_import_pipeline.sql` extends `source_documents`, `imports` and `import_candidates` and adds `import_unconverted`, all with the tenant RLS policy.
+Migration `0040_import_pipeline.sql` extends `source_documents`, `imports` and `import_candidates` and adds `import_unconverted`, all with the tenant RLS policy. Migration `0094_extraction_jobs.sql` adds `extraction_jobs` and `extraction_job_orgs()` (see [the job queue](#the-durable-job-queue)).
+
 ## GitHub Actions OIDC
 
 Configure `DIVINA_GITHUB_OIDC_AUDIENCE` and `DIVINA_GITHUB_OIDC_MAPPINGS` to enable `POST /v1/orgs/{org}/projects/{project}/auth/github-oidc`. The exchange verifies the GitHub JWT against cached issuer keys and checks the repository, ref, workflow, event and project mapping. It creates a five-minute project token with the mapped CI scopes. Deployments with both settings unset leave the route disabled. [Operator setup and protocol](../../docs/hosted/github-oidc.md)

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
-  AnthropicModelClient, extractCandidates, RestrictedDocumentError, type ModelClient, type SourceKind,
+  AnthropicModelClient, DEFAULT_RETRY_POLICY, type ModelClient, type RetryPolicy, type SourceKind,
 } from "@getdivina/importers";
 import type { PromiseRecord } from "@getdivina/spec";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -9,7 +9,8 @@ import type { PoolClient, Pool } from "pg";
 import { authenticateHuman, requireAdmin, setAuditActor } from "./audit.js";
 import { sha256, type Scope, type Token, type TokenLimiter } from "./auth.js";
 import { ConnectorError, type ConnectorDocument } from "./connectors/types.js";
-import { setTenant, transaction } from "./db.js";
+import { transaction } from "./db.js";
+import { ExtractionWorker, type WorkerTiming } from "./extraction-worker.js";
 import { fetchPublicDocument, FetchBlocked, type FetchPolicy } from "./fetch-source.js";
 import { invalid, Problem } from "./problem.js";
 import { getPromise, writePromise } from "./promises.js";
@@ -23,7 +24,6 @@ const KINDS: readonly SourceKind[] = ["terms", "contract", "compliance", "policy
 const SENSITIVITIES = ["public", "internal", "restricted"] as const;
 type Sensitivity = (typeof SENSITIVITIES)[number];
 const EDITABLE = ["id", "promise", "severity", "owner", "value", "scope"] as const;
-const STALE_MINUTES = 15;
 
 type Params = { org: string; project: string; id?: string };
 type Req = FastifyRequest<{ Params: Params }>;
@@ -40,7 +40,7 @@ export interface ImportLimits {
   extractionsPerHour: number;
   /** Queued + running jobs an org may have at once. */
   activePerOrg: number;
-  /** Jobs this server process runs at once. */
+  /** Jobs this server process's worker runs at once. */
   concurrency: number;
 }
 
@@ -52,6 +52,12 @@ export interface ImportOptions {
   /** Tests only; there is no environment or API route to loosen it. */
   fetchPolicy?: FetchPolicy;
   limits?: Partial<ImportLimits>;
+  /** Run the extraction worker inside this process. Default: env DIVINA_EXTRACT_WORKER !== "off". Turn off to run `worker.js` separately. */
+  worker?: boolean;
+  /** Attempts and backoff for failed extractions. Env: DIVINA_EXTRACT_MAX_ATTEMPTS, DIVINA_EXTRACT_RETRY_BASE_MS, DIVINA_EXTRACT_RETRY_MAX_MS. */
+  retry?: Partial<RetryPolicy>;
+  /** Lease, heartbeat, poll and shutdown timing. Env: DIVINA_EXTRACT_LEASE_MS, DIVINA_EXTRACT_POLL_MS, DIVINA_EXTRACT_SHUTDOWN_MS. */
+  timing?: Partial<WorkerTiming>;
 }
 
 function envInt(name: string, fallback: number): number {
@@ -69,38 +75,21 @@ function resolveLimits(partial: Partial<ImportLimits> = {}): ImportLimits {
   };
 }
 
-/** In-process FIFO with bounded concurrency. Durable state lives in the `imports` row, not here. */
-class JobQueue {
-  private active = 0;
-  private readonly pending: (() => Promise<void>)[] = [];
-  private waiters: (() => void)[] = [];
-  readonly inFlight = new Set<string>();
+export function resolveRetry(partial: Partial<RetryPolicy> = {}): RetryPolicy {
+  return {
+    maxAttempts: Math.min(20, partial.maxAttempts ?? envInt("DIVINA_EXTRACT_MAX_ATTEMPTS", DEFAULT_RETRY_POLICY.maxAttempts)),
+    baseDelayMs: partial.baseDelayMs ?? envInt("DIVINA_EXTRACT_RETRY_BASE_MS", DEFAULT_RETRY_POLICY.baseDelayMs),
+    maxDelayMs: partial.maxDelayMs ?? envInt("DIVINA_EXTRACT_RETRY_MAX_MS", DEFAULT_RETRY_POLICY.maxDelayMs),
+  };
+}
 
-  constructor(private readonly concurrency: number) {}
-
-  add(importId: string, job: () => Promise<void>): void {
-    this.inFlight.add(importId);
-    this.pending.push(async () => {
-      try { await job(); } finally { this.inFlight.delete(importId); }
-    });
-    this.pump();
-  }
-
-  private pump(): void {
-    while (this.active < this.concurrency && this.pending.length) {
-      const job = this.pending.shift()!;
-      this.active++;
-      void job().catch(() => undefined).finally(() => {
-        this.active--;
-        this.pump();
-        if (!this.active && !this.pending.length) this.waiters.splice(0).forEach((w) => w());
-      });
-    }
-  }
-
-  idle(): Promise<void> {
-    return this.active || this.pending.length ? new Promise((resolve) => this.waiters.push(resolve)) : Promise.resolve();
-  }
+export function resolveWorkerTiming(partial: Partial<WorkerTiming> = {}): Partial<WorkerTiming> {
+  return {
+    leaseMs: partial.leaseMs ?? envInt("DIVINA_EXTRACT_LEASE_MS", 60_000),
+    pollMs: partial.pollMs ?? envInt("DIVINA_EXTRACT_POLL_MS", 2_000),
+    shutdownGraceMs: partial.shutdownGraceMs ?? envInt("DIVINA_EXTRACT_SHUTDOWN_MS", 10_000),
+    ...(partial.heartbeatMs !== undefined ? { heartbeatMs: partial.heartbeatMs } : {}),
+  };
 }
 
 const hex = (value: Buffer | null | undefined) => (value ? value.toString("hex") : null);
@@ -227,7 +216,11 @@ interface ImportRow {
   id: string; source_document_id: string; status: "queued" | "running" | "ready" | "failed"; extractor: string;
   stats: Record<string, unknown>; error_code: string | null; content_sha256: Buffer | null;
   started_at: Date; finished_at: Date | null;
+  job_state?: string | null; job_attempts?: number | null; job_max_attempts?: number | null;
+  job_run_after?: Date | null; job_error?: string | null; job_heartbeat?: Date | null;
 }
+const jobCols = `j.state as job_state, j.attempts as job_attempts, j.max_attempts as job_max_attempts,
+  j.run_after as job_run_after, j.last_error_code as job_error, j.heartbeat_at as job_heartbeat`;
 const importCols = (a = "") =>
   ["id", "source_document_id", "status", "extractor", "stats", "error_code", "content_sha256", "started_at", "finished_at"]
     .map((c) => `${a}${c}`).join(", ");
@@ -237,6 +230,14 @@ function importBody(row: ImportRow, current?: Buffer) {
   return {
     id: row.id, sourceId: row.source_document_id, status: row.status, extractor: row.extractor,
     stats: row.stats, errorCode: row.error_code, startedAt: iso(row.started_at), finishedAt: iso(row.finished_at),
+    ...(row.job_state ? {
+      job: {
+        state: row.job_state, attempts: row.job_attempts, maxAttempts: row.job_max_attempts,
+        // Only a queued job that has already failed once is waiting on a backoff.
+        nextAttemptAt: row.job_state === "queued" && row.job_attempts ? iso(row.job_run_after) : null,
+        lastErrorCode: row.job_error ?? null, heartbeatAt: row.job_state === "running" ? iso(row.job_heartbeat) : null,
+      },
+    } : {}),
     ...(current && row.content_sha256 ? { sourceChangedSince: !row.content_sha256.equals(current) } : {}),
   };
 }
@@ -289,7 +290,8 @@ export function registerImports(
   const limits = resolveLimits(options.limits);
   const extraction = options.extraction ?? (process.env.DIVINA_EXTRACTION === "on" ? "on" : "off");
   const fetchPolicy: FetchPolicy = { maxBytes: limits.maxSourceBytes, ...options.fetchPolicy };
-  const queue = new JobQueue(limits.concurrency);
+  const retry = resolveRetry(options.retry);
+  const workerOn = options.worker ?? process.env.DIVINA_EXTRACT_WORKER !== "off";
   let client: ModelClient | undefined = options.modelClient;
   const modelClient = (): ModelClient | undefined => {
     if (client) return client;
@@ -297,21 +299,32 @@ export function registerImports(
     client = new AnthropicModelClient({ allowRestricted: process.env.DIVINA_EXTRACTION_ALLOW_RESTRICTED === "on" });
     return client;
   };
-  // Let running jobs finish before the pool is closed.
-  app.addHook("onClose", async () => { await queue.idle(); });
+  // The queue is the extraction_jobs table, so a restart loses nothing. This process runs a worker unless told not to;
+  // any number of workers (here or in `worker.js`) can share the table. Closing releases the leases this one holds.
+  let worker: ExtractionWorker | undefined;
+  app.addHook("onReady", async () => {
+    const model = extraction === "on" && workerOn ? modelClient() : undefined;
+    if (!model) return;
+    worker = new ExtractionWorker({
+      pool, model, concurrency: limits.concurrency, retry, timing: resolveWorkerTiming(options.timing),
+      log: { info: (f, m) => app.log.info(f, m), warn: (f, m) => app.log.warn(f, m), error: (f, m) => app.log.error(f, m) },
+    });
+    worker.start();
+  });
+  app.addHook("onClose", async () => { await worker?.stop(); });
 
-  const sourceRoute = `${projectRoute}/sources`;
-  const enqueue = (org: string, row: ImportRow, model: ModelClient) =>
-    queue.add(row.id, () => runExtraction(pool, org, row.id, model, app));
-
-  async function recoverInterruptedImports(db: PoolClient, org: string) {
-    await db.query("select pg_advisory_xact_lock(hashtextextended('document-extraction:' || $1, 0))", [org]);
-    await db.query(`
-      update imports set status = 'failed', error_code = 'interrupted', finished_at = statement_timestamp()
-      where org_id = $1 and status in ('queued', 'running') and started_at < statement_timestamp() - make_interval(mins => $3)
-        and not (id = any($2::uuid[]))`, [org, [...queue.inFlight], STALE_MINUTES]);
+  async function loadImport(db: PoolClient, org: string, id: string, project?: string): Promise<ImportRow & { current: Buffer }> {
+    const { rows: [row] } = await db.query<ImportRow & { current: Buffer }>(`
+      select ${importCols("i.")}, ${jobCols}, s.sha256 as current
+      from imports i join source_documents s on s.org_id = i.org_id and s.id = i.source_document_id
+      left join extraction_jobs j on j.org_id = i.org_id and j.import_id = i.id
+      where i.org_id = $1 and i.id = $2 and ($3::uuid is null or i.project_id = $3)
+        and source_is_visible(s.org_id, s.id, i.project_id)`, [org, id, project ?? null]);
+    if (!row) throw new Problem(404, "import_not_found", "Import not found in this project");
+    return row;
   }
 
+  const sourceRoute = `${projectRoute}/sources`;
   async function checkExtractionBudget(db: PoolClient, org: string) {
     const { rows: [load] } = await db.query<{ recent: number; active: number; retry: number | null }>(`
       select count(*) filter (where started_at > statement_timestamp() - interval '1 hour')::int as recent,
@@ -346,6 +359,11 @@ export function registerImports(
       values ($1, $2, $3, $4, $5, $6, $7, $8::text, case when $8::text is not null then statement_timestamp() end)
       returning ${importColumns}`, [org, project, source, model && !errorCode ? `model:${model.id}` : "connector",
       errorCode ? "failed" : "queued", hash, actor, errorCode]);
+    // The job row commits with the import row: there is no window in which an accepted request has no queue entry.
+    if (model && !errorCode) {
+      await db.query(`insert into extraction_jobs (org_id, import_id, project_id, max_attempts) values ($1, $2, $3, $4)`,
+        [org, row!.id, project, retry.maxAttempts]);
+    }
     return row!;
   }
 
@@ -469,7 +487,6 @@ export function registerImports(
       if (!model) {
         throw new Problem(503, "extraction_unavailable", "No model client is configured (set ANTHROPIC_API_KEY)");
       }
-      await recoverInterruptedImports(db, token.org_id);
       const sourceId = uuidParam(request);
       const { rows: [source] } = await db.query<{
         id: string; sensitivity: Sensitivity; sha256: Buffer; chars: number;
@@ -478,7 +495,7 @@ export function registerImports(
           for update`, [token.org_id, project, sourceId]);
       if (!source) throw sourceNotFound();
 
-      let pending: ImportRow | undefined;
+      let enqueued = false;
       const reply = await idempotent(db, token, project, key, JSON.stringify(["extract", sourceId, hex(source.sha256)]), async () => {
         checkExtractionSource(source, model);
         const { rows: [same] } = await db.query<ImportRow>(`
@@ -487,15 +504,17 @@ export function registerImports(
           order by started_at desc limit 1`, [token.org_id, sourceId]);
         // Only the newest import can be reused: older ones may have been superseded if the text moved away and back.
         if (same?.content_sha256?.equals(source.sha256)) {
-          return { status: same.status === "ready" ? 200 : 202, body: { import: importBody(same, source.sha256), reused: true } };
+          const current = await loadImport(db, token.org_id, same.id);
+          return { status: same.status === "ready" ? 200 : 202, body: { import: importBody(current, source.sha256), reused: true } };
         }
         await checkExtractionBudget(db, token.org_id);
-        pending = await createImport(db, token.org_id, project, sourceId, source.sha256, actorOf(token), model, null);
-        return { status: 202, body: { import: importBody(pending, source.sha256), reused: false } };
+        const row = await createImport(db, token.org_id, project, sourceId, source.sha256, actorOf(token), model, null);
+        enqueued = true;
+        return { status: 202, body: { import: importBody(await loadImport(db, token.org_id, row.id), source.sha256), reused: false } };
       });
-      return { reply, pending, org: token.org_id, model };
+      return { reply, enqueued };
     });
-    if (outcome.pending) enqueue(outcome.org, outcome.pending, outcome.model);
+    if (outcome.enqueued) worker?.kick();
     return reply.code(outcome.reply.status).header("cache-control", "no-store")
       .header("location", `/v1/orgs/${request.params.org}/projects/${request.params.project}/imports/${(outcome.reply.body as { import: { id: string } }).import.id}`)
       .send(outcome.reply.body);
@@ -503,12 +522,7 @@ export function registerImports(
 
   app.get<{ Params: Params }>(`${projectRoute}/imports/:id`, async (request, reply) => {
     const body = await withProject(request, SCOPES, async (db, token, project) => {
-      const { rows: [row] } = await db.query<ImportRow & { current: Buffer }>(`
-        select ${importCols("i.")},
-          s.sha256 as current from imports i join source_documents s on s.org_id = i.org_id and s.id = i.source_document_id
-        where i.org_id = $1 and i.project_id = $2 and i.id = $3 and source_is_visible(s.org_id, s.id, $2)`,
-      [token.org_id, project, uuidParam(request)]);
-      if (!row) throw new Problem(404, "import_not_found", "Import not found in this project");
+      const row = await loadImport(db, token.org_id, uuidParam(request), project);
       return importBody(row, row.current);
     });
     return reply.header("cache-control", "no-store").send(body);
@@ -642,7 +656,6 @@ export function registerImports(
       const title = Array.from(document.title.trim() || "Untitled").slice(0, 200).join("");
       const hash = createHash("sha256").update(document.text).digest();
       const model = extraction === "on" ? modelClient() : undefined;
-      if (model?.allowRestricted) await recoverInterruptedImports(db, org);
       const { rows: [source] } = await db.query<{ id: string; chars: number }>(`
         insert into source_documents
           (org_id, project_id, connector_id, external_id, title, kind, import_kind, uri, sha256, sensitivity, body, created_by)
@@ -666,7 +679,7 @@ export function registerImports(
         }
       }
       const row = await createImport(db, org, project, source.id, hash, actor, model, errorCode);
-      return model && !errorCode ? { enqueue: () => enqueue(org, row, model) } : {};
+      return model && !errorCode ? { enqueue: () => worker?.kick() } : {};
     },
   };
 }
@@ -679,101 +692,4 @@ function uuidParam(request: Req): string {
   const id = request.params.id;
   if (!id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)) invalid("id must be a UUID");
   return id;
-}
-
-/** Runs one extraction. Never throws; records the outcome on the import row. Logs ids and codes only. */
-async function runExtraction(pool: Pool, org: string, importId: string, model: ModelClient, app: FastifyInstance): Promise<void> {
-  const fail = async (code: string) => {
-    try {
-      await transaction(pool, async (db) => {
-        await setTenant(db, org);
-        await db.query(`update imports set status = 'failed', error_code = $3, finished_at = statement_timestamp()
-          where org_id = $1 and id = $2 and status in ('queued', 'running')`, [org, importId, code]);
-      });
-    } catch {
-      app.log.error({ importId }, "could not record extraction failure");
-    }
-  };
-  try {
-    const job = await transaction(pool, async (db) => {
-      await setTenant(db, org);
-      const { rows: [started] } = await db.query<{ source_document_id: string; content_sha256: Buffer; requested_by: string }>(`
-        update imports set status = 'running' where org_id = $1 and id = $2 and status = 'queued'
-        returning source_document_id, content_sha256, requested_by`, [org, importId]);
-      if (!started) return undefined;
-      await setSourceReader(db, started.requested_by);
-      const { rows: [source] } = await db.query<{
-        id: string; title: string; import_kind: SourceKind; sensitivity: Sensitivity; uri: string | null; body: string; project_id: string; sha256: Buffer;
-      }>(`select s.id, s.title, s.import_kind, s.sensitivity, s.uri, s.body, s.project_id, s.sha256
-          from source_documents s where s.org_id = $1 and s.id = $2
-            and source_is_visible(s.org_id, s.id, s.project_id)
-            and ((s.connector_id is not null and $3 like 'system:connector-%')
-              or exists (select from api_tokens t where t.org_id = s.org_id
-                and 'token:' || t.id = $3 and t.revoked_at is null and t.expires_at > statement_timestamp()
-                and (t.project_ids is null or s.project_id = any(t.project_ids))
-                and t.scopes @> array['admin', 'promises:write']))`, [org, started.source_document_id, started.requested_by]);
-      return source && source.sha256.equals(started.content_sha256) ? source : null;
-    });
-    if (job === undefined) return;
-    if (job === null) return await fail("source_changed");
-
-    const result = await extractCandidates({
-      id: job.id, kind: job.import_kind, title: job.title, text: job.body, sensitivity: job.sensitivity,
-      ...(job.uri ? { url: job.uri } : {}),
-    }, model);
-
-    await transaction(pool, async (db) => {
-      await setTenant(db, org);
-      // A source edited while the model ran would make the stored offsets wrong: refuse to store them.
-      const { rows: [now] } = await db.query<{ sha256: Buffer }>("select sha256 from source_documents where org_id = $1 and id = $2 for share", [org, job.id]);
-      if (!now?.sha256.equals(job.sha256)) {
-        await db.query(`update imports set status = 'failed', error_code = 'source_changed', finished_at = statement_timestamp()
-          where org_id = $1 and id = $2`, [org, importId]);
-        return;
-      }
-      // Clauses that left the document can no longer be confirmed.
-      await db.query(`
-        update import_candidates set state = 'superseded'
-        where org_id = $1 and source_document_id = $2 and state = 'proposed'
-          and position(quote in $3) = 0`, [org, job.id, job.body]);
-      const known = new Set((await db.query<{ quote_hash: Buffer }>(`
-        select quote_hash from import_candidates where org_id = $1 and source_document_id = $2 and state <> 'superseded'`,
-        [org, job.id])).rows.map((r) => r.quote_hash.toString("hex")));
-      let skipped = 0;
-      let stored = 0;
-      for (const c of result.candidates) {
-        const quoteHash = createHash("sha256").update(c.quote).digest();
-        if (known.has(quoteHash.toString("hex"))) { skipped++; continue; } // already proposed, confirmed or rejected: remembered
-        known.add(quoteHash.toString("hex"));
-        const proposed = {
-          id: c.id, promise: c.promise, ...(c.value ? { value: c.value } : {}), ...(c.scope ? { scope: c.scope } : {}),
-          source: c.source, severity: c.severity, ...(c.owner ? { owner: c.owner } : {}),
-        };
-        await db.query(`
-          insert into import_candidates (org_id, import_id, source_document_id, project_id, proposed, original, locator, quote,
-            quote_start, quote_end, quote_hash, confidence, rationale, adjustments, state)
-          values ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'proposed')`,
-          [org, importId, job.id, job.project_id, JSON.stringify(proposed), c.quoteLocation.locator ?? null, c.quote,
-            c.quoteLocation.start, c.quoteLocation.end, quoteHash, c.confidence, c.rationale, JSON.stringify(c.adjustments ?? [])]);
-        stored++;
-      }
-      for (const u of result.unconverted) {
-        await db.query(`
-          insert into import_unconverted (org_id, import_id, source_document_id, quote, reason, locator, quote_start, quote_end)
-          values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [org, importId, job.id, u.quote, u.reason, u.quoteLocation?.locator ?? null, u.quoteLocation?.start ?? null, u.quoteLocation?.end ?? null]);
-      }
-      const rejected: Record<string, number> = {};
-      for (const r of result.rejected) rejected[r.reason] = (rejected[r.reason] ?? 0) + 1;
-      const stats = {
-        chunks: result.chunks, candidates: stored, unconverted: result.unconverted.length,
-        skippedKnown: skipped, rejected, droppedFields: result.droppedFields,
-      };
-      await db.query(`update imports set status = 'ready', stats = $3, finished_at = statement_timestamp()
-        where org_id = $1 and id = $2`, [org, importId, JSON.stringify(stats)]);
-    });
-  } catch (error) {
-    app.log.error({ importId }, "extraction failed");
-    await fail(error instanceof RestrictedDocumentError ? "restricted_not_allowed" : "extraction_failed");
-  }
 }

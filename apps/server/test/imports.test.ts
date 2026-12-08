@@ -30,9 +30,8 @@ ${FLUFF}
 
 /** Fake model: no network. Proposes whatever configured quotes appear in the prompt. Records every prompt. */
 class FakeClient implements ModelClient {
-  readonly id = "fake-1";
   calls: ModelPrompt[] = [];
-  constructor(readonly allowRestricted = false, public extra: Record<string, unknown> = {}, public bad = false) {}
+  constructor(readonly allowRestricted = false, public extra: Record<string, unknown> = {}, public bad = false, readonly id = "fake-1") {}
   async complete<T>(prompt: ModelPrompt, _schema: OutputSchema<T>): Promise<T> {
     this.calls.push(prompt);
     if (this.bad) throw new Error("secret-ish provider failure with document text");
@@ -581,12 +580,13 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
   });
 
   it("records a failed extraction without leaking provider text", async () => {
-    const failing = new FakeClient(false, {}, true);
-    const s = await buildServer(pool, { logger: log, imports: { extraction: "on", modelClient: failing } });
+    // A distinct id keeps the other servers' workers (which share this database) from claiming its jobs.
+    const failing = new FakeClient(false, {}, true, "failing-1");
+    const s = await buildServer(pool, { logger: log, imports: { extraction: "on", modelClient: failing, retry: { maxAttempts: 1 } } });
     const id = (await register("fails", DOC + "unique-fail-marker", {}, s)).json().id;
     const r = await post(s, `${base}/sources/${id}/extract`, writer);
     const done = await settle(s, r.json().import.id);
-    expect(done).toMatchObject({ status: "failed", errorCode: "extraction_failed" });
+    expect(done).toMatchObject({ status: "failed", errorCode: "extraction_failed", job: { state: "dead", attempts: 1, maxAttempts: 1 } });
     expect(JSON.stringify(done)).not.toContain("secret-ish");
     expect(logs.join("")).not.toContain("secret-ish");
     expect(logs.join("")).not.toContain("unique-fail-marker");

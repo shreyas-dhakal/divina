@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { ModelClient, ModelPrompt, OutputSchema } from "./model.js";
+import { ModelRefusalError, type ModelClient, type ModelPrompt, type OutputSchema } from "./model.js";
 
 export const DEFAULT_IMPORT_MODEL = "claude-sonnet-5-5";
 
@@ -72,7 +72,7 @@ export class AnthropicModelClient implements ModelClient {
           outputTokens: n("output_tokens"),
         });
       }
-      if (res.stop_reason === "refusal") throw new Error("Model refused the request");
+      if (res.stop_reason === "refusal") throw new ModelRefusalError();
       if (res.stop_reason === "max_tokens") {
         lastErr = new Error("Model output was truncated (max_tokens)");
         continue;

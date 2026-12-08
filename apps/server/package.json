@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "vitest run && node --test ../../infra/test/migrations.test.mjs",
     "start": "node dist/main.js",
+    "start:worker": "node dist/worker.js",
     "migrate": "node dist/migrate.js",
     "bootstrap": "node dist/bootstrap.js",
     "audit:checkpoint": "node dist/audit-checkpoint.js"

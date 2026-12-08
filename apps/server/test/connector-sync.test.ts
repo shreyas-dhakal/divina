@@ -105,6 +105,7 @@ describe.skipIf(!databaseUrl)("connector sync with PostgreSQL", () => {
     await owner.query("insert into projects (org_id, slug) values ($1, 'mobile')", [tenant.orgId]);
     const connectors = { encryptionKey: key, sync: { getConnector } };
     app = await buildServer(pool, { logger, connectors, imports: { extraction: "on", modelClient: model } });
+    await app.ready();
     noModel = await buildServer(pool, { logger, connectors, imports: { extraction: "on" } });
   });
 

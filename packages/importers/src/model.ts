@@ -20,6 +20,14 @@ export interface ModelClient {
   complete<T>(prompt: ModelPrompt, schema: OutputSchema<T>): Promise<T>;
 }
 
+/** The provider declined to answer. Retrying the same document will not help. */
+export class ModelRefusalError extends Error {
+  constructor(message = "Model refused the request") {
+    super(message);
+    this.name = "ModelRefusalError";
+  }
+}
+
 const kv = z.object({ key: z.string(), value: z.string() });
 
 /** Unknown keys are stripped (zod default), never passed on. */
