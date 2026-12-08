@@ -88,18 +88,18 @@ All routes below are relative to `/v1/orgs/{org}`. Project routes use the config
 | --- | --- | --- | --- |
 | `listPromises(filters?)` | `GET /projects/{project}/promises` | `promises:read` | Page of published promises with revision metadata |
 | `getPromise(id)` | `GET /projects/{project}/promises/{id}` | `promises:read` | Published promise with `anchorRevision` |
-| `publishPromise(record, options?)` | `POST /projects/{project}/promises` | `admin` and `promises:write` | Published promise |
-| `replacePromise(record)` | `PUT /projects/{project}/promises/{id}` | `admin` and `promises:write` | Revised promise |
+| `publishPromise(record, options?)` | `POST /projects/{project}/promises` | Human session (`admin` or `editor`), passed as `token`; an API token gets `403 human_required` | Published promise |
+| `replacePromise(record)` | `PUT /projects/{project}/promises/{id}` | Human session (`admin` or `editor`) | Revised promise |
 | `exportPromises()` | `GET /projects/{project}/export` | `promises:read` | `{ markdown, baseHash }` |
 | `syncImport(markdown, baseHash?, options?)` | `POST /projects/{project}/sync/import` | `sync:write` | Import status, current base and per-promise results |
-| `putAnchors(id, anchors, revision, options?)` | `PUT /projects/{project}/promises/{id}/anchors` | `sync:write` or `promises:write` | `{ id, anchors, revision }` |
+| `putAnchors(id, anchors, revision, options?)` | `PUT /projects/{project}/promises/{id}/anchors` | `sync:write`, or a human session (`admin` or `editor`) | `{ id, anchors, revision }` |
 | `reportFinding(request, options?)` | `POST /projects/{project}/findings` | `findings:write` | Stored finding, with impact when the token also has `impact:read` |
 | `listFindings(filters?)` | `GET /projects/{project}/findings` | `findings:read` | Page of findings |
 | `getFinding(id)` | `GET /projects/{project}/findings/{id}` | `findings:read` | Stored finding |
 | `getImpact(promiseIds)` | `GET /projects/{project}/impact` | `impact:read` | Project counts or a link |
 | `getOrgImpact(promiseIds)` | `GET /impact` | Org-wide `impact:read` | Org counts |
 | `previewOrgImpact(request)` | `POST /impact` | Org-wide `impact:read` | Org counts with optional proposed values |
-| `importAccounts(csv, options?)` | `POST /accounts/import` | Org-wide `admin` | `{ imported }` |
+| `importAccounts(csv, options?)` | `POST /accounts/import` | Human session (`admin`) | `{ imported }` |
 | `getExceptions({ prRef, promiseIds })` | `GET /projects/{project}/exceptions` | `promises:read` (the CI token has it) | `{ items }` in request order: `{ promiseId, active: true, approvalId, expiresAt, deciderRole }` or `{ promiseId, active: false }`. `prRef` is `owner/name#number`; 1 to 100 distinct ids. The reply is validated strictly and must answer exactly the ids asked, in order |
 | `requestDecision(request, options?)` | `POST /approvals` | `approvals:request` | Approval status |
 | `getDecisionStatus(id)` | `GET /approvals/{id}` | `approvals:request` or authorized human session | Approval status |

@@ -85,8 +85,8 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     acmeAgent = await issueToken(owner, acme.orgId, acme.projectId, ["approvals:request"]);
     await owner.query("update api_tokens set created_by = $1 where id = $2", [approver.userId, acmeAgent.slice(4, 40)]);
     app = await buildServer(pool, { logger: false });
-    expect((await send("POST", `${project}/promises`, acme.token, record)).statusCode).toBe(201);
-    expect((await send("POST", "/v1/orgs/other/projects/web/promises", other.token, record)).statusCode).toBe(201);
+    expect((await send("POST", `${project}/promises`, admin, record)).statusCode).toBe(201);
+    expect((await send("POST", "/v1/orgs/other/projects/web/promises", otherAdmin, record)).statusCode).toBe(201);
     const created = await send("POST", "/v1/orgs/other/approvals", other.token, request, "other-request");
     expect(created.statusCode, created.body).toBe(202);
     otherApproval = created.json().id;
@@ -181,8 +181,8 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     const orgReader = await issueToken(owner, acme.orgId, null, ["promises:read"]);
     const foreignReader = await issueToken(owner, other.orgId, other.projectId, ["promises:read"]);
     const waived = { ...record, id: "waived", severity: "block", enforce: true };
-    for (const [target, token, promise] of [[project, acme.token, waived], [project, acme.token, { ...waived, id: "other-promise" }],
-      ["/v1/orgs/other/projects/web", other.token, waived]] as const) {
+    for (const [target, token, promise] of [[project, admin, waived], [project, admin, { ...waived, id: "other-promise" }],
+      ["/v1/orgs/other/projects/web", otherAdmin, waived]] as const) {
       expect((await send("POST", `${target}/promises`, token, promise)).statusCode).toBe(201);
     }
     await owner.query(`insert into promise_anchors (org_id, promise_id, project_id, rev, anchors)
@@ -218,8 +218,7 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     expect((await lookup()).json()).toEqual(inactive);
     await owner.query("update approvals set exception_expires_at = $2 where id = $1", [id, expiresAt]);
     expect((await lookup()).json().items[0].active).toBe(true);
-    const operator = await issueToken(owner, acme.orgId, null, ["admin", "promises:write"]);
-    expect((await send("PUT", `${project}/promises/waived`, operator, { ...waived, source: "New terms" })).statusCode).toBe(200);
+    expect((await send("PUT", `${project}/promises/waived`, admin, { ...waived, source: "New terms" })).statusCode).toBe(200);
     expect((await lookup()).json()).toEqual(inactive);
   });
 
@@ -398,18 +397,18 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     const allowed = await issueToken(owner, acme.orgId, acme.projectId, [...allScopes]);
     const hidden = { ...record, id: "restricted-refund", owner: "restricted-team", source: "Synthetic private citation" };
     const excerpt = "Synthetic private excerpt";
-    const created = await send("POST", `${project}/sources`, acme.token,
+    const created = await send("POST", `${project}/sources`, admin,
       { title: "Synthetic visibility fixture", kind: "contract", text: excerpt });
     expect(created.statusCode, created.body).toBe(201);
     const sourceId = created.json().id;
     expect(created.json().visibility).toEqual({ mode: "org-wide" });
-    expect((await send("POST", `${project}/promises`, reader, hidden, "publish-source")).statusCode).toBe(201);
+    expect((await send("POST", `${project}/promises`, admin, hidden, "publish-source")).statusCode).toBe(201);
     const { rows: [promise] } = await owner.query("select id from promises where org_id = $1 and slug = $2", [acme.orgId, hidden.id]);
     await owner.query(`insert into promise_sources (org_id, promise_id, rev, source_document_id, locator, quote)
       values ($1, $2, 1, $3, 'section 1', $4)`, [acme.orgId, promise.id, sourceId, excerpt]);
     await owner.query(`insert into promise_anchors (org_id, promise_id, project_id, rev, anchors)
       values ($1, $2, $3, 1, 'null'::jsonb)`, [acme.orgId, promise.id, otherProject]);
-    expect((await send("PUT", `${project}/promises/${hidden.id}`, reader, hidden)).statusCode).toBe(200);
+    expect((await send("PUT", `${project}/promises/${hidden.id}`, admin, hidden)).statusCode).toBe(200);
     expect((await send("GET", `${base}/projects/mobile/promises/${hidden.id}`, reader)).statusCode).toBe(200);
     await owner.query("update projects set impact_exposure = 'counts' where id = $1", [acme.projectId]);
     const routing = `${project}/approval-routing`;
@@ -493,12 +492,17 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
 
     for (const url of [
       `${project}/promises/${hidden.id}`, rawFinding, approvalUrl, `${project}/impact?promises=${hidden.id}`,
-      `${base}/impact?promises=${hidden.id}`, `${project}/sources/${sourceId}`,
+      `${base}/impact?promises=${hidden.id}`,
     ]) {
       const denied = await send("GET", url, reader);
       expect(denied.statusCode, url).toBe(404);
       expect(denied.body).not.toContain(excerpt);
     }
+    // Source routes are operator routes: a token is refused outright, and a session outside the audience sees nothing.
+    expect((await send("GET", `${project}/sources/${sourceId}`, reader)).statusCode).toBe(403);
+    const hiddenSource = await send("GET", `${project}/sources/${sourceId}`, admin);
+    expect(hiddenSource.statusCode).toBe(404);
+    expect(hiddenSource.body).not.toContain(excerpt);
     expect((await send("POST", `${base}/impact`, reader, { promiseIds: [hidden.id] })).statusCode).toBe(404);
     expect((await send("GET", `${project}/promises?owner=restricted-team&limit=1`, reader)).json()).toEqual({
       items: [], nextCursor: null,
@@ -518,7 +522,7 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     expect((await send("POST", `${project}/sync/import`, reader, { promises: [hidden] })).json().items)
       .toEqual([{ id: hidden.id, status: "unknown" }]);
     expect((await replace()).statusCode).toBe(404);
-    expect((await send("POST", `${project}/promises`, reader, hidden, "publish-source")).statusCode).toBe(404);
+    expect((await send("POST", `${project}/promises`, admin, hidden, "publish-source")).statusCode).toBe(404);
     expect((await send("POST", `${project}/findings`, reader, findingBody, "finding-source")).statusCode).toBe(404);
     expect((await send("POST", `${project}/findings`, reader, findingBody)).statusCode).toBe(404);
     expect((await send("POST", `${base}/approvals`, reader, approvalBody, "approval-source")).statusCode).toBe(404);
@@ -541,7 +545,7 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
       .toEqual([{ state: "cancelled" }]);
 
     const accountPromise = { ...record, id: "source-backed-impact" };
-    expect((await send("POST", `${project}/promises`, reader, accountPromise)).statusCode).toBe(201);
+    expect((await send("POST", `${project}/promises`, admin, accountPromise)).statusCode).toBe(201);
     await owner.query(`with account as (
       insert into accounts (org_id, external_ref, attributes) values ($1, 'synthetic', '{}') returning id
     )

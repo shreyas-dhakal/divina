@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
-import { sha256, type TokenLimiter } from "./auth.js";
+import { sha256, type Role, type TokenLimiter } from "./auth.js";
 import { setTenant, transaction } from "./db.js";
 import { invalid, Problem } from "./problem.js";
 import { ORG_SLUG } from "./validation.js";
@@ -10,7 +10,11 @@ import { setSourceReader } from "./source-visibility.js";
 export const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const sessionBearer = new RegExp(`^Bearer (dvs_(${UUID.source.slice(1, -1)})\\.[A-Za-z0-9_-]{43})$`, "i");
 
-export type Human = { orgId: string; userId: string; role: "admin" | "editor" | "approver" | "viewer" };
+export type Human = { orgId: string; userId: string; role: Role; sessionId: string };
+
+export function invalidSession(): Problem {
+  return new Problem(401, "invalid_session", "A valid human session is required", { "www-authenticate": "Bearer" });
+}
 
 export async function checkOrg(client: PoolClient, orgId: string, slug: string) {
   if (!ORG_SLUG.test(slug)) invalid("org must be a valid organization slug");
@@ -28,20 +32,23 @@ export async function authenticateHuman(client: PoolClient, request: FastifyRequ
     throw new Problem(403, "human_required", "A human session is required");
   }
   const match = authorization?.match(sessionBearer);
-  if (!match) throw new Problem(401, "invalid_session", "A valid human session is required", { "www-authenticate": "Bearer" });
+  if (!match) throw invalidSession();
   const [, secret, candidateOrg] = match;
+  const sessionHash = sha256(secret!);
   await setTenant(client, candidateOrg!);
   const { rows: [human] } = await client.query<Human>(`
-    select s.org_id as "orgId", s.user_id as "userId", m.role
+    select s.org_id as "orgId", s.user_id as "userId", m.role, s.id as "sessionId"
     from approval_sessions s join memberships m using (org_id, user_id)
+    left join api_tokens t on t.org_id = s.org_id and t.id = s.issuer_token_id
     where s.org_id = $1 and s.secret_hash = $2
-      and s.revoked_at is null and s.expires_at > statement_timestamp()`,
-  [candidateOrg, sha256(secret!)]);
-  if (!human) throw new Problem(401, "invalid_session", "A valid human session is required", { "www-authenticate": "Bearer" });
+      and s.revoked_at is null and s.expires_at > statement_timestamp()
+      and (s.issuer_token_id is null or (t.revoked_at is null and t.expires_at > statement_timestamp()))`,
+  [candidateOrg, sessionHash]);
+  if (!human) throw invalidSession();
   limiter.check(`user:${human.userId}`);
   await checkOrg(client, human.orgId, org);
   await setSourceReader(client, `user:${human.userId}`);
-  return human;
+  return { ...human, sessionHash };
 }
 
 export function requireAdmin(human: Human) {

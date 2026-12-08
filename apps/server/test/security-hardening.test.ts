@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HostedClient } from "@getdivina/remote-store";
 import { Pool } from "pg";
+import { humanSession } from "./human.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runApprovalMaintenance } from "../src/approvals.js";
 import { auditCheckpointCommand } from "../src/audit-checkpoint.js";
@@ -33,6 +34,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
   let app: Awaited<ReturnType<typeof buildServer>>;
   let tenant: Awaited<ReturnType<typeof bootstrap>>;
   let userSession: string;
+  let userId: string;
   let runtimeUrl: string;
 
   beforeAll(async () => {
@@ -57,6 +59,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     userSession = `dvs_${tenant.orgId}.${randomBytes(32).toString("base64url")}`;
     await owner.query("insert into users (id, email) values ($1, $2)", [user, user + "@example.test"]);
     await owner.query("insert into memberships values ($1, $2, 'admin')", [tenant.orgId, user]);
+    userId = user;
     await owner.query(
       "insert into approval_sessions (org_id, user_id, secret_hash, expires_at) values ($1, $2, $3, now() + interval '1 hour')",
       [tenant.orgId, user, createHash("sha256").update(userSession).digest()],
@@ -80,8 +83,8 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     await control?.end();
   });
 
-  it("attributes publish and anchor writes to the authenticated token", async () => {
-    const headers = auth(tenant.token);
+  it("attributes publish and anchor writes to the authenticated person", async () => {
+    const headers = auth(userSession);
     const id = "audit-attribution";
     const prior = await owner.query("select seq, hash from audit_events where org_id = $1 order by seq", [tenant.orgId]);
     expect(prior.rows.length).toBeGreaterThan(0);
@@ -96,14 +99,14 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
       "select actor_kind, actor_id, action, data from audit_events where org_id = $1 and seq > $2 order by seq",
       [tenant.orgId, prior.rows.at(-1)!.seq],
     );
-    const tokenId = tenant.token.split(".")[0]!.slice(4);
+    const tokenId = userId;
     expect(audit.rows).toEqual([
-      expect.objectContaining({ actor_kind: "token", actor_id: tokenId, action: "promise.created" }),
-      expect.objectContaining({ actor_kind: "token", actor_id: tokenId, action: "promise.revised" }),
-      expect.objectContaining({ actor_kind: "token", actor_id: tokenId, action: "anchors.revised" }),
-      expect.objectContaining({ actor_kind: "token", actor_id: tokenId, action: "anchors.revised",
+      expect.objectContaining({ actor_kind: "user", actor_id: tokenId, action: "promise.created" }),
+      expect.objectContaining({ actor_kind: "user", actor_id: tokenId, action: "promise.revised" }),
+      expect.objectContaining({ actor_kind: "user", actor_id: tokenId, action: "anchors.revised" }),
+      expect.objectContaining({ actor_kind: "user", actor_id: tokenId, action: "anchors.revised",
         data: expect.objectContaining({ confirmedBy: "Release reviewer" }) }),
-      expect.objectContaining({ actor_kind: "token", actor_id: tokenId, action: "anchors.confirmed",
+      expect.objectContaining({ actor_kind: "user", actor_id: tokenId, action: "anchors.confirmed",
         data: expect.objectContaining({ confirmedBy: "Release reviewer" }) }),
     ]);
     expect((await owner.query("select seq, hash from audit_events where org_id = $1 and seq <= $2 order by seq",
@@ -130,7 +133,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
       expect(await readFile(path, "utf8")).toBe(original);
 
       const published = await app.inject({ method: "POST", url: project + "/promises",
-        headers: auth(tenant.token), payload: validRecord("after-checkpoint") });
+        headers: auth(userSession), payload: validRecord("after-checkpoint") });
       expect(published.statusCode).toBe(201);
       await expect(auditCheckpointCommand(verify, env)).resolves.toBe("Audit checkpoint verified");
       const current = JSON.parse((await auditCheckpointCommand(["create", tenant.orgId, "--previous", path], env))!);
@@ -167,56 +170,52 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     for (const prefix of ["=", "+", "-", "@", "\t", "\r"]) expect(csv.body).toContain(`"'${prefix}legacy"`);
   });
 
-  it("returns the ordinary not-found response for a slug outside the token's projects", async () => {
+  it("returns the ordinary not-found response for a promise outside the token's projects", async () => {
     const mobile = await owner.query<{ id: string }>(
       "insert into projects (org_id, slug) values ($1, 'mobile') returning id", [tenant.orgId],
     );
-    const otherToken = await issueToken(owner, tenant.orgId, mobile.rows[0]!.id, ["promises:write", "admin"]);
     const existing = validRecord("only-on-mobile");
     expect((await app.inject({ method: "POST", url: "/v1/orgs/acme/projects/mobile/promises",
-      headers: auth(otherToken), payload: existing })).statusCode).toBe(201);
-    const visible = validRecord("visible-on-web");
-    expect((await app.inject({ method: "POST", url: project + "/promises",
-      headers: auth(tenant.token), payload: visible })).statusCode).toBe(201);
-    const response = await app.inject({ method: "POST", url: project + "/promises",
-      headers: auth(tenant.token), payload: existing });
-    const missing = await app.inject({ url: project + "/promises/unknown-on-web", headers: auth(tenant.token) });
+      headers: auth(userSession), payload: existing })).statusCode).toBe(201);
+    expect(mobile.rows).toHaveLength(1);
+    const webReader = await issueToken(owner, tenant.orgId, tenant.projectId, ["promises:read"]);
+    const response = await app.inject({ url: project + "/promises/only-on-mobile", headers: auth(webReader) });
+    const missing = await app.inject({ url: project + "/promises/unknown-on-web", headers: auth(webReader) });
     expect(response.statusCode).toBe(404);
     expect(response.json()).toEqual(missing.json());
-    expect((await app.inject({ method: "POST", url: project + "/promises",
-      headers: auth(tenant.token), payload: visible })).statusCode).toBe(409);
   });
 
-  it("requires write access to every project for a shared promise revision", async () => {
+  it("keeps a shared promise intact: tokens cannot revise it and an org-wide session can", async () => {
     const { rows: [sibling] } = await owner.query<{ id: string }>(
       "insert into projects (org_id, slug) values ($1, 'shared-sibling') returning id", [tenant.orgId],
     );
     const record = validRecord("shared-refunds");
     const headers = auth(tenant.token);
-    expect((await app.inject({ method: "POST", url: project + "/promises", headers, payload: record })).statusCode).toBe(201);
+    const operator = auth(userSession);
+    expect((await app.inject({ method: "POST", url: project + "/promises", headers: operator, payload: record })).statusCode).toBe(201);
     // Provision a shared promise through the owner fixture. The API only creates single-project promises.
     await owner.query(`
       insert into promise_anchors (org_id, promise_id, project_id, rev, anchors)
       select org_id, id, $3, 1, 'null'::jsonb from promises where org_id = $1 and slug = $2`,
     [tenant.orgId, record.id, sibling!.id]);
-    const orgToken = await issueToken(owner, tenant.orgId, null, ["admin", "promises:read", "promises:write"]);
     const siblingUrl = `/v1/orgs/acme/projects/shared-sibling/promises/${record.id}`;
-    const before = await app.inject({ url: siblingUrl, headers: auth(orgToken) });
+    const before = await app.inject({ url: siblingUrl, headers: operator });
     expect(before.statusCode).toBe(200);
 
     const url = `${project}/promises/${record.id}`;
     const revised = { ...record, promise: "Refunds are available for 45 days.", value: { days: 45 } };
+    // Operator writes need a person: a token is refused before any shared-promise check runs.
     const denied = await app.inject({ method: "PUT", url, headers, payload: revised });
     expect(denied.statusCode).toBe(403);
-    expect(denied.json().code).toBe("shared_promise_forbidden");
-    expect((await app.inject({ url: siblingUrl, headers: auth(orgToken) })).json()).toEqual(before.json());
+    expect(denied.json().code).toBe("human_required");
+    expect((await app.inject({ url: siblingUrl, headers: operator })).json()).toEqual(before.json());
 
     const anchors = await app.inject({ method: "PUT", url: url + "/anchors",
       headers: { ...headers, "if-match": '"1"' }, payload: { anchors: { literals: ["refund"] } } });
     expect(anchors.statusCode).toBe(200);
-    expect((await app.inject({ url: siblingUrl, headers: auth(orgToken) })).json()).toEqual(before.json());
-    expect((await app.inject({ method: "PUT", url, headers: auth(orgToken), payload: revised })).statusCode).toBe(200);
-    expect((await app.inject({ url: siblingUrl, headers: auth(orgToken) })).json().promise).toBe(revised.promise);
+    expect((await app.inject({ url: siblingUrl, headers: operator })).json()).toEqual(before.json());
+    expect((await app.inject({ method: "PUT", url, headers: operator, payload: revised })).statusCode).toBe(200);
+    expect((await app.inject({ url: siblingUrl, headers: operator })).json().promise).toBe(revised.promise);
   });
 
   it("limits unauthenticated bursts before using the database and ignores forwarded IPs by default", async () => {
@@ -280,7 +279,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     const id = "excerpt-policy";
     const headers = auth(tenant.token);
     expect((await app.inject({ method: "POST", url: project + "/promises",
-      headers, payload: validRecord(id) })).statusCode).toBe(201);
+      headers: auth(userSession), payload: validRecord(id) })).statusCode).toBe(201);
     const send = (excerpt: string, idempotencyKey?: string) => app.inject({ method: "POST", url: project + "/findings",
       headers: idempotencyKey ? { ...headers, "idempotency-key": idempotencyKey } : headers,
       payload: { repo: "acme/web", ref: "main", via: "action", severity: "review",
@@ -324,8 +323,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
 
   it("releases the database connection and job lock before webhook delivery", async () => {
     const id = "notify-unlocked";
-    const headers = auth(tenant.token);
-    expect((await app.inject({ method: "POST", url: project + "/promises", headers, payload: validRecord(id) })).statusCode).toBe(201);
+    expect((await app.inject({ method: "POST", url: project + "/promises", headers: auth(userSession), payload: validRecord(id) })).statusCode).toBe(201);
     const requestToken = await issueToken(owner, tenant.orgId, tenant.projectId, ["approvals:request"]);
     const routing = project + "/approval-routing";
     expect((await app.inject({ method: "PUT", url: routing + "/webhook-secret", headers: auth(userSession),
@@ -355,7 +353,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
   it("only records a sync baseline for a new Markdown export", async () => {
     const id = "sync-baseline";
     const headers = auth(tenant.token);
-    expect((await app.inject({ method: "POST", url: project + "/promises", headers, payload: validRecord(id) })).statusCode).toBe(201);
+    expect((await app.inject({ method: "POST", url: project + "/promises", headers: auth(userSession), payload: validRecord(id) })).statusCode).toBe(201);
     const url = project + "/export";
     const json = await app.inject({ url, headers });
     expect(json.statusCode).toBe(200);
@@ -375,16 +373,17 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
 
   it("serializes creation at the configured per-project promise limit", async () => {
     const capped = await bootstrap(owner, "capped", "web", ["admin", "promises:write"]);
+    const cappedSession = await humanSession(owner, capped.orgId, "editor");
     await owner.query("update projects set promise_limit = 1 where id = $1", [capped.projectId]);
     const url = "/v1/orgs/capped/projects/web/promises";
     const responses = await Promise.all(["first", "second"].map((id) => app.inject({
-      method: "POST", url, headers: auth(capped.token), payload: validRecord(id),
+      method: "POST", url, headers: auth(cappedSession), payload: validRecord(id),
     })));
     expect(responses.map((response) => response.statusCode).sort()).toEqual([201, 409]);
     expect(responses.find((response) => response.statusCode === 409)?.json().code).toBe("project_promise_limit");
     const written = responses.find((response) => response.statusCode === 201)!.json().id;
     expect((await app.inject({ method: "PUT", url: url + "/" + written,
-      headers: auth(capped.token), payload: validRecord(written) })).statusCode).toBe(200);
+      headers: auth(cappedSession), payload: validRecord(written) })).statusCode).toBe(200);
   });
 
   it("prunes expired replay keys and sync snapshots in the maintenance loop", async () => {
@@ -421,7 +420,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
       candidates.push(candidate!.id);
     }
     const [edited, confirmed, rejected] = candidates;
-    const headers = auth(tenant.token);
+    const headers = auth(userSession);
     const send = (method: "PATCH" | "POST", path: string, payload: object) =>
       app.inject({ method, url: project + "/candidates/" + path, headers, payload });
     expect((await send("PATCH", edited!, { promise: "Edited promise." })).statusCode).toBe(200);
@@ -432,7 +431,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     const events = await owner.query(`select actor_kind, actor_id, action, subject_id, data
       from audit_events where org_id = $1 and subject_id = any($2::text[]) order by seq`, [tenant.orgId, candidates]);
     expect(events.rows).toEqual(["edited", "confirmed", "rejected"].map((action, index) => expect.objectContaining({
-      actor_kind: "token", actor_id: tenant.token.split(".")[0]!.slice(4), action: "candidate." + action,
+      actor_kind: "user", actor_id: userId, action: "candidate." + action,
       subject_id: candidates[index], data: expect.objectContaining({ projectId: tenant.projectId }),
     })));
     expect(JSON.stringify(events.rows)).not.toContain("A reviewer declined");
@@ -440,8 +439,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
 
   it("decodes suppressed project and org impact counts through HostedClient", async () => {
     const id = "impact-floor";
-    const headers = auth(tenant.token);
-    expect((await app.inject({ method: "POST", url: project + "/promises", headers, payload: validRecord(id) })).statusCode).toBe(201);
+    expect((await app.inject({ method: "POST", url: project + "/promises", headers: auth(userSession), payload: validRecord(id) })).statusCode).toBe(201);
     await owner.query("update projects set impact_exposure = 'counts' where id = $1", [tenant.projectId]);
     await owner.query(`insert into accounts (org_id, external_ref, attributes)
       values ($1, 'impact-fixture', '{"contract_terms":{"days":7}}')`, [tenant.orgId]);
@@ -461,7 +459,7 @@ describe.skipIf(!databaseUrl)("hosted server hardening", () => {
     const ids = ["impact-budget", "separate-budget"];
     for (const id of ids) {
       expect((await app.inject({ method: "POST", url: project + "/promises",
-        headers: auth(tenant.token), payload: validRecord(id) })).statusCode).toBe(201);
+        headers: auth(userSession), payload: validRecord(id) })).statusCode).toBe(201);
     }
     const token = await issueToken(owner, tenant.orgId, null, ["impact:read"]);
     const otherToken = await issueToken(owner, tenant.orgId, null, ["impact:read"]);

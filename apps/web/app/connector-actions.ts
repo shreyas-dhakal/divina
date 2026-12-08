@@ -29,7 +29,7 @@ async function client(csrf: unknown): Promise<DivinaClient> {
   const session = await getSession(cfg.config)
   if (!session) redirect("/login?error=unauthorised")
   if (!csrfValid(session, csrf)) throw new Error("Invalid form token. Reload the page and try again.")
-  return createClient({ baseUrl: cfg.config.serverUrl, org: cfg.config.org, project: cfg.config.project, token: session.token })
+  return createClient({ baseUrl: cfg.config.serverUrl, org: cfg.config.org, project: cfg.config.project, token: session.bearer })
 }
 
 function problem(e: unknown, secrets: readonly string[] = []): ActionProblem {

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { Pool, type PoolClient } from "pg";
+import { humanSession } from "./human.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runApprovalMaintenance } from "../src/approvals.js";
 import { bootstrap } from "../src/bootstrap.js";
@@ -99,7 +100,7 @@ describe.skipIf(!databaseUrl)("dedicated sync baseline store", () => {
     expect(await count("idempotency_keys", "key like ' sync-base:%'")).toBe(0);
 
     // One promise changes on the server: the new baseline adds one entry and 50 membership keys.
-    const changed = await app.inject({ method: "PUT", url: base + "/promises/p000007", headers: auth(tenant.token),
+    const changed = await app.inject({ method: "PUT", url: base + "/promises/p000007", headers: auth(await humanSession(db.owner, tenant.orgId)),
       payload: { id: "p000007", promise: "Edited on the server", source: "Terms p000007", severity: "review" } });
     expect(changed.statusCode, changed.body).toBe(200);
     const second = await exportMarkdown();
@@ -183,7 +184,7 @@ describe.skipIf(!databaseUrl)("dedicated sync baseline store", () => {
     const url = "/v1/orgs/pruning/projects/web";
     await seed(db.owner, racing.orgId, racing.projectId, 2);
     const old = await exportMarkdown(url, racing.token);
-    const changed = await app.inject({ method: "PUT", url: url + "/promises/p000001", headers: auth(racing.token),
+    const changed = await app.inject({ method: "PUT", url: url + "/promises/p000001", headers: auth(await humanSession(db.owner, racing.orgId)),
       payload: { id: "p000001", promise: "Edited during retention test", source: "Terms p000001", severity: "review" } });
     expect(changed.statusCode, changed.body).toBe(200);
     await db.owner.query("update sync_baselines set created_at = now() - interval '91 days' where base_hash = $1", [old.baseHash]);
@@ -304,7 +305,7 @@ describe.skipIf(!databaseUrl)("dedicated sync baseline store", () => {
     expect(await count("sync_baseline_members", `org_id = '${big.orgId}'`)).toBe(total);
     expect(await count("sync_baseline_entries", `org_id = '${big.orgId}'`)).toBe(total);
     // Change one promise, then sync from the stored baseline: all entries are read back from the store.
-    const edited = await app.inject({ method: "PUT", url: url + "/promises/p000010", headers: auth(big.token),
+    const edited = await app.inject({ method: "PUT", url: url + "/promises/p000010", headers: auth(await humanSession(db.owner, big.orgId)),
       payload: { id: "p000010", promise: "Edited on the server", source: "Terms p000010", severity: "review" } });
     expect(edited.statusCode, edited.body).toBe(200);
     const pushed = await app.inject({ method: "POST", url: url + "/sync/import", headers: auth(big.token),

@@ -73,7 +73,10 @@ test("the packaged migration CLI works from another directory and reapplies runt
       await client.query("select org_id, token_id, promise_id, hour, used from impact_preview_budget");
       await client.query("update impact_preview_budget set used = 1 where false");
       await client.query("select id, org_id, token_hash, scopes, project_ids, expires_at, revoked_at, created_by from api_tokens");
-      await client.query("select org_id, user_id, secret_hash, revoked_at, expires_at from approval_sessions");
+      await client.query("select org_id, user_id, secret_hash, revoked_at, expires_at, id, created_at, rotated_at, source, issuer_token_id from approval_sessions");
+      // Human sessions: the runtime may rotate a secret and revoke, nothing else.
+      await client.query("update approval_sessions set secret_hash = secret_hash, rotated_at = statement_timestamp(), revoked_at = revoked_at where false");
+      assert.equal((await client.query("select has_function_privilege('public.issue_token_session(uuid, uuid, bytea, int)', 'execute') as enabled")).rows[0].enabled, true);
       await client.query("select id, connector_type, credentials_sealed from connectors");
       await client.query("update connectors set name = name, credentials_sealed = credentials_sealed where false");
       await client.query("update connector_runs set status = status where false");
@@ -111,7 +114,11 @@ test("the packaged migration CLI works from another directory and reapplies runt
         "update users set email = null",
         "delete from users",
         "insert into approval_sessions default values",
-        "update approval_sessions set secret_hash = null",
+        "update approval_sessions set expires_at = now() + interval '99 years'",
+        "update approval_sessions set user_id = user_id",
+        "update approval_sessions set source = 'oidc'",
+        "insert into memberships (org_id, user_id, role) values (null, null, 'admin')",
+        "update memberships set role = 'admin'",
         "delete from approval_sessions",
         "truncate approval_sessions",
         "update audit_events set data = null",

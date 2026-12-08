@@ -57,7 +57,8 @@ const human = await humanSession("admin");
 console.log(`  server ${server.url} (pid log: ${logPath}), recording proxy ${proxy.url}, db ${dbh.db} as non-owner role ${dbh.role}`);
 
 const hc = (token, project = "web") => new HostedClient({ url: proxy.url, org: "acme", project, token });
-const adminClient = hc(admin.token);
+// Operator writes (publish, replace, account import) need a human session since F-05; tokens are refused.
+const adminClient = hc(human);
 const ciClient = hc(ci);
 const orgClient = hc(orgAdmin);
 
@@ -246,7 +247,7 @@ const forbidden = [...names, ...refs, ...extraNames, ...extraRefs];
   const linkOnly = await ciClient.getImpact(["refund-window-annual"]);
   check("S3", "default project exposure is link-only (no counts at all)", linkOnly.mode === "link-only" && /^\/v1\/orgs\/acme\/impact\?promises=/.test(linkOnly.url), JSON.stringify(linkOnly));
   await owner.query("update projects set impact_exposure = 'counts' where id = $1", [admin.projectId]);
-  const imported = await orgClient.importAccounts(csv(names, refs, [30, 30, 14]));
+  const imported = await hc(human).importAccounts(csv(names, refs, [30, 30, 14]));
   check("S3", "HostedClient.importAccounts against the real endpoint returns {imported:3}", imported.imported === 3, JSON.stringify(imported));
   const impact = await ciClient.getImpact(["refund-window-annual", "uptime-sla"]);
   show("HostedClient.getImpact(refund-window-annual, uptime-sla)", JSON.stringify(impact, null, 1));
@@ -395,7 +396,7 @@ let action1;
 
 // ---------------------------------------------------------------- scenario 3b + 5b: exact counts
 {
-  await orgClient.importAccounts(csv(extraNames, extraRefs, [30, 30, 14, 14, 14, 14]));
+  await hc(human).importAccounts(csv(extraNames, extraRefs, [30, 30, 14, 14, 14, 14]));
   const impact = await ciClient.getImpact(["refund-window-annual"]);
   const e = impact.mode === "counts" ? impact.promises[0] : undefined;
   show("getImpact after 9 accounts (4 conflicting accounts were added to the 1 existing)", JSON.stringify(impact));

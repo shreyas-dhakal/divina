@@ -30,7 +30,7 @@ export default function SettingsPage() {
                 <dd className="font-mono text-xs">{c.project}</dd>
                 <dt className="text-muted-foreground">Sign-in</dt>
                 <dd>
-                  Admin API token session <Badge variant="outline">interim</Badge>
+                  Human session minted from an admin API token <Badge variant="outline">interim</Badge>
                 </dd>
               </>
             )}
@@ -44,7 +44,7 @@ export default function SettingsPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground">
-          Create tokens for agents and CI, and revoke them.
+          Create tokens for agents and CI, and revoke them. Needs an administrator session.
         </CardContent>
       </Card>
       <Card>

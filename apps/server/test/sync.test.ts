@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { parsePromisesMarkdown, type PromiseRecord } from "@getdivina/spec";
 import { Pool } from "pg";
+import { humanSession } from "./human.js";
 // Dropping the throwaway database in teardown terminates connected clients; without an
 // error listener pg re-throws that as an unhandled error (flaky on CI, see PR #25).
 const ignorePoolError = (): void => {};
@@ -35,6 +36,8 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
   let foreign: Awaited<ReturnType<typeof bootstrap>>;
   let reader: string;
   let writer: string;
+  let operator: string; // human sessions: operator writes (F-05)
+  let foreignOperator: string;
   let sync: string;
   let path: string;
   let foreignPath: string;
@@ -69,9 +72,11 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     reader = await issueToken(owner, tenant.orgId, tenant.projectId, ["promises:read"]);
     writer = await issueToken(owner, tenant.orgId, tenant.projectId, ["promises:write"]);
     sync = await issueToken(owner, tenant.orgId, tenant.projectId, ["sync:write"]);
+    operator = await humanSession(owner, tenant.orgId, "editor");
+    foreignOperator = await humanSession(owner, foreign.orgId, "admin");
     for (const [target, token, record] of [
-      [path, tenant.token, fixture],
-      [foreignPath, foreign.token, { ...fixture, id: "foreign-only" }],
+      [path, operator, fixture],
+      [foreignPath, foreignOperator, { ...fixture, id: "foreign-only" }],
     ] as const) {
       const response = await server.inject({ method: "POST", url: `${target}/promises`, headers: auth(token), payload: record });
       expect(response.statusCode, response.body).toBe(201);
@@ -248,7 +253,7 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
   it("rejects stale edits without overwriting a newer server revision and audits rejection", async () => {
     const admin = await session(tenant.orgId, "admin");
     const old = await requestEdit({ value: { days: 14 } });
-    const update = await server.inject({ method: "PUT", url: `${path}/promises/refund`, headers: auth(tenant.token),
+    const update = await server.inject({ method: "PUT", url: `${path}/promises/refund`, headers: auth(operator),
       payload: { ...fixture, value: { days: 45 } } });
     expect(update.statusCode, update.body).toBe(200);
     const stale = await decide(old, admin.token, { decision: "approve", note: "OK", source: "Policy" });
@@ -280,7 +285,7 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     const exported = await exportMarkdown();
     const [current] = parsePromisesMarkdown(exported.markdown).promises;
     const update = await server.inject({
-      method: "PUT", url: `${path}/promises/refund`, headers: auth(tenant.token),
+      method: "PUT", url: `${path}/promises/refund`, headers: auth(operator),
       payload: { ...current, promise: "Refunds within 45 days", value: { days: 45 } },
     });
     expect(update.statusCode, update.body).toBe(200);
@@ -321,22 +326,34 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     expect((await owner.query("select id from approvals where org_id = $1", [tenant.orgId])).rows).toEqual([]);
   });
 
-  it("requires the current anchor revision for concurrent writes and allows either write scope", async () => {
+  it("requires the current anchor revision for concurrent writes; a sync token or an editor session may write", async () => {
     const record = await server.inject({ url: `${path}/promises/refund`, headers: auth(reader) });
     const revision = Number(record.headers["x-divina-anchor-revision"]);
     const [first, second] = await Promise.all([
       setAnchors({ keys: ["refund_days"] }, revision),
-      setAnchors({ keys: ["billing_days"] }, revision, writer),
+      setAnchors({ keys: ["billing_days"] }, revision, operator),
     ]);
     expect([first.statusCode, second.statusCode].sort()).toEqual([200, 412]);
     const winner = first.statusCode === 200 ? first : second;
     expect(winner.headers.etag).toBe(`"${revision + 1}"`);
     expect(winner.json().revision).toBe(revision + 1);
-    for (const token of [sync, writer]) {
+    for (const token of [sync, operator]) {
       const repeat = await setAnchors(winner.json().anchors, revision + 1, token);
       expect(repeat.statusCode, repeat.body).toBe(200);
       expect(repeat.json()).toEqual(winner.json());
     }
+  });
+
+  it("refuses a promises:write or admin token for anchor replacement and promise edits", async () => {
+    const revision = Number((await server.inject({ url: `${path}/promises/refund`, headers: auth(reader) }))
+      .headers["x-divina-anchor-revision"]);
+    for (const token of [writer, tenant.token]) {
+      const anchors = await setAnchors({ keys: ["nope"] }, revision, token);
+      expect(anchors.statusCode, anchors.body).toBe(403);
+      expect(anchors.json().code).toBe("insufficient_scope"); // not a machine scope, not a person
+    }
+    expect((await setAnchors({ keys: ["nope"] }, revision, await humanSession(owner, tenant.orgId, "viewer"))).statusCode).toBe(403);
+    expect((await setAnchors({ keys: ["nope"] }, revision, await humanSession(owner, tenant.orgId, "approver"))).statusCode).toBe(403);
   });
 
   it("replays a keyed anchor request even after the precondition revision has advanced", async () => {

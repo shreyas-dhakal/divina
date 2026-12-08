@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
+import { humanSession } from "./human.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootstrap } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
@@ -22,6 +23,7 @@ describe.skipIf(!databaseUrl)("request parsing stays linear (docs/security/serve
   let pool: Pool;
   let app: Awaited<ReturnType<typeof buildServer>>;
   let token: string;
+  let session: string;
   const project = "/v1/orgs/acme/projects/web";
 
   beforeAll(async () => {
@@ -41,7 +43,9 @@ describe.skipIf(!databaseUrl)("request parsing stays linear (docs/security/serve
     pool = new Pool({ connectionString: url.href, max: 2 });
     pool.on("error", ignorePoolError);
     app = await buildServer(pool, { logger: false });
-    token = (await bootstrap(owner, "acme", "web", ["admin", "promises:write", "sync:write"])).token;
+    const tenant = await bootstrap(owner, "acme", "web", ["sync:write"]);
+    token = tenant.token;
+    session = await humanSession(owner, tenant.orgId, "editor"); // publishing needs a person (F-05)
   }, 20_000);
 
   afterAll(async () => {
@@ -54,7 +58,7 @@ describe.skipIf(!databaseUrl)("request parsing stays linear (docs/security/serve
   });
 
   const send = (method: "POST", url: string, payload: string | object, type = "application/json") =>
-    app.inject({ method, url, headers: { authorization: `Bearer ${token}`, "content-type": type }, payload });
+    app.inject({ method, url, headers: { authorization: `Bearer ${url.endsWith("/promises") ? session : token}`, "content-type": type }, payload });
 
   it("rejects a long whitespace run in an imported PROMISES.md quickly", async () => {
     const started = performance.now();

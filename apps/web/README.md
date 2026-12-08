@@ -50,12 +50,13 @@ All configuration is by environment variables, read on the server only.
 | `DIVINA_ORG` | Organisation slug to show. |
 | `DIVINA_PROJECT` | Project slug whose promises the catalogue shows. |
 | `DIVINA_SESSION_SECRET` | At least 32 random characters. Seals the session cookie. Keep it secret and stable: changing it signs everyone out. Generate with `openssl rand -hex 32`. |
+| `DIVINA_TRUST_PROXY` | `true` only when a trusted reverse proxy sets `X-Forwarded-For`. Keys the sign-in limiter on the client address and forwards it to the server. Default `false`: one shared bucket. |
 | `DIVINA_COOKIE_SECURE` | `true` or `false`. Default `true` in production builds, `false` otherwise. Set `false` only to run `next start` over plain http on a trusted machine. |
 | `DIVINA_PROMISES` | Local mode only: path to the PROMISES.md. Relative paths resolve from `apps/web`. Default: the repo's `examples/PROMISES.md`. |
 
 A server-mode configuration with missing values shows what is missing instead of crashing.
 
-Example against a local server (see the [server setup](../server/README.md) to start one and get an admin token with `bootstrap`). Run the web app on a separate port:
+Example against a local server (see the [server setup](../server/README.md) to start one and get an organization-wide admin token with `bootstrap acme web promises:read,admin 1 org-wide`). Run the web app on a separate port:
 
 ```sh
 export DIVINA_SERVER_URL=http://127.0.0.1:3000 DIVINA_ORG=acme DIVINA_PROJECT=web
@@ -67,26 +68,30 @@ Open `http://localhost:3001/login` and paste the token.
 
 ## Sign-in is interim
 
-`docs/hosted/design.md` intends SSO or magic-link sessions for people (section 1.6). That needs an identity provider and session issuance. The server already accepts operator-provisioned human sessions for approvals and audit. Until then:
+`docs/hosted/design.md` intends SSO or magic-link sessions for people (section 1.6). That needs an identity provider. What exists today replaces the old "bearer in a cookie" with real server-side human sessions, and keeps the provider swappable:
 
-- You paste an **admin API token** once at `/login`. The app checks it against the server (it must be able to read this project's promises; if it cannot list tokens, Settings > Tokens shows the server's refusal).
-- The token is kept **server-side**: sealed with AES-256-GCM (key derived from `DIVINA_SESSION_SECRET`) in an `httpOnly`, `sameSite=lax`, `secure` (production) cookie, valid for 8 hours. The API client runs only in server components and server actions. The token never appears in HTML or in client JavaScript, and the browser holds only ciphertext.
-- Every mutating action (create token, revoke token, sign out) requires a per-session CSRF token in the form, compared in constant time. Next.js server actions also check the request origin.
-- The UI labels this as the interim mode. A leaked cookie is as strong as the token inside it, and the server's token rules apply (expiry, revocation, scopes).
+- You paste an **organization-wide admin API token** once at `/login`. The web server sends it to the server's `POST /v1/orgs/{org}/auth/token-signin` and gets back a **human session** (`dvs_…`). The token is not stored: not in the cookie, not in the session, not in a log. A project-restricted token, or one without `admin`, is refused.
+- The session lives **on the server** (a revocable row, 8 hours at most, never past the token's expiry). The web app keeps only its bearer, sealed with AES-256-GCM (key derived from `DIVINA_SESSION_SECRET`) in an `httpOnly`, `SameSite=Lax`, `Secure` (production) cookie whose `Max-Age` matches the session. The API client runs only in server components and server actions, so neither the bearer nor a token reaches HTML or client JavaScript.
+- **Rotation.** A mutating action swaps the bearer for a fresh one once it is an hour old, and the server invalidates the old secret at once, so a stolen older cookie stops working. Rotation does not extend the expiry.
+- **Logout** revokes the session on the server and then drops the cookie. An administrator can also list and revoke sessions through the API (`GET /v1/orgs/{org}/sessions`, `DELETE …/sessions/{id}`), and revoking the token a session was signed in with ends it.
+- **Roles.** The role comes from the server on every request. Publishing, import review, account import and token management need a session with the right role (`admin`, or `editor` for publishing); API tokens are refused there. The app currently exposes Settings > Tokens, which needs an `admin` session. The catalogue is read-only and works for any role.
+- **Login-form CSRF.** `/login` gets an `httpOnly`, `SameSite=Strict` nonce cookie from `proxy.ts`, and the form carries `HMAC(DIVINA_SESSION_SECRET, nonce)`. The sign-in action checks it before it reads the pasted token or spends a rate-limit attempt, so a cross-site page cannot sign a visitor in as someone else. Every mutating form after sign-in carries a per-session CSRF token, compared in constant time, and Next.js server actions also check the request origin.
+- **Sign-in rate limit.** The sign-in action allows 8 attempts per client per 5 minutes (every attempt counts, successful or not), in memory per web process. Without `DIVINA_TRUST_PROXY=true` all visitors share one bucket, which is stricter, not looser. With it, the client is the address your trusted proxy appends to `X-Forwarded-For`, and the web app forwards it so the server's own sign-in limiter (a second, shared line: 10 per 5 minutes per address by default) can tell clients apart.
+- **OIDC-ready.** The server's `IdentityProvider` interface and the `DIVINA_OIDC_*` settings are in place (see the [server README](../server/README.md#identity-providers)), but the authorization-code flow and the web callback are **not built**. Until they are, this paste-a-token form is the only sign-in. Replace the form and `app/actions.ts` `login` when a provider exists; sessions, rotation, logout and roles stay as they are.
 
-Not done: sign-in rate limiting and a login-form CSRF token (the sign-in action relies on Next's origin check). Replace this module (`lib/session.ts`, `app/actions.ts`, `proxy.ts`) when OIDC or magic links exist.
+Not done: an OIDC or magic-link sign-in, a UI for listing or revoking other people's sessions, UI for the other operator writes (publish, import review, account import; the API is session-only and ready), and a shared (multi-instance) web rate limiter.
 
 ## Tests
 
 ```sh
-pnpm --filter @getdivina/web test      # vitest: API client, sealed session, config, token form, file loading, connector client, help map, status and error-code mapping, sync polling (fake timers), credential redaction
+pnpm --filter @getdivina/web test      # vitest: API client, sealed session and rotation, login CSRF, sign-in limiter, the login action (CSRF, limiter and server exchange, with a mocked server), config, token form, file loading, connector client, help map, status and error-code mapping, sync polling (fake timers), credential redaction
 ```
 
-End-to-end, against real Postgres and the real server (needs Node 22.18+, the repo built and an operator `DATABASE_URL`, as in the server tests). It creates a temporary database, runs the `bootstrap` script for an org and admin token, publishes the example promises, starts the server and the built app, and fetches `/promises`, `/promises/{id}` and `/settings/tokens` with and without a session:
+End-to-end, against real Postgres and the real server (needs Node 22.18+, the repo built and an operator `DATABASE_URL`, as in the server tests). It creates a temporary database, runs the `bootstrap` script for an org and an organization-wide admin token, signs in with it to get a human session, publishes the example promises through that session (and checks that the token alone is refused), starts the server and the built app, and fetches `/promises`, `/promises/{id}` and `/settings/tokens` with and without a session, checks the login form's CSRF nonce and that logout revokes the session:
 
 ```sh
 pnpm build
 DATABASE_URL=postgresql://localhost/postgres node apps/web/scripts/e2e.mjs
 ```
 
-Set `E2E_BROWSER_SCRIPT=/path/to/script.mjs` to also run a browser script against the live stack (it receives `WEB_URL` and `API_TOKEN`).
+Set `E2E_BROWSER_SCRIPT=/path/to/script.mjs` to run a browser script against the live stack (it receives `WEB_URL` and `API_TOKEN`). Set `DIVINA_COOKIE_SECURE=true` to exercise the production cookie names and flags with a browser that accepts secure cookies on loopback.

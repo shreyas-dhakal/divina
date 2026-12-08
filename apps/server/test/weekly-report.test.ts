@@ -113,9 +113,9 @@ describe.skipIf(!databaseUrl)("weekly reporting with PostgreSQL", () => {
     const record = { id: "refund", promise: "Annual refunds are available.", source: "Terms §4",
       severity: "review", anchors: { files: ["src/refunds.ts"], confirmed: true } };
     const projectUrl = "/v1/orgs/acme/projects/web";
-    expect((await call("POST", `${projectUrl}/promises`, record, undefined, project.token)).statusCode).toBe(201);
+    expect((await call("POST", `${projectUrl}/promises`, record, undefined, session)).statusCode).toBe(201);
     expect((await call("POST", `${projectUrl}/promises`, { ...record, id: "billing", anchors: { ignore: ["tests/**"] } },
-      undefined, project.token)).statusCode).toBe(201);
+      undefined, session)).statusCode).toBe(201);
     const fields = [project.orgId, project.projectId];
     const { rows: [finding] } = await owner.query(`insert into findings (org_id, project_id, reported_by, via, created_at, severity)
       values ($1, $2, 'test', 'cli', '2026-03-04T00:00:00Z', 'review') returning id`, fields);

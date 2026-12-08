@@ -7,7 +7,7 @@ import type { PromiseRecord } from "@getdivina/spec";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { PoolClient, Pool } from "pg";
 import { authenticateHuman, requireAdmin, setAuditActor } from "./audit.js";
-import { sha256, type Scope, type Token, type TokenLimiter } from "./auth.js";
+import { sha256, type Access, type Scope, type Token, type TokenLimiter } from "./auth.js";
 import { ConnectorError, type ConnectorDocument } from "./connectors/types.js";
 import { transaction } from "./db.js";
 import { ExtractionWorker, type WorkerTiming } from "./extraction-worker.js";
@@ -19,7 +19,8 @@ import { PROJECT_SLUG, readRecord } from "./validation.js";
 
 const projectRoute = "/v1/orgs/:org/projects/:project";
 // Sources, imports and candidates carry document text (possibly contract quotes): admin only, never a read-only agent token.
-const SCOPES: Scope[] = ["admin", "promises:write"];
+// Human sessions only (F-05): an administrator or editor session, never an API token.
+const OPERATOR: Access = { human: ["admin", "editor"] };
 const KINDS: readonly SourceKind[] = ["terms", "contract", "compliance", "policy", "support", "call", "other"];
 const SENSITIVITIES = ["public", "internal", "restricted"] as const;
 type Sensitivity = (typeof SENSITIVITIES)[number];
@@ -28,7 +29,8 @@ const EDITABLE = ["id", "promise", "severity", "owner", "value", "scope"] as con
 type Params = { org: string; project: string; id?: string };
 type Req = FastifyRequest<{ Params: Params }>;
 export type WithProject = <T>(
-  request: Req, scopes: Scope[], work: (client: PoolClient, token: Token, project: string) => Promise<T>,
+  request: Req, scopes: readonly Scope[], work: (client: PoolClient, token: Token, project: string) => Promise<T>,
+  readOnly?: boolean, access?: Access,
 ) => Promise<T>;
 
 export interface ImportLimits {
@@ -94,7 +96,7 @@ export function resolveWorkerTiming(partial: Partial<WorkerTiming> = {}): Partia
 
 const hex = (value: Buffer | null | undefined) => (value ? value.toString("hex") : null);
 const iso = (value: Date | null | undefined) => (value ? value.toISOString() : null);
-const actorOf = (token: Token) => `token:${token.id}`;
+const actorOf = (token: Token) => token.actor;
 const noControl = (s: string) => !/[\u0000\uD800-\uDFFF]/u.test(s);
 
 function idempotencyKey(request: Req): string | undefined {
@@ -288,6 +290,8 @@ export function registerImports(
   app: FastifyInstance, pool: Pool, limiter: TokenLimiter, withProject: WithProject, options: ImportOptions = {},
 ): ConnectorImports {
   const limits = resolveLimits(options.limits);
+  const operator = <T>(request: Req, work: (client: PoolClient, token: Token, project: string) => Promise<T>) =>
+    withProject(request, [], work, undefined, OPERATOR);
   const extraction = options.extraction ?? (process.env.DIVINA_EXTRACTION === "on" ? "on" : "off");
   const fetchPolicy: FetchPolicy = { maxBytes: limits.maxSourceBytes, ...options.fetchPolicy };
   const retry = resolveRetry(options.retry);
@@ -370,7 +374,7 @@ export function registerImports(
   // ------------------------------------------------------------------ sources
 
   app.post<{ Params: Params }>(sourceRoute, { bodyLimit: limits.maxSourceBytes + 64 * 1024 }, async (request, reply) => {
-    await withProject(request, SCOPES, async () => undefined); // authenticate and authorise before any fetch
+    await operator(request, async () => undefined); // authenticate and authorise before any fetch
     const input = readSource(request.body, limits);
     const key = idempotencyKey(request);
     let text = input.text;
@@ -390,7 +394,7 @@ export function registerImports(
       }
     }
     const digest = createHash("sha256").update(text!).digest();
-    const result = await withProject(request, SCOPES, async (db, token, project) => {
+    const result = await operator(request, async (db, token, project) => {
       const { rows: [existing] } = await db.query<SourceRow & { visible: boolean }>(
         `select ${sourceColumns}, source_is_visible(org_id, id, $2) as visible
          from source_documents where org_id = $1 and project_id = $2 and title = $3
@@ -428,7 +432,7 @@ export function registerImports(
   });
 
   app.get<{ Params: Params }>(sourceRoute, async (request, reply) => {
-    const items = await withProject(request, SCOPES, async (db, token, project) => {
+    const items = await operator(request, async (db, token, project) => {
       const { rows } = await db.query<SourceRow & { import_id: string | null; import_status: string | null }>(`
         select ${sourceCols("s.")},
           i.id as import_id, i.status as import_status
@@ -443,7 +447,7 @@ export function registerImports(
   });
 
   app.get<{ Params: Params }>(`${sourceRoute}/:id`, async (request, reply) => {
-    const body = await withProject(request, SCOPES, async (db, token, project) => {
+    const body = await operator(request, async (db, token, project) => {
       const { rows: [row] } = await db.query<SourceRow>(
         `select ${sourceColumns} from source_documents where org_id = $1 and project_id = $2 and id = $3
           and source_is_visible(org_id, id, $2)`,
@@ -478,7 +482,7 @@ export function registerImports(
   app.post<{ Params: Params }>(`${sourceRoute}/:id/extract`, async (request, reply) => {
     const key = idempotencyKey(request);
     onlyKeys(request.body, [], "body");
-    const outcome = await withProject(request, SCOPES, async (db, token, project) => {
+    const outcome = await operator(request, async (db, token, project) => {
       // Authenticated before the flag is revealed, so configuration is not visible to anonymous callers.
       if (extraction !== "on") {
         throw new Problem(503, "extraction_unavailable", "Document extraction is switched off (DIVINA_EXTRACTION is not \"on\")");
@@ -521,7 +525,7 @@ export function registerImports(
   });
 
   app.get<{ Params: Params }>(`${projectRoute}/imports/:id`, async (request, reply) => {
-    const body = await withProject(request, SCOPES, async (db, token, project) => {
+    const body = await operator(request, async (db, token, project) => {
       const row = await loadImport(db, token.org_id, uuidParam(request), project);
       return importBody(row, row.current);
     });
@@ -531,7 +535,7 @@ export function registerImports(
   // ------------------------------------------------------------------ review
 
   app.get<{ Params: Params }>(`${sourceRoute}/:id/candidates`, async (request, reply) => {
-    const body = await withProject(request, SCOPES, async (db, token, project) => {
+    const body = await operator(request, async (db, token, project) => {
       const query = request.query as Record<string, unknown>;
       for (const [name, value] of Object.entries(query)) {
         if (!["state", "limit"].includes(name) || typeof value !== "string") invalid(`Unknown or repeated query parameter "${name}"`);
@@ -576,7 +580,7 @@ export function registerImports(
   }
 
   app.patch<{ Params: Params }>(`${projectRoute}/candidates/:id`, async (request, reply) => {
-    const body = await withProject(request, SCOPES, async (db, token, project) => {
+    const body = await operator(request, async (db, token, project) => {
       const edits = onlyKeys(request.body, EDITABLE, "body");
       if (!Object.keys(edits).length) invalid("Provide at least one field to edit");
       const row = await loadCandidate(db, token, project, uuidParam(request));
@@ -592,7 +596,7 @@ export function registerImports(
 
   app.post<{ Params: Params }>(`${projectRoute}/candidates/:id/confirm`, async (request, reply) => {
     const key = idempotencyKey(request);
-    const result = await withProject(request, SCOPES, async (db, token, project) => {
+    const result = await operator(request, async (db, token, project) => {
       const edits = onlyKeys(request.body, EDITABLE, "body");
       const id = uuidParam(request);
       const row = await loadCandidate(db, token, project, id);
@@ -629,7 +633,7 @@ export function registerImports(
 
   app.post<{ Params: Params }>(`${projectRoute}/candidates/:id/reject`, async (request, reply) => {
     const key = idempotencyKey(request);
-    const result = await withProject(request, SCOPES, async (db, token, project) => {
+    const result = await operator(request, async (db, token, project) => {
       const b = onlyKeys(request.body, ["reason"], "body");
       if (typeof b.reason !== "string" || !b.reason.trim() || b.reason.length > 500 || !noControl(b.reason)) {
         invalid("reason must be a string of 1 to 500 characters");

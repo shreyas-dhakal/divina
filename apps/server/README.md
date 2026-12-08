@@ -28,11 +28,12 @@ Use Node 20 or later and PostgreSQL 16 or later. Run the commands from the repos
    grant update (response) on idempotency_keys to divina_app;
    ```
 
-4. Run bootstrap from the operator shell. It creates the org and project if needed and prints a new project-restricted token once. The default lifetime is 30 days. Store the output in your secret manager. Run bootstrap again with explicit read-only scopes to issue a detector token.
+4. Run bootstrap from the operator shell. It creates the org and project if needed and prints a new project-restricted token once. The default lifetime is 30 days. Store the output in your secret manager. Run bootstrap again with explicit read-only scopes to issue a detector token. Add `org-wide` as the last argument to issue an organization-wide token, which is what [token sign-in](#human-sessions) requires.
 
    ```sh
    pnpm --filter @getdivina/server bootstrap acme web
    pnpm --filter @getdivina/server bootstrap acme web promises:read 7
+   pnpm --filter @getdivina/server bootstrap acme web promises:read,admin 1 org-wide   # to sign in to the web app
    ```
 
 5. In the server process, set `DATABASE_URL` to the runtime login and start Fastify. The default bind address is `127.0.0.1:3000`. Terminate HTTPS at the reverse proxy for remote deployments.
@@ -53,11 +54,11 @@ Project routes are under `/v1/orgs/{org}/projects/{project}` and use `Authorizat
 | `GET /promises` | `promises:read` | Returns `{ items, nextCursor }` ordered by promise ID. Supports `limit` (default 100, max 500), `cursor`, `owner`, `severity` and `updated_since` (RFC 3339). |
 | `GET /promises/{id}` | `promises:read` | Returns a PromiseRecord with revision metadata. |
 | `GET /export` | `promises:read` | Returns `{ items }` as JSON or a PROMISES.md file with `Accept: text/markdown`. |
-| `POST /promises` | `admin` and `promises:write` | Publishes a confirmed PromiseRecord, returns `201` and a Location header. Accepts `Idempotency-Key` for safe retries. |
-| `PUT /promises/{id}` | `admin` and `promises:write` | Replaces the record with a new revision and returns `200`. Body and path IDs must match. |
+| `POST /promises` | Human session, role `admin` or `editor` (API tokens get `403 human_required`) | Publishes a confirmed PromiseRecord, returns `201` and a Location header. Accepts `Idempotency-Key` for safe retries. |
+| `PUT /promises/{id}` | Human session, role `admin` or `editor` | Replaces the record with a new revision and returns `200`. Body and path IDs must match. |
 | `GET /healthz` (server root) | Public | Checks database connectivity. Health probes do not consume the pre-auth address budget. |
 
-Admin API publication uses `admin` plus `promises:write`. The detector and export read active promises with a project anchor revision. An admin may supply the project's anchors when publishing or editing through the admin publication API. The optional `anchors.confirmed` flag describes review of those anchors. An active record can also have no anchor fields.
+Publication is an operator write, so it needs a [human session](#human-sessions) with the `admin` or `editor` role. An API token is refused with `403 human_required`, whatever its scopes. The detector and export read active promises with a project anchor revision. An administrator or editor may supply the project's anchors when publishing or editing. The optional `anchors.confirmed` flag describes review of those anchors. An active record can also have no anchor fields.
 
 Writes accept a JSON PromiseRecord within 64 KiB. Each record must serialize to PROMISES.md v0 and reparse without changes. For example, the current format interprets `value` strings such as `"42"` as numbers, so the API rejects those values. Collection validators cover the project's complete revision set and stay consistent across pages. Read responses support `If-None-Match`. Errors use RFC 9457 JSON with a stable `code`. Rate-limited responses include `Retry-After`.
 
@@ -104,7 +105,7 @@ An unrecognized base returns `409 unknown_base_hash` with the current hash in `X
 
 ### Replace the anchors for one promise
 
-`PUT /promises/{id}/anchors` accepts either `sync:write` or `promises:write`. Send `{ "anchors": { ... } }` to replace the project's anchors or `{ "anchors": null }` to clear them. Use the numeric `X-Divina-Anchor-Revision` from `GET /promises/{id}` as a quoted `If-Match` value, for example `If-Match: "1"`. The route returns `{ id, anchors, revision }` and an ETag for the returned anchor revision. A missing precondition returns `428`. A stale revision returns `412` with the current anchor ETag.
+`PUT /promises/{id}/anchors` accepts a token with `sync:write` (the CI and CLI machine path) or a human session with the `admin` or `editor` role. A token with only `promises:write` is refused (`403 insufficient_scope`). Send `{ "anchors": { ... } }` to replace the project's anchors or `{ "anchors": null }` to clear them. Use the numeric `X-Divina-Anchor-Revision` from `GET /promises/{id}` as a quoted `If-Match` value, for example `If-Match: "1"`. The route returns `{ id, anchors, revision }` and an ETag for the returned anchor revision. A missing precondition returns `428`. A stale revision returns `412` with the current anchor ETag.
 
 Both sync writes accept `Idempotency-Key` and use the 64 KiB request limit. JSON requests can include `repoSha` (a full Git commit SHA) and `confirmedBy` (the reported commit author). A new confirmed anchor revision records the reported provenance and appends an `anchors.confirmed` audit event attributed to the authenticated token. The optional author is provenance.
 
@@ -151,7 +152,7 @@ The server records a run before attempting delivery and makes at most one outbou
 | `POST /v1/orgs/{org}/projects/{project}/findings` | `findings:write` for the project | `201`, a finding, and its `Location`. |
 | `GET /v1/orgs/{org}/projects/{project}/findings` | `findings:read` for the project | `{ items, nextCursor }` ordered newest first. Use the opaque `cursor` from `nextCursor`, which is `null` on the last page. Filters are `repo`, `pr_ref`, `ref`, `severity`, and `promise`. The default `limit` is 100 and the maximum is 500. |
 | `GET /v1/orgs/{org}/projects/{project}/findings/{id}` | `findings:read` for the project | The finding with that UUID. |
-| `POST /v1/orgs/{org}/accounts/import` | Organization-wide `admin` | `200` and `{ "imported": 4 }` for a four-row CSV. |
+| `POST /v1/orgs/{org}/accounts/import` | Human session, role `admin` | `200` and `{ "imported": 4 }` for a four-row CSV. |
 | `GET /v1/orgs/{org}/projects/{project}/impact?promises=a,b,c` | `impact:read` for the project | Counts for current project promises when enabled, or a link-only response. Use this route for repository integrations. |
 | `GET /v1/orgs/{org}/impact?promises=a,b,c` | Organization-wide `impact:read` | Counts for current org promises. |
 | `POST /v1/orgs/{org}/impact` | Organization-wide `impact:read` | The same counts with an optional hypothetical override. |
@@ -341,7 +342,7 @@ POST sources -> POST sources/{id}/extract -> (background job) -> candidates: pro
 
 ### Endpoints
 
-All under `/v1/orgs/{org}/projects/{project}`. Document registration, extraction and candidate review need **both** `admin` and `promises:write`. A read-only detector token (`promises:read`) gets `403` on those routes. The operator supplies the bearer for this review flow, as for `POST /promises`. Changing an existing visibility setting requires an administrator session. Errors are `application/problem+json` with a stable `code`. Registration, extraction, confirmation and rejection accept `Idempotency-Key`.
+All under `/v1/orgs/{org}/projects/{project}`. They need a [human session](#human-sessions) with the `admin` or `editor` role: source text and quotes can be contract content, so every API token gets `403 human_required`, including one with `admin` and `promises:write`, and viewer or approver sessions get `403 insufficient_role`. Candidate decisions are attributed to `user:<id>` in the audit log. Errors are `application/problem+json` with a stable `code`. Mutating routes accept `Idempotency-Key`. Changing an existing visibility setting requires an administrator session.
 
 | Route | Behavior |
 | --- | --- |
@@ -453,21 +454,18 @@ Configure `DIVINA_GITHUB_OIDC_AUDIENCE` and `DIVINA_GITHUB_OIDC_MAPPINGS` to ena
 
 ## Token management
 
-Used by the web app's Settings > Tokens screen. Routes are under `/v1/orgs/{org}/tokens` and require a bearer token with the `admin` scope. The org comes from the token; the slug in the path must match it. Responses are `Cache-Control: no-store`.
-
-Design section 1.4 lists these routes as "session, admin". An admin API token authenticates these routes today. The web app seals it in its interim session cookie. [Web sign-in](../web/README.md#sign-in-is-interim)
+Used by the web app's Settings > Tokens screen. Routes are under `/v1/orgs/{org}/tokens` and require a [human session](#human-sessions) with the `admin` role, as design section 1.4 says ("session, admin"). An API token, even one with `admin`, gets `403 human_required`. The org comes from the session; the slug in the path must match it. Responses are `Cache-Control: no-store`.
 
 | Route | Behavior |
 | --- | --- |
 | `GET /v1/orgs/{org}/tokens` | `{ items }`, newest first (at most 500): `id`, `name`, `kind`, `prefix`, `scopes`, `projects` (slugs, or `null` for every project), `createdAt`, `expiresAt`, `lastUsedAt`, `revokedAt`, `status` (`active`, `expired`, `revoked`). Never the secret or the hash. |
 | `POST /v1/orgs/{org}/tokens` | Body `{ name, kind: agent\|ci\|service, scopes, project?, expiresInDays? }` (default 30, 1 to 365; tokens always expire). Returns `201 { token, item }`. **`token` is the secret and appears only in this response.** Only the SHA-256 hash is stored, as for bootstrap tokens. Accepts `Idempotency-Key`: replaying a key answers `409 already_created` and never the secret; the same key with a different body answers `422`. |
-| `DELETE /v1/orgs/{org}/tokens/{id}` | Revokes the token (idempotent) and returns `{ item }`. A token cannot revoke itself (`409 self_revoke`), so a lone admin token cannot lock the org out. |
+| `DELETE /v1/orgs/{org}/tokens/{id}` | Revokes the token (idempotent) and returns `{ item }`. Revoking a token also ends any session that was signed in with it. |
 
 Rules:
 
-- **No escalation.** A token can only mint tokens whose scopes are a subset of its own (`403 scope_escalation`).
-- **Project-restricted admins** can only create tokens restricted to their own projects, and only list or revoke tokens restricted to those projects.
-- **Audit.** Migration `0050` records `created_by_token` and `revoked_by_token` on `api_tokens`. Creation and revocation also log the event and actor and target token IDs. Create and revoke operations append hash-chained `audit_events`.
+- **Who may mint.** Only an administrator's session. It can grant any scope and any project (or none), so the administrator role is the trust boundary. Tokens can no longer mint tokens, which also removes the old scope-escalation path.
+- **Audit.** Creation and revocation log the event and the `user:<id>` actor and append hash-chained `audit_events` with actor kind `user`. `created_by_token` and `revoked_by_token` (migration `0050`) are null for tokens managed by a person.
 - **`lastUsedAt`** can be `null` before first use. Successful requests update it at most once per five minutes when the runtime has the current grants.
 - Migration `0051` adds `token_idempotency` with the same RLS policy as the other tenant tables.
 
@@ -478,6 +476,40 @@ grant select, insert on token_idempotency to divina_app;
 grant insert on api_tokens to divina_app;
 grant update (revoked_at, revoked_by_token) on api_tokens to divina_app;
 ```
+
+## Human sessions
+
+F-05: operator writes belong to people, not API tokens. A human session is a row in `approval_sessions` (`dvs_<org-uuid>.<secret>` bearer, only the SHA-256 stored) joined to the person's `memberships` role. The role comes from the membership at each request, so demoting a member takes effect immediately.
+
+| Route | Credential | Behavior |
+| --- | --- | --- |
+| `POST /v1/orgs/{org}/auth/token-signin` | Interim: an organization-wide API token with `admin` | `201 { session, id, expiresAt, user: { id, role }, source }`. `session` is shown once. Lifetime 8 hours by default, never past the token's own expiry. The token is verified, then exchanged: it is not stored in the session. Project-restricted, expired and revoked tokens, and tokens without `admin`, are refused (`403`/`401`). |
+| `GET /v1/orgs/{org}/auth/session` | Session | The current session: `id`, `userId`, `role`, `source`, `createdAt`, `rotatedAt`, `expiresAt`. |
+| `POST /v1/orgs/{org}/auth/session/rotate` | Session | Replaces the secret in place and returns the new one. The old secret stops working at once. The expiry does not move, so rotation cannot extend a session. |
+| `POST /v1/orgs/{org}/auth/logout` | Session | Revokes the session. |
+| `GET /v1/orgs/{org}/sessions` | Session, `admin` | Active sessions in the org (no secrets). |
+| `DELETE /v1/orgs/{org}/sessions/{id}` | Session, `admin` | Revokes a session (`404` if it is not active). |
+
+What needs a session (and refuses every token with `403 human_required`):
+
+| Operator write | Role |
+| --- | --- |
+| `POST` and `PUT /promises` | `admin`, `editor` |
+| Sources, extraction, candidate edit, confirm and reject | `admin`, `editor` |
+| `PUT /promises/{id}/anchors` | `admin`, `editor` (a `sync:write` token also works: machine path) |
+| `POST /accounts/import` | `admin` |
+| Token management and session listing and revocation | `admin` |
+| Approval decisions, routing, audit export | as before: approver or admin, admin |
+
+A role that is not allowed gets `403 insufficient_role` (or `admin_required` on the older admin-only routes). A session may read promises (`promises:read` routes, for the web catalogue) but never satisfies a machine scope: findings, sync import, impact and approval requests answer a session with `403 token_required`. Machine routes keep working with tokens exactly as before.
+
+Sessions end by expiry, logout, revocation, or because the token that created them was revoked or expired. Issuing, rotating and revoking write `session.issued`, `session.rotated` and `session.revoked` to the hash-chained audit log. The runtime database role cannot create users, memberships or sessions directly: sign-in goes through the owner-run function `issue_token_session`, which re-checks the token, and the runtime may only rotate a secret and set `revoked_at`.
+
+Sign-in has its own rate limiter, counted per attempt, successful or not: 10 per five minutes per remote address and 60 per five minutes per organization slug (`DIVINA_SIGNIN_PER_ADDRESS`, `DIVINA_SIGNIN_PER_ORG`). When the web app calls the API, the address is the web host's unless it forwards `X-Forwarded-For` and `DIVINA_TRUST_PROXY` names it, so raise the per-address limit or set the proxy trust for that deployment. `DIVINA_SESSION_TTL_SECONDS` (60 to 86400) sets the lifetime.
+
+### Identity providers
+
+`src/identity.ts` defines `IdentityProvider`: it turns what the user presents into a `VerifiedIdentity` (org, subject, role, source). Token sign-in is the only provider implemented. Provider settings for OIDC are read from env and validated at start-up, with no provider named in code: `DIVINA_OIDC_ISSUER` (https), `DIVINA_OIDC_CLIENT_ID`, `DIVINA_OIDC_REDIRECT_URI`, `DIVINA_OIDC_SCOPES` (default `openid email profile`) and `DIVINA_OIDC_ROLE_CLAIM` (default `divina_role`). **The authorization-code flow, token validation and user provisioning are not implemented**, so setting them does not enable SSO. Set `DIVINA_TOKEN_SIGNIN=false` to turn the interim token sign-in off once a provider exists.
 
 ## Connectors
 

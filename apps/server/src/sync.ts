@@ -4,7 +4,7 @@ import { setAuditActor } from "./audit.js";
 import { createApproval } from "./approval-request.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { PoolClient } from "pg";
-import { sha256, type Scope, type Token } from "./auth.js";
+import { sha256, type Access, type Scope, type Token } from "./auth.js";
 import { renderSection } from "./markdown.js";
 import { invalid, Problem } from "./problem.js";
 import { getPromise, listPromises } from "./promises.js";
@@ -27,6 +27,7 @@ type RouteParams = { org: string; project: string; id?: string };
 type WithProject = <T>(
   request: FastifyRequest<{ Params: RouteParams }>, scopes: readonly (Scope | readonly Scope[])[],
   work: (client: PoolClient, token: Token, project: string) => Promise<T>,
+  readOnly?: boolean, access?: Access,
 ) => Promise<T>;
 
 function canonical(value: unknown): string {
@@ -278,7 +279,7 @@ async function addAnchorRevision(
   client: PoolClient, token: Token, project: string, anchor: AnchorRow, anchors: Anchors | undefined, provenance: Provenance,
 ): Promise<number> {
   const revision = anchor.rev + 1;
-  const actor = `token:${token.id}`;
+  const actor = token.actor;
   const confirmed = anchors?.confirmed ?? false;
   const confirmedBy = confirmed ? provenance.confirmedBy ?? actor : null;
   const repoSha = provenance.repoSha ?? null;
@@ -300,7 +301,7 @@ async function auditConfirmation(client: PoolClient, token: Token, promise: stri
     with event as (
       select $1::uuid as org_id, nextval('audit_events_seq_seq') as seq,
         date_trunc('milliseconds', statement_timestamp()) as at,
-        'token'::text as actor_kind, $2::text as actor_id, 'anchors.confirmed'::text as action,
+        $5::text as actor_kind, $2::text as actor_id, 'anchors.confirmed'::text as action,
         'promise'::text as subject_kind, $3::text as subject_id, $4::jsonb as data
     ), previous as (
       select (select hash from audit_events where org_id = $1 order by seq desc limit 1) as hash
@@ -311,7 +312,7 @@ async function auditConfirmation(client: PoolClient, token: Token, promise: stri
       convert_to((to_jsonb(event) || jsonb_build_object(
         'at', to_char(event.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
       ))::text, 'UTF8'), 'sha256')
-    from event cross join previous`, [token.org_id, token.id, promise, data]);
+    from event cross join previous`, [token.org_id, token.id, promise, data, token.actor.split(":")[0]]);
 }
 
 function repoEdits(repo: PromiseRecord, server: HostedPromise, base?: Record<Field, string>): FieldChanges {
@@ -335,7 +336,7 @@ async function recordConflict(
       and kind = 'repo_edit' and status = 'pending' and expires_at > statement_timestamp()
       and proposed_change = $5 and requested_by = $6 and finding_is_visible(org_id, finding_id, $2)
       order by requested_at limit 1`,
-  [token.org_id, project, promise, record.meta.rev, proposedChange, `token:${token.id}`]);
+  [token.org_id, project, promise, record.meta.rev, proposedChange, token.actor]);
   if (existing) return existing.id;
   return createApproval(client, token, project, promise, record, {
     kind: "repo_edit", findingId: null, prUrl: null, proposedChange,
@@ -426,7 +427,9 @@ export async function registerSyncRoutes(app: FastifyInstance, projectRoute: str
     return reply.header("cache-control", "no-store").header(baseHashHeader, body.baseHash).send(body);
   });
   app.put<{ Params: RouteParams }>(`${projectRoute}/promises/:id/anchors`, async (request, reply) => {
-    const result = await withProject(request, [["sync:write", "promises:write"]], (client, token, project) => {
+    // The CI/sync machine path keeps `sync:write`. An operator edit needs a human session (F-05).
+    const access: Access = { human: ["admin", "editor"], token: true };
+    const result = await withProject(request, ["sync:write"], (client, token, project) => {
       const id = request.params.id!;
       const revision = readAnchorPrecondition(request.headers["if-match"]);
       const body = readObject(request.body, ["anchors", "repoSha", "confirmedBy"]);
@@ -436,7 +439,7 @@ export async function registerSyncRoutes(app: FastifyInstance, projectRoute: str
             throw new Problem(404, "promise_not_found", "Active promise not found in this project");
           }
         });
-    });
+    }, undefined, access);
     return reply.header("cache-control", "no-store").header("etag", `"${result.revision}"`).send(result);
   });
 }

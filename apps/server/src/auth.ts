@@ -8,6 +8,13 @@ export const SCOPES = [
   "impact:read", "approvals:request", "sync:write",
 ] as const;
 export type Scope = (typeof SCOPES)[number];
+export type Role = "admin" | "editor" | "approver" | "viewer";
+/**
+ * Operator routes: a human session whose membership role is listed. API tokens get
+ * `403 human_required` unless `token` is set, in which case a token is also accepted and
+ * checked against the route's scopes as usual (the machine path, for example `sync:write`).
+ */
+export type Access = { readonly human: readonly Role[]; readonly token?: true };
 const uuid = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const bearer = new RegExp(`^Bearer (dvn_(${uuid})\\.(${uuid})\\.[A-Za-z0-9_-]{43})$`, "i");
 const dummyHash = Buffer.alloc(32);
@@ -21,6 +28,8 @@ export interface Token {
   id: string;
   scopes: Scope[];
   project_ids: string[] | null;
+  /** The audit and provenance identity: `token:<id>`, or `user:<id>` for a human session. */
+  actor: string;
 }
 
 export class TokenLimiter {
@@ -85,5 +94,8 @@ export async function authenticate(client: PoolClient, authorization?: string): 
   );
   const stored = row?.token_hash.length === 32 ? row.token_hash : dummyHash;
   if (!timingSafeEqual(sha256(secret!), stored) || !row?.usable) throw invalid;
-  return { id: row.id, org_id: row.org_id, scopes: row.scopes, project_ids: row.project_ids, useDue: row.useDue };
+  return {
+    id: row.id, org_id: row.org_id, scopes: row.scopes, project_ids: row.project_ids,
+    actor: `token:${row.id}`, useDue: row.useDue,
+  };
 }

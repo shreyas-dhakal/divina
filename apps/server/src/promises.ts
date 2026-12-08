@@ -144,7 +144,7 @@ export async function writePromise(
     }
   }
 
-  const actor = `token:${token.id}`;
+  const actor = token.actor;
   if (!create && token.project_ids !== null) await requireWriteAccessToSharedPromise(client, token, project, record.id);
   await setAuditActor(client, actor);
   if (create) await client.query("select pg_advisory_xact_lock(184303, hashtext($1))", [project]);

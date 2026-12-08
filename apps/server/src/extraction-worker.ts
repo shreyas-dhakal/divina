@@ -328,7 +328,9 @@ export class ExtractionWorker {
                 or exists (select from api_tokens t where t.org_id = s.org_id
                   and 'token:' || t.id = i.requested_by and t.revoked_at is null and t.expires_at > statement_timestamp()
                   and (t.project_ids is null or s.project_id = any(t.project_ids))
-                  and t.scopes @> array['admin', 'promises:write']))`, [claim.org, claim.importId, claim.sourceId]);
+                  and t.scopes @> array['admin', 'promises:write'])
+                or exists (select from memberships m where m.org_id = s.org_id
+                  and 'user:' || m.user_id = i.requested_by and m.role in ('admin', 'editor')))`, [claim.org, claim.importId, claim.sourceId]);
         return row;
       });
       if (!source || (claim.contentSha256 && !source.sha256.equals(claim.contentSha256))) {

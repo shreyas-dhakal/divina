@@ -12,7 +12,7 @@ Reproductions live in `docs/security/probes/` (`.txt` so the test runner does no
 | F-02 | Medium | Audit actor can be forged through `confirmedBy`, plus CSV formula injection in the audit export | Reported |
 | F-03 | Medium | "Counts-only" impact leaks the exact distribution of contract terms through `proposed` values; no small-count floor | Reported |
 | F-04 | Medium | Rate limiting only applies after a successful token lookup; unauthenticated floods are unlimited and cost DB round trips | Reported |
-| F-05 | Medium | Scope model diverges from design 7.5: tokens can edit promises (`admin` + `promises:write`) and import accounts (`admin`) | Operator exception remains. Direct shared-promise revisions require access to every linked project. |
+| F-05 | Medium | Scope model diverges from design 7.5: tokens can edit promises (`admin` + `promises:write`) and import accounts (`admin`) | **Fixed**: operator writes need a human session; see F-05 below |
 | F-06 | Medium | A holder of the owner role can rewrite audit history and re-chain it undetected (no external anchor or keyed MAC) | Optional external HMAC checkpoints protect the recorded prefix. |
 | F-07 | Low | A project-restricted token can probe promise slugs of sibling projects via `409 promise_exists` | Reported |
 | F-08 | Low | The deployed runtime role has full DML on every table (including `api_tokens`, `approval_sessions`, `users`); tests never exercise this | Reported |
@@ -34,15 +34,15 @@ No critical findings. I found no cross-tenant read or write path (section "Check
 | `GET …/promises` | `promises:read` | `promises:read` | `promises:read` | none |
 | `GET …/promises/:id` | `promises:read` | `promises:read` | `promises:read` | none |
 | `GET …/export` | `promises:read` | `promises:read` | `promises:read` | none (it also writes a base snapshot, F-10) |
-| `POST …/promises` | `admin` **and** `promises:write` | "edit promises: session only" | no single scope passes | **F-05** |
-| `PUT …/promises/:id` | `admin` **and** `promises:write` | session only | no single scope passes | **F-05** |
+| `POST …/promises` | human session, `admin` or `editor` | "edit promises: session only" | no token passes (`403 human_required`) | none (F-05 fixed) |
+| `PUT …/promises/:id` | human session, `admin` or `editor` | session only | no token passes | none (F-05 fixed) |
 | `POST …/sync/import` | `sync:write` | `sync:write` | `sync:write` | none |
-| `PUT …/promises/:id/anchors` | `sync:write` **or** `promises:write` | `sync:write` | `sync:write`, `promises:write` | `promises:write` alone may replace anchors (F-05) |
+| `PUT …/promises/:id/anchors` | `sync:write` token, **or** human session `admin`/`editor` | `sync:write` | `sync:write` | none (F-05 fixed: `promises:write` alone no longer passes) |
 | `POST …/findings` | `findings:write` (impact in the body also needs `impact:read`) | `findings:write` | `findings:write` | none |
 | `GET …/findings`, `GET …/findings/:id` | `findings:read` | `findings:read` | `findings:read` | none |
 | `GET …/impact` (project) | `impact:read` | `impact:read` | `impact:read` | none |
 | `GET/POST /v1/orgs/:org/impact` | `impact:read` and an org-wide token | `impact:read` | `impact:read` | none |
-| `POST /v1/orgs/:org/accounts/import` | `admin` and an org-wide token | "importer", not a token | `admin` | **F-05** |
+| `POST /v1/orgs/:org/accounts/import` | human session, `admin` | "importer", not a token | no token passes | none (F-05 fixed) |
 | `POST /v1/orgs/:org/approvals` | `approvals:request` | `approvals:request` | `approvals:request` | none |
 | `GET /v1/orgs/:org/approvals/:id` | token: `approvals:request`, restricted to the token's projects; session: admin, or the routed approver | status via `approvals:request` | `approvals:request` | none |
 | `POST …/approvals/:id/withdraw` | `approvals:request`, requester token only | `approvals:request` | `approvals:request` | none |
@@ -93,12 +93,20 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-05 (Medium): tokens can do things design 7.5 reserves for human sessions
 
-- Status: Documented the M1 operator exception in design 7.5. Removing it is deferred until the web session flow supports operator writes. Commit `0887f83` and `apps/server/test/approvals.test.ts` cover the existing human-session boundary.
+- Status: **Fixed.** Operator writes now require a server-side human session with the right role, and API tokens keep machine routes only. The original table and reproduction below describe the code before this change; the measured matrix above was re-stated for the changed routes but not re-measured with the single-scope probe, so the "Measured" column for them records what the new automated tests assert (`apps/server/test/sessions.test.ts`), not a re-run of `security-matrix.test.ts.txt`.
+- What changed:
+  - `POST/PUT …/promises`, every import route (sources, extraction, candidate edit, confirm, reject), `PUT …/promises/:id/anchors` (a person), `POST /accounts/import` and token management (`/tokens`) answer an API token with `403 human_required`, even one holding `admin` and `promises:write`. Roles: `admin` or `editor` publish and review imports; `admin` imports accounts and manages tokens; `viewer` and `approver` get `403 insufficient_role`. The `sync:write` token path for anchors stays, as in design 7.5; `promises:write` alone no longer replaces anchors.
+  - Sessions: server-side rows (`approval_sessions`, migration `0080`) with a SHA-256-stored `dvs_` bearer, an 8-hour absolute expiry, in-place secret rotation (the old secret dies, the expiry does not move), logout, administrator listing and revocation, and automatic end when the token that signed in is revoked or expires. Role is read from `memberships` on every request. Issue, rotate and revoke append `session.*` events to the audit chain.
+  - Interim token sign-in (`POST …/auth/token-signin`) exchanges an organization-wide `admin` token for a session through an owner-run SQL function; the runtime role has no grant to create users, memberships or sessions and may only rotate a secret and set `revoked_at`.
+  - A dedicated sign-in limiter (10 attempts per five minutes per address, 60 per organization slug, every attempt counted) sits in front of the general limits. The web app has its own (8 per five minutes per client) plus a login-form CSRF token (HMAC of an httpOnly `SameSite=Strict` nonce cookie) checked before the pasted token is read.
+  - `src/identity.ts` defines the `IdentityProvider` seam and reads OIDC settings (`DIVINA_OIDC_*`) from env, validated at start-up, with no provider named in code.
+- Verified by automated tests against real PostgreSQL: token refusal on every operator route and role gating (`sessions.test.ts`, `imports.test.ts`, `tokens.test.ts`, `sync.test.ts`); session lifecycle, rotation, expiry, logout, revocation and issuer-token revocation; the sign-in limiter; the runtime role's lack of identity-creating grants; audit events for session changes and for promise writes attributed to `user:`. Web: sealed cookie and rotation, login CSRF, limiter and the login action (mocked server). End to end on a real stack: `node apps/web/scripts/e2e.mjs` (token refused, session publishes, nonce cookie rendered, logout revokes) and `node e2e/run.mjs` (102 checks, with publish and account import through a session).
+- Not done: the OIDC authorization-code flow and user provisioning (configuration is parsed but SSO does not exist, so people still sign in with an admin token); web UI for session administration and for the other operator writes; a limiter shared across web or API processes (both are per process, as the existing limits are); idle timeout (sessions have an absolute expiry only); and project restriction for people (sessions are organization-wide, so a person with the `editor` role can write to every project in the organization).
+- Original finding:
 
 - Where: `server.ts:208,222` (`admin` + `promises:write` create and edit promises, including `severity: block` and `enforce: true`, with `origin: api`, no approval); `accounts.ts:148` (`admin` imports account PII); `sync.ts:373` (`promises:write` alone may replace anchors).
 - Design 7.5: "Anything with a human decision (decide, edit promises, sources, tokens): session only, never a token". The README documents these as M1 "admin publish", so this is a documented divergence, not an accident, but the design table and the code now disagree and a leaked `admin` token is a full-write credential for a project.
-- At the time of review, `dvn_` bearers on human routes received `403 human_required` (matrix above and `approvals.test.ts`). The shared-promise regression test provisions the second project link through its database fixture. It checks that the direct revision is denied to a token scoped to only one linked project, a project-local anchor edit leaves the sibling's representation intact, and an org-wide operator can revise the shared record.
-- Fix: either update design 7.5 to record `admin`/`promises:write` as M1-only operator scopes, or gate them behind a feature flag and plan their removal when the web app exists.
+- Not found: any route that mints tokens or decides approvals with a token. `dvn_` bearers on human routes get `403 human_required` (matrix above and `approvals.test.ts`). The shared-promise regression test provisions the second project link through its database fixture and checks that a direct revision by a token scoped to one linked project is denied, a project-local anchor edit leaves the sibling's representation intact, and an org-wide operator can revise the shared record.
 
 ### F-06 (Medium): owner-role history rewrite is undetectable
 

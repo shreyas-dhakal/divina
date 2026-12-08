@@ -103,8 +103,11 @@ function readConfig(input: unknown, type: string): unknown {
   return input;
 }
 
-export function registerConnectorRoutes(app: FastifyInstance, base: string, withProject: WithProject, sync: SyncServices,
+export function registerConnectorRoutes(app: FastifyInstance, base: string, withProjectBase: WithProject, sync: SyncServices,
   options: ConnectorRouteOptions = {}): void {
+  // Connectors hold credentials, so they are operator routes: an admin session, or (for automation) an admin token.
+  const withProject: WithProject = (request, scopes, work, readOnly) =>
+    withProjectBase(request, scopes, work, readOnly, { human: ["admin"], token: true });
   const route = `${base}/connectors`;
   type Params = { org: string; project: string; id?: string };
   const key = sync.encryptionKey;
@@ -138,7 +141,7 @@ export function registerConnectorRoutes(app: FastifyInstance, base: string, with
     }
     throw error;
   };
-  const actor = (client: PoolClient, token: { id: string }) => setAuditActor(client, `token:${token.id}`);
+  const actor = (client: PoolClient, token: { actor: string }) => setAuditActor(client, token.actor);
 
   app.get<{ Params: Params }>(`${route}/connector-types`, async (request, reply) => {
     await withProject(request, ["admin"], async () => undefined);
@@ -164,7 +167,8 @@ export function registerConnectorRoutes(app: FastifyInstance, base: string, with
             `insert into connectors (id, org_id, project_id, connector_type, name, config, credentials_sealed, created_by)
              values ($1, $2, $3, $4, $5, $6::jsonb, $7, $8) returning ${columns}`,
             [connectorId, token.org_id, project, type, name, JSON.stringify(config),
-              sealCredentials(sealingKey, token.org_id, project, connectorId, credentials), token.id]);
+              sealCredentials(sealingKey, token.org_id, project, connectorId, credentials),
+              token.actor.startsWith("token:") ? token.id : null]);
           return view(row!);
         } catch (error) {
           return duplicate(error);

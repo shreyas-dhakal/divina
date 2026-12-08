@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { InjectOptions } from "fastify";
 import { Pool } from "pg";
+import { humanSession } from "./human.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootstrap, issueToken } from "../src/bootstrap.js";
 import { migrate } from "../src/migrate.js";
@@ -95,8 +96,8 @@ describe.skipIf(!databaseUrl)("findings and account impact with PostgreSQL", () 
     const other = await bootstrap(owner, "other", "web", [...scopes]);
     ({ orgId: acmeId, projectId, token: machine } = acme);
     ({ orgId: otherId, projectId: foreignProjectId, token: otherMachine } = other);
-    admin = await issueToken(owner, acmeId, null, ["admin"]);
-    otherAdmin = await issueToken(owner, otherId, null, ["admin"]);
+    admin = await humanSession(owner, acmeId, "admin");
+    otherAdmin = await humanSession(owner, otherId, "admin");
     orgMachine = await issueToken(owner, acmeId, null, [...scopes]);
     otherOrgMachine = await issueToken(owner, otherId, null, ["impact:read"]);
     writerOnly = await issueToken(owner, acmeId, projectId, ["findings:write"]);
