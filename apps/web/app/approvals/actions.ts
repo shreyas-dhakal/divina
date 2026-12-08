@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache"
 
 import { ApiError } from "@/lib/api"
 import { createReviewClient } from "@/lib/review/api"
-import { apiClient, clearApproverSession, humanClient, storeApproverSession } from "@/lib/review/server"
+import { apiClient, humanClient } from "@/lib/review/server"
 import { HUMAN_SESSION, parseDecisionForm, parseExceptionForm } from "@/lib/review/view"
 import { config, getSession } from "@/lib/server-session"
 import { csrfValid } from "@/lib/session"
@@ -30,29 +30,6 @@ function returnTo(form: FormData, fallback: string): string {
   return /^\/(?:findings|approvals)(?:\/[0-9a-f-]{36})?$/i.test(v) ? v : fallback
 }
 
-export async function saveApproverSession(form: FormData): Promise<void> {
-  const { cfg, session } = await checked(form)
-  const token = String(form.get("token") ?? "").trim()
-  if (!HUMAN_SESSION.test(token)) back("/approvals", "error", "That does not look like a human session (dvs_…).")
-  // Prove the token works before keeping it.
-  try {
-    await createReviewClient({
-      baseUrl: cfg.serverUrl, org: cfg.org, project: cfg.project, token,
-    }).listApprovals()
-  } catch (e) {
-    back("/approvals", "error", message(e))
-  }
-  await storeApproverSession(cfg, session, token)
-  revalidatePath("/approvals")
-  redirect("/approvals")
-}
-
-export async function clearApprover(form: FormData): Promise<void> {
-  const { cfg } = await checked(form)
-  await clearApproverSession(cfg)
-  redirect("/approvals")
-}
-
 export async function decide(form: FormData): Promise<void> {
   const { cfg, session } = await checked(form)
   const id = String(form.get("id") ?? "")
@@ -62,8 +39,7 @@ export async function decide(form: FormData): Promise<void> {
   if (kind !== "promise_change" && kind !== "exception" && kind !== "repo_edit") throw new Error("Invalid approval kind")
   const parsed = parseDecisionForm(form, kind)
   if (!parsed.ok) return back(path, "error", parsed.error)
-  const client = await humanClient(cfg, session)
-  if (!client) return back("/approvals", "error", "Add a human session first.")
+  const client = humanClient(cfg, session)
   try {
     await client.decide(id, parsed.input, String(form.get("key") ?? ""))
   } catch (e) {

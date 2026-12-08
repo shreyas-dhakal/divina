@@ -20,7 +20,7 @@ The Divina web app (Next.js, shadcn/ui base-nova). It is a client of the hosted 
 ### Findings and approvals: what to know
 
 - Findings reads and exception *requests* use the signed-in human session: the server lets a session read findings, and lets an `admin`, `editor` or `approver` session request an exception (recorded as `user:<id>`, so the requester can never decide it).
-- Listing, reading and deciding approvals, and the audit trail, are **human-session** endpoints on the server, so the signed-in session is used for them too. No separate credential needs pasting. A leftover pasted approver session, if one exists, is only a fallback.
+- Listing, reading and deciding approvals, and the audit trail, are **human-session** endpoints on the server, so the signed-in session is used for them. Nothing else needs pasting.
 - Decisions: approve (needs a source citation), reject, grant an exception (needs an expiry up to 365 days ahead), and request changes. The server records requests for changes as rejections whose reason begins `Changes requested:`. Every decision needs a reason. Repository edits support approval and rejection. A requester cannot decide their own request and the server enforces routing, so a refusal is shown as the server's message.
 - Decisions send an `Idempotency-Key`, so resubmitting the same form replays instead of voting twice.
 - The audit view shows the latest 200 events. "Chain verified" is the server's own check and cannot detect a rewrite by the database owner ([F-06](../../docs/security/server-review.md#f-06-medium-owner-role-history-rewrite-is-undetectable)).

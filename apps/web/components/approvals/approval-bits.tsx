@@ -179,19 +179,6 @@ export function ExceptionRequestForm({
   )
 }
 
-export function ApproverSessionForm({ csrf, action }: { csrf: string; action: (form: FormData) => Promise<void> }) {
-  return (
-    <form action={action} className="space-y-2" aria-label="Human session">
-      <input type="hidden" name="csrf" value={csrf} />
-      <label className="block text-sm">
-        <span className="mb-1 block font-medium">Human session token</span>
-        <input name="token" type="password" autoComplete="off" required placeholder="dvs_…" className={field + " max-w-lg font-mono"} />
-      </label>
-      <Button type="submit" variant="secondary">Use this session</Button>
-    </form>
-  )
-}
-
 export function AuditTable({ events }: { events: AuditEvent[] }) {
   if (events.length === 0) return <p className="text-sm text-muted-foreground">No audit events.</p>
   return (

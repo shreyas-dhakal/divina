@@ -23,14 +23,7 @@ export default async function ApprovalDetail({
   if (!UUID.test(id)) notFound()
   const ctx = await context()
   if (ctx.state === "problem") return <ProblemCard problem={ctx.problem} />
-  const client = await humanClient(ctx.cfg, ctx.session)
-  if (!client) {
-    return (
-      <ProblemCard problem={{ title: "A human session is needed", detail: "Approvals are read and decided with a human session, not an API token." }}>
-        <Link href="/approvals" className="text-sm underline underline-offset-4">Add one on the approvals page</Link>
-      </ProblemCard>
-    )
-  }
+  const client = humanClient(ctx.cfg, ctx.session)
   const result = await load("Cannot load this approval", () => client.getApproval(id), { human: true })
   if (result.state === "not-found") notFound()
   if (result.state === "problem") return <ProblemCard problem={result.problem} />

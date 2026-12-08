@@ -18,9 +18,9 @@ vi.mock("@/lib/review/server", async () => {
     ...(real ?? {}),
     context: async () => state.problem
       ? { state: "problem", problem: state.problem }
-      : { state: "ready", cfg: { org: "acme", project: "web", serverUrl: "http://s", cookieSecure: false, sessionSecret: "x".repeat(32), mode: "server" }, session: { token: "dvn_x", csrf: "csrf-1", admin: true, exp: Date.now() + 1e6 } },
+      : { state: "ready", cfg: { org: "acme", project: "web", serverUrl: "http://s", cookieSecure: false, sessionSecret: "x".repeat(32), mode: "server" }, session: { bearer: "dvs_x", sid: "s", csrf: "csrf-1", admin: true, issuedAt: Date.now(), exp: Date.now() + 1e6 } },
     apiClient: () => state.api,
-    humanClient: async () => state.human,
+    humanClient: () => state.human,
     load: async (title: string, fn: () => Promise<unknown>) => {
       try {
         return { state: "ok", data: await fn() }
@@ -98,13 +98,6 @@ describe("findings routes", () => {
 })
 
 describe("approvals routes", () => {
-  it("asks for a human session when there is none", async () => {
-    const { default: Page } = await import("../app/approvals/page")
-    const out = await render(Page({ searchParams: Promise.resolve({ error: "bad token" }) }))
-    expect(out).toContain("A human session is needed")
-    expect(out).toContain('name="token"')
-    expect(out).toContain("bad token")
-  })
   it("lists approvals of every kind with exception state", async () => {
     const listApprovals = vi.fn(async () => ({
       items: [

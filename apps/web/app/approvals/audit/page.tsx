@@ -13,14 +13,7 @@ const SHOWN = 200
 export default async function AuditPage() {
   const ctx = await context()
   if (ctx.state === "problem") return <ProblemCard problem={ctx.problem} />
-  const client = await humanClient(ctx.cfg, ctx.session)
-  if (!client) {
-    return (
-      <ProblemCard problem={{ title: "A human session is needed", detail: "The audit trail is for administrator sessions, not API tokens." }}>
-        <Link href="/approvals" className="text-sm underline underline-offset-4">Add one on the approvals page</Link>
-      </ProblemCard>
-    )
-  }
+  const client = humanClient(ctx.cfg, ctx.session)
   const [audit, chain] = await Promise.all([
     load("Cannot load the audit trail", () => client.listAudit(SHOWN), { human: true }),
     load("Cannot verify the audit chain", () => client.verifyAudit(), { human: true }),
