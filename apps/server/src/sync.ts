@@ -8,6 +8,7 @@ import { sha256, type Scope, type Token } from "./auth.js";
 import { renderSection } from "./markdown.js";
 import { invalid, Problem } from "./problem.js";
 import { getPromise, listPromises } from "./promises.js";
+import { canReadPromiseSlugs } from "./source-visibility.js";
 import { readRecord, rejectLongWhitespace } from "./validation.js";
 
 export const baseHashHeader = "x-divina-base-hash";
@@ -112,15 +113,18 @@ async function readBase(client: PoolClient, token: Token, project: string, baseH
     left join sync_baseline_entries e using (org_id, project_id, entry_hash)
     where b.org_id = $1 and b.project_id = $2 and b.base_hash = $3`,
     [token.org_id, project, baseHash]);
-  if (rows.length) return rows.flatMap(({ promise_id, rev, fields }) =>
-    promise_id === null ? [] : [[promise_id, { rev, fields }]]);
+  if (rows.length) {
+    const snapshot: Snapshot = rows.flatMap(({ promise_id, rev, fields }) =>
+      promise_id === null ? [] : [[promise_id, { rev, fields }]]);
+    return await canReadPromiseSlugs(client, project, snapshot.map(([id]) => id)) ? snapshot : undefined;
+  }
   // A baseline written to the replay ledger by a server older than migration 0080.
   const { rows: [legacy] } = await client.query<{ response: Snapshot }>(`
     select response from idempotency_keys where org_id = $1 and project_id = $2
     and key = $3 and key like ' sync-base:%' and jsonb_typeof(response) = 'array'
     order by created_at limit 1`,
     [token.org_id, project, ` sync-base:${baseHash}`]);
-  return legacy?.response;
+  if (legacy && await canReadPromiseSlugs(client, project, legacy.response.map(([id]) => id))) return legacy.response;
 }
 
 function changedSince(base: Map<string, Snapshot[number][1]>, current: Snapshot): string[] {
@@ -204,6 +208,7 @@ function readImport(input: unknown, rawMarkdown: boolean, header: unknown) {
 
 async function idempotent<T>(
   client: PoolClient, token: Token, project: string, key: unknown, request: unknown, work: () => Promise<T>,
+  authorizeReplay: (response: T) => Promise<void>,
 ): Promise<T> {
   if (key === undefined) return work();
   if (typeof key !== "string" || !/^[!-~]{1,128}$/.test(key)) {
@@ -221,6 +226,7 @@ async function idempotent<T>(
     if (!previous?.request_hash.equals(digest)) {
       throw new Problem(409, "idempotency_conflict", "Idempotency-Key was used with a different request");
     }
+    await authorizeReplay(previous.response);
     return previous.response;
   }
   const result = await work();
@@ -244,7 +250,7 @@ async function activeAnchors(client: PoolClient, project: string, ids: string[])
       where org_id = p.org_id and promise_id = p.id and project_id = $1
       order by rev desc limit 1
     ) a on true
-    where p.status = 'active' and p.slug = any($2::text[])`, [project, ids]);
+    where p.status = 'active' and p.slug = any($2::text[]) and promise_is_visible(p.org_id, p.id, $1)`, [project, ids]);
   return rows;
 }
 
@@ -260,6 +266,7 @@ async function lockAnchors(client: PoolClient, project: string, ids: string[]): 
   const { rows } = await client.query<{ slug: string }>(`
     select p.slug from promises p
     where p.status = 'active' and p.slug = any($2::text[])
+    and promise_is_visible(p.org_id, p.id, $1)
     and exists (select from promise_anchors a where a.org_id = p.org_id and a.promise_id = p.id and a.project_id = $1)
     order by p.slug collate "C" for no key update`, [project, ids]);
   return new Map((await activeAnchors(client, project, rows.map(({ slug }) => slug))).map((row) => [row.slug, row]));
@@ -326,7 +333,8 @@ async function recordConflict(
   const { rows: [existing] } = await client.query<{ id: string }>(`
     select id from approvals where org_id = $1 and project_id = $2 and promise_id = $3 and promise_rev = $4
       and kind = 'repo_edit' and status = 'pending' and expires_at > statement_timestamp()
-      and proposed_change = $5 and requested_by = $6 order by requested_at limit 1`,
+      and proposed_change = $5 and requested_by = $6 and finding_is_visible(org_id, finding_id, $2)
+      order by requested_at limit 1`,
   [token.org_id, project, promise, record.meta.rev, proposedChange, `token:${token.id}`]);
   if (existing) return existing.id;
   return createApproval(client, token, project, promise, record, {
@@ -405,7 +413,15 @@ export async function registerSyncRoutes(app: FastifyInstance, projectRoute: str
       const rawMarkdown = request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() === "text/markdown";
       const input = readImport(request.body, rawMarkdown, request.headers[baseHashHeader]);
       return idempotent(client, token, project, request.headers["idempotency-key"], ["sync/import", input],
-        () => importPromises(client, token, project, input));
+        () => importPromises(client, token, project, input), async (response) => {
+          if (!await readBase(client, token, project, response.baseHash) ||
+            !await canReadPromiseSlugs(client, project, [
+              ...response.changedOnServer,
+              ...response.items.filter(({ status }) => status !== "unknown").map(({ id }) => id),
+            ])) {
+            throw new Problem(404, "sync_result_not_found", "Sync result not found in this project");
+          }
+        });
     });
     return reply.header("cache-control", "no-store").header(baseHashHeader, body.baseHash).send(body);
   });
@@ -415,7 +431,11 @@ export async function registerSyncRoutes(app: FastifyInstance, projectRoute: str
       const revision = readAnchorPrecondition(request.headers["if-match"]);
       const body = readObject(request.body, ["anchors", "repoSha", "confirmedBy"]);
       return idempotent(client, token, project, request.headers["idempotency-key"], ["promises/anchors", id, revision, body],
-        () => replaceAnchors(client, token, project, id, revision, body));
+        () => replaceAnchors(client, token, project, id, revision, body), async () => {
+          if (!await canReadPromiseSlugs(client, project, [id])) {
+            throw new Problem(404, "promise_not_found", "Active promise not found in this project");
+          }
+        });
     });
     return reply.header("cache-control", "no-store").header("etag", `"${result.revision}"`).send(result);
   });

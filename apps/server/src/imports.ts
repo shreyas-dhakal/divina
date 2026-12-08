@@ -1,18 +1,20 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   AnthropicModelClient, extractCandidates, RestrictedDocumentError, type ModelClient, type SourceKind,
 } from "@getdivina/importers";
 import type { PromiseRecord } from "@getdivina/spec";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { PoolClient, Pool } from "pg";
-import { setAuditActor } from "./audit.js";
-import { sha256, type Scope, type Token } from "./auth.js";
+import { authenticateHuman, requireAdmin, setAuditActor } from "./audit.js";
+import { sha256, type Scope, type Token, type TokenLimiter } from "./auth.js";
 import { ConnectorError, type ConnectorDocument } from "./connectors/types.js";
 import { setTenant, transaction } from "./db.js";
 import { fetchPublicDocument, FetchBlocked, type FetchPolicy } from "./fetch-source.js";
 import { invalid, Problem } from "./problem.js";
 import { getPromise, writePromise } from "./promises.js";
-import { readRecord } from "./validation.js";
+import { readVisibility, setSourceReader } from "./source-visibility.js";
+import { PROJECT_SLUG, readRecord } from "./validation.js";
 
 const projectRoute = "/v1/orgs/:org/projects/:project";
 // Sources, imports and candidates carry document text (possibly contract quotes): admin only, never a read-only agent token.
@@ -152,10 +154,24 @@ function onlyKeys(body: unknown, allowed: readonly string[], what: string): Reco
   return body as Record<string, unknown>;
 }
 
-interface SourceInput { title: string; kind: SourceKind; sensitivity: Sensitivity; text?: string; url?: string }
+type Visibility = ReturnType<typeof readVisibility>;
+interface SourceInput {
+  title: string; kind: SourceKind; sensitivity: Sensitivity; text?: string; url?: string; visibility?: Visibility;
+}
+
+async function validateAudience(db: PoolClient, org: string, visibility: Visibility) {
+  if (visibility.mode !== "restricted") return;
+  const groups = visibility.groupIds ?? [];
+  const tokens = visibility.tokenIds ?? [];
+  const { rows: [audience] } = await db.query<{ valid: boolean }>(`
+    select (select count(*) from groups where org_id = $1 and id = any($2::uuid[])) = cardinality($2::uuid[])
+      and (select count(*) from api_tokens where org_id = $1 and id = any($3::uuid[])) = cardinality($3::uuid[]) as valid`,
+    [org, groups, tokens]);
+  if (!audience?.valid) invalid("Visibility groupIds and tokenIds must belong to the organization");
+}
 
 function readSource(body: unknown, limits: ImportLimits): SourceInput {
-  const b = onlyKeys(body, ["title", "kind", "sensitivity", "text", "url"], "body");
+  const b = onlyKeys(body, ["title", "kind", "sensitivity", "text", "url", "visibility"], "body");
   if (typeof b.title !== "string" || !b.title.trim() || b.title.length > 200 || !noControl(b.title)) {
     invalid("title must be a string of 1 to 200 characters");
   }
@@ -177,6 +193,7 @@ function readSource(body: unknown, limits: ImportLimits): SourceInput {
   }
   return {
     title: b.title.trim(), kind: b.kind as SourceKind, sensitivity: sensitivity as Sensitivity,
+    ...(b.visibility !== undefined ? { visibility: readVisibility(b.visibility) } : {}),
     ...(b.text !== undefined ? { text: b.text as string } : { url: b.url as string }),
   };
 }
@@ -190,9 +207,10 @@ const legacyKind = (kind: SourceKind) => (kind === "terms" || kind === "contract
 interface SourceRow {
   id: string; title: string; import_kind: SourceKind; sensitivity: Sensitivity; uri: string | null;
   sha256: Buffer; version: number; bytes: number; created_at: Date; updated_at: Date;
+  visibility: Visibility;
 }
 const sourceCols = (a = "") =>
-  ["id", "title", "import_kind", "sensitivity", "uri", "sha256", "version", "created_at", "updated_at"].map((c) => `${a}${c}`)
+  ["id", "title", "import_kind", "sensitivity", "uri", "sha256", "version", "created_at", "updated_at", "visibility"].map((c) => `${a}${c}`)
     .concat(`octet_length(${a}body) as bytes`).join(", ");
 const sourceColumns = sourceCols();
 
@@ -200,6 +218,7 @@ function sourceBody(row: SourceRow, change?: string) {
   return {
     id: row.id, title: row.title, kind: row.import_kind, sensitivity: row.sensitivity, url: row.uri,
     sha256: hex(row.sha256), version: row.version, bytes: row.bytes,
+    visibility: row.visibility,
     createdAt: iso(row.created_at), updatedAt: iso(row.updated_at), ...(change ? { change } : {}),
   };
 }
@@ -265,7 +284,7 @@ export interface ConnectorImports {
 }
 
 export function registerImports(
-  app: FastifyInstance, pool: Pool, withProject: WithProject, options: ImportOptions = {},
+  app: FastifyInstance, pool: Pool, limiter: TokenLimiter, withProject: WithProject, options: ImportOptions = {},
 ): ConnectorImports {
   const limits = resolveLimits(options.limits);
   const extraction = options.extraction ?? (process.env.DIVINA_EXTRACTION === "on" ? "on" : "off");
@@ -353,23 +372,31 @@ export function registerImports(
       }
     }
     const digest = createHash("sha256").update(text!).digest();
-    const result = await withProject(request, SCOPES, (db, token, project) => idempotent(
-      db, token, project, key, JSON.stringify(["source", input.title, input.kind, input.sensitivity, digest.toString("hex")]),
-      async () => {
-        const { rows: [existing] } = await db.query<SourceRow>(
-          `select ${sourceColumns} from source_documents where org_id = $1 and project_id = $2 and title = $3
-             and connector_id is null for update`,
-          [token.org_id, project, input.title]);
+    const result = await withProject(request, SCOPES, async (db, token, project) => {
+      const { rows: [existing] } = await db.query<SourceRow & { visible: boolean }>(
+        `select ${sourceColumns}, source_is_visible(org_id, id, $2) as visible
+         from source_documents where org_id = $1 and project_id = $2 and title = $3
+           and connector_id is null for update`,
+        [token.org_id, project, input.title]);
+      if (existing && !existing.visible) throw sourceNotFound();
+      const fingerprint = ["source", input.title, input.kind, input.sensitivity, digest.toString("hex")];
+      if (input.visibility) fingerprint.push(JSON.stringify(input.visibility));
+      return idempotent(db, token, project, key, JSON.stringify(fingerprint), async () => {
         if (!existing) {
+          const visibility = input.visibility ?? { mode: "org-wide" };
+          await validateAudience(db, token.org_id, visibility);
           const { rows: [row] } = await db.query<SourceRow>(`
-            insert into source_documents (org_id, project_id, title, kind, import_kind, uri, sha256, sensitivity, body, created_by)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            insert into source_documents (org_id, project_id, title, kind, import_kind, uri, sha256, sensitivity, body, created_by, visibility)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             returning ${sourceColumns}`,
-            [token.org_id, project, input.title, legacyKind(input.kind), input.kind, uri, digest, input.sensitivity, text, actorOf(token)]);
+            [token.org_id, project, input.title, legacyKind(input.kind), input.kind, uri, digest, input.sensitivity, text, actorOf(token), visibility]);
           return { status: 201, body: sourceBody(row!, "created") };
         }
         if (existing.import_kind !== input.kind || existing.sensitivity !== input.sensitivity) {
           throw new Problem(409, "source_metadata_mismatch", "A source with this title exists with a different kind or sensitivity");
+        }
+        if (input.visibility && !isDeepStrictEqual(input.visibility, existing.visibility)) {
+          throw new Problem(409, "source_metadata_mismatch", "This source already has a different visibility setting");
         }
         if (existing.sha256.equals(digest)) return { status: 200, body: sourceBody(existing, "unchanged") };
         const { rows: [row] } = await db.query<SourceRow>(`
@@ -377,7 +404,8 @@ export function registerImports(
           where org_id = $1 and project_id = $2 and id = $3 returning ${sourceColumns}`,
           [token.org_id, project, existing.id, text, digest, uri]);
         return { status: 200, body: { ...sourceBody(row!, "updated"), previousSha256: hex(existing.sha256) } };
-      }));
+      });
+    });
     return reply.code(result.status).header("cache-control", "no-store").send(result.body);
   });
 
@@ -389,7 +417,8 @@ export function registerImports(
         from source_documents s
         left join lateral (select id, status from imports where org_id = s.org_id and source_document_id = s.id
           order by started_at desc limit 1) i on true
-        where s.org_id = $1 and s.project_id = $2 order by s.title limit 200`, [token.org_id, project]);
+        where s.org_id = $1 and s.project_id = $2 and source_is_visible(s.org_id, s.id, $2)
+        order by s.title limit 200`, [token.org_id, project]);
       return rows.map((r) => ({ ...sourceBody(r), latestImport: r.import_id ? { id: r.import_id, status: r.import_status } : null }));
     });
     return reply.header("cache-control", "no-store").send({ items });
@@ -398,10 +427,30 @@ export function registerImports(
   app.get<{ Params: Params }>(`${sourceRoute}/:id`, async (request, reply) => {
     const body = await withProject(request, SCOPES, async (db, token, project) => {
       const { rows: [row] } = await db.query<SourceRow>(
-        `select ${sourceColumns} from source_documents where org_id = $1 and project_id = $2 and id = $3`,
+        `select ${sourceColumns} from source_documents where org_id = $1 and project_id = $2 and id = $3
+          and source_is_visible(org_id, id, $2)`,
         [token.org_id, project, uuidParam(request)]);
-      if (!row) throw new Problem(404, "source_not_found", "Source not found in this project");
+      if (!row) throw sourceNotFound();
       return sourceBody(row);
+    });
+    return reply.header("cache-control", "no-store").send(body);
+  });
+
+  app.patch<{ Params: Params }>(`${sourceRoute}/:id/visibility`, async (request, reply) => {
+    const body = await transaction(pool, async (db) => {
+      const human = await authenticateHuman(db, request, request.params.org, limiter);
+      requireAdmin(human);
+      if (!PROJECT_SLUG.test(request.params.project)) invalid("project must be a valid project slug");
+      const sourceId = uuidParam(request);
+      const visibility = readVisibility(onlyKeys(request.body, ["visibility"], "body").visibility);
+      await validateAudience(db, human.orgId, visibility);
+      await setAuditActor(db, `user:${human.userId}`);
+      const updated = await db.query(`
+        update source_documents s set visibility = $4 from projects p
+        where s.org_id = $1 and p.org_id = s.org_id and p.id = s.project_id and p.slug = $2 and s.id = $3`,
+      [human.orgId, request.params.project, sourceId, visibility]);
+      if (!updated.rowCount) throw sourceNotFound();
+      return { id: sourceId, visibility };
     });
     return reply.header("cache-control", "no-store").send(body);
   });
@@ -425,8 +474,9 @@ export function registerImports(
       const { rows: [source] } = await db.query<{
         id: string; sensitivity: Sensitivity; sha256: Buffer; chars: number;
       }>(`select id, sensitivity, sha256, char_length(body) as chars from source_documents
-          where org_id = $1 and project_id = $2 and id = $3 for update`, [token.org_id, project, sourceId]);
-      if (!source) throw new Problem(404, "source_not_found", "Source not found in this project");
+          where org_id = $1 and project_id = $2 and id = $3 and source_is_visible(org_id, id, $2)
+          for update`, [token.org_id, project, sourceId]);
+      if (!source) throw sourceNotFound();
 
       let pending: ImportRow | undefined;
       const reply = await idempotent(db, token, project, key, JSON.stringify(["extract", sourceId, hex(source.sha256)]), async () => {
@@ -456,7 +506,8 @@ export function registerImports(
       const { rows: [row] } = await db.query<ImportRow & { current: Buffer }>(`
         select ${importCols("i.")},
           s.sha256 as current from imports i join source_documents s on s.org_id = i.org_id and s.id = i.source_document_id
-        where i.org_id = $1 and i.project_id = $2 and i.id = $3`, [token.org_id, project, uuidParam(request)]);
+        where i.org_id = $1 and i.project_id = $2 and i.id = $3 and source_is_visible(s.org_id, s.id, $2)`,
+      [token.org_id, project, uuidParam(request)]);
       if (!row) throw new Problem(404, "import_not_found", "Import not found in this project");
       return importBody(row, row.current);
     });
@@ -476,12 +527,14 @@ export function registerImports(
       const limit = query.limit === undefined ? 100 : Number(query.limit);
       if (!Number.isInteger(limit) || limit < 1 || limit > 200) invalid("limit must be an integer from 1 to 200");
       const sourceId = uuidParam(request);
-      const { rows: [source] } = await db.query("select 1 from source_documents where org_id = $1 and project_id = $2 and id = $3",
+      const { rows: [source] } = await db.query(`select 1 from source_documents
+        where org_id = $1 and project_id = $2 and id = $3 and source_is_visible(org_id, id, $2)`,
         [token.org_id, project, sourceId]);
-      if (!source) throw new Problem(404, "source_not_found", "Source not found in this project");
+      if (!source) throw sourceNotFound();
       const { rows } = await db.query<CandidateRow>(`
         select ${candidateColumns} from import_candidates c
         where c.org_id = $1 and c.project_id = $2 and c.source_document_id = $3 and ($4 = 'all' or c.state = $4)
+          and promise_is_visible(c.org_id, c.resulting_promise_id, $2)
         order by c.quote_start, c.id limit $5`, [token.org_id, project, sourceId, state, limit]);
       const { rows: omitted } = await db.query<{ quote: string; reason: string; locator: string | null; quote_start: number; quote_end: number }>(`
         select u.quote, u.reason, u.locator, u.quote_start, u.quote_end from import_unconverted u
@@ -501,7 +554,9 @@ export function registerImports(
   async function loadCandidate(db: PoolClient, token: Token, project: string, id: string): Promise<CandidateRow> {
     const { rows: [row] } = await db.query<CandidateRow>(`
       select ${candidateColumns} from import_candidates c
-      where c.org_id = $1 and c.project_id = $2 and c.id = $3 for update of c`, [token.org_id, project, id]);
+      where c.org_id = $1 and c.project_id = $2 and c.id = $3 and source_is_visible(c.org_id, c.source_document_id, $2)
+        and promise_is_visible(c.org_id, c.resulting_promise_id, $2)
+      for update of c`, [token.org_id, project, id]);
     if (!row) throw new Problem(404, "candidate_not_found", "Candidate not found in this project");
     return row;
   }
@@ -526,8 +581,8 @@ export function registerImports(
     const result = await withProject(request, SCOPES, async (db, token, project) => {
       const edits = onlyKeys(request.body, EDITABLE, "body");
       const id = uuidParam(request);
+      const row = await loadCandidate(db, token, project, id);
       return idempotent(db, token, project, key, JSON.stringify(["confirm", id, edits]), async () => {
-        const row = await loadCandidate(db, token, project, id);
         if (row.state === "confirmed") {
           // Retrying a confirm is safe: it never writes a second promise.
           return { status: 200, body: { candidate: candidateBody(row), promise: await getPromise(db, project, row.slug!), replay: true } };
@@ -566,8 +621,8 @@ export function registerImports(
         invalid("reason must be a string of 1 to 500 characters");
       }
       const id = uuidParam(request);
+      const row = await loadCandidate(db, token, project, id);
       return idempotent(db, token, project, key, JSON.stringify(["reject", id, b.reason]), async () => {
-        const row = await loadCandidate(db, token, project, id);
         if (row.state === "rejected") return { status: 200, body: { candidate: candidateBody(row), replay: true } };
         if (row.state !== "proposed") throw new Problem(409, "candidate_not_rejectable", `Candidate is ${row.state}`);
         await setAuditActor(db, actorOf(token));
@@ -616,6 +671,10 @@ export function registerImports(
   };
 }
 
+function sourceNotFound() {
+  return new Problem(404, "source_not_found", "Source not found in this project");
+}
+
 function uuidParam(request: Req): string {
   const id = request.params.id;
   if (!id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)) invalid("id must be a UUID");
@@ -638,14 +697,21 @@ async function runExtraction(pool: Pool, org: string, importId: string, model: M
   try {
     const job = await transaction(pool, async (db) => {
       await setTenant(db, org);
-      const { rows: [started] } = await db.query<{ source_document_id: string; content_sha256: Buffer }>(`
+      const { rows: [started] } = await db.query<{ source_document_id: string; content_sha256: Buffer; requested_by: string }>(`
         update imports set status = 'running' where org_id = $1 and id = $2 and status = 'queued'
-        returning source_document_id, content_sha256`, [org, importId]);
+        returning source_document_id, content_sha256, requested_by`, [org, importId]);
       if (!started) return undefined;
+      await setSourceReader(db, started.requested_by);
       const { rows: [source] } = await db.query<{
         id: string; title: string; import_kind: SourceKind; sensitivity: Sensitivity; uri: string | null; body: string; project_id: string; sha256: Buffer;
-      }>(`select id, title, import_kind, sensitivity, uri, body, project_id, sha256 from source_documents
-          where org_id = $1 and id = $2`, [org, started.source_document_id]);
+      }>(`select s.id, s.title, s.import_kind, s.sensitivity, s.uri, s.body, s.project_id, s.sha256
+          from source_documents s where s.org_id = $1 and s.id = $2
+            and source_is_visible(s.org_id, s.id, s.project_id)
+            and ((s.connector_id is not null and $3 like 'system:connector-%')
+              or exists (select from api_tokens t where t.org_id = s.org_id
+                and 'token:' || t.id = $3 and t.revoked_at is null and t.expires_at > statement_timestamp()
+                and (t.project_ids is null or s.project_id = any(t.project_ids))
+                and t.scopes @> array['admin', 'promises:write']))`, [org, started.source_document_id, started.requested_by]);
       return source && source.sha256.equals(started.content_sha256) ? source : null;
     });
     if (job === undefined) return;

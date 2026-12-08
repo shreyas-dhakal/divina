@@ -35,11 +35,13 @@ export function registerExceptions(app: FastifyInstance, projectRoute: string, w
         select requested.slug as promise_id, active.id as approval_id, active.exception_expires_at as expires_at, active.decider_role
         from unnest($3::text[]) with ordinality as requested(slug, pos)
         left join promises p on p.org_id = $1 and p.slug = requested.slug and p.status = 'active'
+          and promise_is_visible(p.org_id, p.id, $2)
           and exists (select from promise_anchors pa where pa.org_id = p.org_id and pa.promise_id = p.id and pa.project_id = $2)
         left join lateral (
           select a.id, a.exception_expires_at, a.decider_role from approvals a
           where a.org_id = $1 and a.project_id = $2 and a.promise_id = p.id and a.promise_rev = p.current_rev
             and a.pr_url = $4 and a.status = 'approved' and a.outcome = 'exception'
+            and finding_is_visible(a.org_id, a.finding_id, $2)
             and a.decider_role in ('admin', 'approver') and a.exception_expires_at > statement_timestamp()
             and (select count(distinct d.user_id) from approval_decisions d
               where d.org_id = a.org_id and d.approval_id = a.id and d.outcome = 'exception'

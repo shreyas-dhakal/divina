@@ -17,6 +17,7 @@ import { etag, getPromise, listPromises, projectETag, writePromise } from "./pro
 import { registerImports, type ImportOptions } from "./imports.js";
 import { anchorRevision, anchorRevisionHeader, baseHashHeader, prepareExport, registerSyncRoutes } from "./sync.js";
 import { registerTokenRoutes } from "./tokens.js";
+import { setSourceReader } from "./source-visibility.js";
 import { registerWeeklyReportRoutes } from "./weekly-report-routes.js";
 import type { WeeklyReportOptions } from "./weekly-scheduler.js";
 import { listQuery, ORG_SLUG, PROJECT_SLUG, readRecord } from "./validation.js";
@@ -182,6 +183,7 @@ export async function buildServer(pool: Pool, options: {
       if (!ORG_SLUG.test(org)) invalid("org must be a valid organization slug");
       const orgRow = await client.query("select id from orgs where id = $1 and slug = $2", [token.org_id, org]);
       if (!orgRow.rowCount) throw new Problem(403, "tenant_forbidden", "Bearer token cannot access this organization");
+      await setSourceReader(client, `token:${token.id}`);
       return { result: await work(client, token), token };
     }, readOnly);
     if (tokenMetadata?.writable && token.useDue) {
@@ -287,7 +289,7 @@ export async function buildServer(pool: Pool, options: {
   app.register((routes) => registerFindings(routes, projectRoute, withOrg, withProject));
   app.register((routes) => registerApprovals(routes, pool, limiter, withOrg));
   registerExceptions(app, projectRoute, withProject);
-  const imports = registerImports(app, pool, withProject, options.imports);
+  const imports = registerImports(app, pool, limiter, withProject, options.imports);
   const key = options.connectors?.encryptionKey;
   const connectorSync: SyncServices = { pool, imports, ...options.connectors?.sync };
   const encryptionKey = key === undefined ? connectorEncryptionKey() : key;

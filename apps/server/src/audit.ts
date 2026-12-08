@@ -5,6 +5,7 @@ import { sha256, type TokenLimiter } from "./auth.js";
 import { setTenant, transaction } from "./db.js";
 import { invalid, Problem } from "./problem.js";
 import { ORG_SLUG } from "./validation.js";
+import { setSourceReader } from "./source-visibility.js";
 
 export const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const sessionBearer = new RegExp(`^Bearer (dvs_(${UUID.source.slice(1, -1)})\\.[A-Za-z0-9_-]{43})$`, "i");
@@ -39,6 +40,7 @@ export async function authenticateHuman(client: PoolClient, request: FastifyRequ
   if (!human) throw new Problem(401, "invalid_session", "A valid human session is required", { "www-authenticate": "Bearer" });
   limiter.check(`user:${human.userId}`);
   await checkOrg(client, human.orgId, org);
+  await setSourceReader(client, `user:${human.userId}`);
   return human;
 }
 
@@ -50,15 +52,32 @@ type AuditRow = { seq: string; canonical: string; prevHash: string | null; hash:
 const auditColumns = `a.seq, audit_canonical(a) as canonical, encode(a.prev_hash, 'hex') as "prevHash", encode(a.hash, 'hex') as hash`;
 const csvFields = ["orgId", "seq", "at", "actorKind", "actorId", "action", "subjectKind", "subjectId", "data", "prevHash", "hash", "canonical"];
 
-async function* auditLines(pool: Pool, orgId: string, through: string, format: "ndjson" | "csv") {
+async function* auditLines(pool: Pool, human: Human, through: string, format: "ndjson" | "csv") {
   if (format === "csv") yield csvFields.join(",") + "\r\n";
   let after = "0";
   while (after !== through) {
     const rows = await transaction(pool, async (client) => {
-      await setTenant(client, orgId);
+      await setTenant(client, human.orgId);
+      await setSourceReader(client, `user:${human.userId}`);
       return (await client.query<AuditRow>(`
         select ${auditColumns} from audit_events a
-        where a.org_id = $1 and a.seq > $2 and a.seq <= $3 order by a.seq limit 500`, [orgId, after, through])).rows;
+        where a.org_id = $1 and a.seq > $2 and a.seq <= $3
+          and case a.subject_kind
+            when 'promise' then promise_is_visible(a.org_id, a.subject_id::uuid, null)
+            when 'source_document' then source_is_visible(a.org_id, a.subject_id::uuid, null)
+            when 'import_candidate' then exists (
+              select from import_candidates c where c.org_id = a.org_id and c.id = a.subject_id::uuid
+                and source_is_visible(c.org_id, c.source_document_id, null)
+                and promise_is_visible(c.org_id, c.resulting_promise_id, null)
+            )
+            when 'approval' then exists (
+              select from approvals r where r.org_id = a.org_id and r.id = a.subject_id::uuid
+                and promise_is_visible(r.org_id, r.promise_id, null)
+                and finding_is_visible(r.org_id, r.finding_id, null)
+            )
+            else true
+          end
+        order by a.seq limit 500`, [human.orgId, after, through])).rows;
     }, true);
     if (!rows.length) break;
     for (const row of rows) {
@@ -86,7 +105,7 @@ export function registerAudit(app: FastifyInstance, pool: Pool, limiter: TokenLi
   const base = "/v1/orgs/:org/audit";
   app.get<{ Params: { org: string } }>(base, async (request, reply) => {
     const query = request.query as Record<string, unknown>;
-    const { orgId, through, format } = await transaction(pool, async (client) => {
+    const { human, through, format } = await transaction(pool, async (client) => {
       const human = await authenticateHuman(client, request, request.params.org, limiter);
       requireAdmin(human);
       const format = query.format ?? "ndjson";
@@ -96,11 +115,11 @@ export function registerAudit(app: FastifyInstance, pool: Pool, limiter: TokenLi
       const { rows: [tail] } = await client.query<{ seq: string }>(
         "select coalesce(max(seq), 0) as seq from audit_events where org_id = $1", [human.orgId],
       );
-      return { orgId: human.orgId, through: tail!.seq, format } as const;
+      return { human, through: tail!.seq, format } as const;
     }, true);
     return reply.header("cache-control", "no-store")
       .type(format === "csv" ? "text/csv; charset=utf-8" : "application/x-ndjson; charset=utf-8")
-      .send(Readable.from(auditLines(pool, orgId, through, format)));
+      .send(Readable.from(auditLines(pool, human, through, format)));
   });
 
   app.get<{ Params: { org: string } }>(`${base}/verify`, async (request, reply) => {

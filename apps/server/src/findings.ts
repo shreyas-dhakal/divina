@@ -137,8 +137,10 @@ async function loadFindings(
     `with page as (
        select f.* from findings f
        where f.org_id = $1 and f.project_id = $2
+         and finding_is_visible(f.org_id, f.id, $2)
          and ($3::uuid is null or (f.created_at, f.id) < (
-           select c.created_at, c.id from findings c where c.org_id = $1 and c.project_id = $2 and c.id = $3))
+           select c.created_at, c.id from findings c where c.org_id = $1 and c.project_id = $2 and c.id = $3
+             and finding_is_visible(c.org_id, c.id, $2)))
          and ($4::uuid is null or f.id = $4)
          and ($5::text is null or f.repo = $5)
          and ($6::text is null or f.pr_ref = $6)
@@ -162,6 +164,7 @@ async function loadFindings(
      cross join lateral (
        select jsonb_agg(jsonb_build_object('id', a.id, 'status', a.status) order by a.requested_at, a.id) as items
        from approvals a where a.org_id = f.org_id and a.finding_id = f.id
+         and promise_is_visible(a.org_id, a.promise_id, $2)
      ) approvals
      order by f.created_at desc, f.id desc`,
     [org, project, filters?.after ?? null, findingId ?? null, filters?.repo ?? null, filters?.prRef ?? null,

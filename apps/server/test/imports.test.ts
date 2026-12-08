@@ -335,6 +335,7 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
     expect(url.statusCode).toBe(400);
   });
 
+
   it("requires admin and promises:write; a read-only token is refused everywhere", async () => {
     for (const [method, path] of [["GET", "/sources"], ["POST", "/sources"], ["GET", "/imports/00000000-0000-4000-8000-000000000000"],
       ["POST", "/candidates/00000000-0000-4000-8000-000000000000/confirm"]] as const) {
@@ -669,6 +670,43 @@ describe.skipIf(!databaseUrl)("import pipeline with PostgreSQL", () => {
     }
     // Nothing the other org sees mentions my documents, and no candidate leaked into its promises.
     expect(await served(other, theirBase)).toEqual([]);
+  });
+
+  it("restricts source metadata, import results, candidate quotes and imported promises to the named token", async () => {
+    const visibility = { mode: "restricted", tokenIds: [writer.split(".")[0]!.slice(4)] };
+    const unlistedAdmin = await issueToken(owner, acmeId, null, ["admin", "promises:write", "promises:read"]);
+    const sourceInput = { title: "visibility-regression", kind: "terms", text: DOC, visibility };
+    const registered = await post(server, `${base}/sources`, writer, sourceInput, { "idempotency-key": "visibility-source" });
+    expect(registered.statusCode, registered.body).toBe(201);
+    const source = registered.json();
+    expect(source.visibility).toMatchObject(visibility);
+    const job = await extract(server, source.id);
+    const { items: [candidate] } = await candidates(source.id);
+    const confirmed = await post(server, `${base}/candidates/${candidate.id}/confirm`, writer,
+      { id: "visibility-regression" }, { "idempotency-key": "visibility-confirm" });
+    expect(confirmed.statusCode, confirmed.body).toBe(201);
+    expect(await served(writer)).toContainEqual(expect.objectContaining({ id: "visibility-regression" }));
+    for (const url of [
+      `${base}/sources/${source.id}`, `${base}/imports/${job.id}`,
+      `${base}/sources/${source.id}/candidates`, `${base}/promises/visibility-regression`,
+    ]) {
+      const response = await server.inject({ url, headers: auth(unlistedAdmin) });
+      expect(response.statusCode, url).toBe(404);
+      expect(response.body).not.toContain(REFUND);
+    }
+    const list = await server.inject({ url: `${base}/sources`, headers: auth(unlistedAdmin) });
+    expect(list.json().items).not.toContainEqual(expect.objectContaining({ id: source.id }));
+    expect(await served(unlistedAdmin)).not.toContainEqual(expect.objectContaining({ id: "visibility-regression" }));
+    expect((await candidates(source.id, "all")).unconverted[0].quote).toBe(FLUFF);
+    await owner.query("update source_documents set visibility = $2 where id = $1", [
+      source.id, { mode: "restricted", tokenIds: [unlistedAdmin.slice(4, 40)] },
+    ]);
+    expect((await post(server, `${base}/candidates/${candidate.id}/confirm`, writer,
+      { id: "visibility-regression" }, { "idempotency-key": "visibility-confirm" })).statusCode).toBe(404);
+    expect((await post(server, `${base}/sources`, writer, sourceInput,
+      { "idempotency-key": "visibility-source" })).statusCode).toBe(404);
+    expect((await post(server, `${base}/sources/${source.id}/extract`, writer)).statusCode).toBe(404);
+    expect((await candidates(source.id, "all", unlistedAdmin)).items[0].quote).toBe(REFUND);
   });
 
   it("logs contain ids and statuses, not document text", () => {
