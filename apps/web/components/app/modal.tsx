@@ -41,10 +41,10 @@ export function Modal({
       onClick={(e) => {
         if (e.target === ref.current) onClose()
       }}
-      className={`m-auto max-h-[90svh] w-[calc(100%-2rem)] ${wide ? "max-w-2xl" : "max-w-md"} overflow-y-auto rounded-xl border bg-background p-0 text-foreground shadow-lg backdrop:bg-black/50`}
+      className={`m-auto max-h-[90svh] w-[calc(100%-2rem)] ${wide ? "max-w-2xl" : "max-w-md"} overflow-y-auto rounded-lg border bg-card p-0 text-foreground shadow-sm backdrop:bg-black/40 backdrop:backdrop-blur-[2px]`}
     >
       {open && (
-        <div className="space-y-4 p-5">
+        <div className="space-y-5 p-6">
           <div className="flex items-start justify-between gap-4">
             <h2 id={titleId} className="text-base font-semibold">{title}</h2>
             <Button type="button" variant="ghost" size="sm" onClick={onClose} aria-label="Close dialog">
