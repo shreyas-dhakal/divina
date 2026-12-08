@@ -12,9 +12,10 @@ The Divina web app (Next.js, shadcn/ui base-nova). It is a client of the hosted 
 - `/settings/connectors`: manage the project's read-only source connectors (Confluence, Freshdesk, Google Drive, HubSpot, Intercom, Notion, Salesforce, SharePoint, Stripe, Zendesk), grouped as Documents, Accounts and Tickets. Add, edit, enable or disable and delete them; check a connection; start a sync and follow it (polls every 3 seconds, stops when the run ends or after 5 minutes); `/settings/connectors/{id}` shows the run history. See [Connectors](#connectors).
 - `/login`: the interim sign-in described below.
 - Loading, empty, error (the server's problem-details message and code) and unauthorised states, light and dark themes, responsive layout.
+- `/sources`: connect a source (pasted text, or a public URL for public sources), list sources with kind, sensitivity, version and extraction status. `/sources/[id]`: metadata, the latest extraction (extractor, timings, stats, a stale warning when the text changed since), "Run extraction", and the extracted clauses with quote, confidence and rationale. For each proposed clause you can edit the id, promise, severity and owner, **Accept as promise**, or **Reject** with a reason. Clauses the extractor skipped are listed. Needs a token with both `admin` and `promises:write` scopes and project access, and a server with `DIVINA_EXTRACTION=on` and a model client to run extraction.
+- `/reports`: promise coverage (anchors confirmed, not confirmed, none, enforced, by severity), open findings and active exceptions, with downloads: a Markdown report and one CSV each for promises, findings and exceptions (`/reports/export?format=md` or `?format=csv&section=promises|findings|exceptions`). CSV cells with leading formula characters, including after whitespace, are prefixed with an apostrophe.
 - `/findings`: findings newest first, filtered by severity, repository and promise. `/findings/[id]`: the finding with its evidence per linked promise (kind, path, anchor and the redacted excerpt the server sends), the promise text, impact as the server exposes it, linked approvals, and a form to request an exception.
 - `/approvals`: promise changes, exceptions and repository edits, filtered by state and kind. `/approvals/[id]`: the request, proposed change, source citation, recorded decisions and, while pending, a decision form with a required reason. Exceptions show requested, active (with expiry and time left) or expired. `/approvals/audit`: the organisation audit trail, newest first, with the server's hash-chain check.
-- Sources and Report are disabled "coming soon" entries.
 
 ### Findings and approvals: what to know
 
@@ -24,6 +25,11 @@ The Divina web app (Next.js, shadcn/ui base-nova). It is a client of the hosted 
 - Decisions send an `Idempotency-Key`, so resubmitting the same form replays instead of voting twice.
 - The audit view shows the latest 200 events. "Chain verified" is the server's own check and cannot detect a rewrite by the database owner ([F-06](../../docs/security/server-review.md#f-06-medium-owner-role-history-rewrite-is-undetectable)).
 - Local preview has no findings or approvals and says so.
+
+### How sources and reports map to the server
+
+- The server has no separate "accept" and "convert" steps. **Accept as promise** is the server's `confirm`: it writes a promise from the clause (origin `import`, no `enforce`, no anchors, so it is listed but not code-enforced until anchors are confirmed in the repo). **Save edits** is `PATCH`, **Reject** is `reject` with a required reason.
+- There is no weekly report endpoint yet. `/reports` is computed in the app from the promise list, `GET /findings` and `GET /exceptions`. **Open finding** means the finding matched promises and none of its approvals is `approved`. The exceptions lookup checks up to 100 matched promises per pull request for the 20 most recent pull requests with matched findings in the loaded sample. Reading findings needs the `findings:read` scope. Without it the page still shows promise coverage and says why findings are missing. In local preview only promise coverage is shown.
 
 ## Connectors
 
@@ -95,7 +101,7 @@ Not done: an OIDC or magic-link sign-in, a UI for listing or revoking other peop
 ## Tests
 
 ```sh
-pnpm --filter @getdivina/web test      # vitest: API client, sealed session and rotation, login CSRF, sign-in limiter, the login action (CSRF, limiter and server exchange, with a mocked server), config, token form, file loading, connector client, help map, status and error-code mapping, sync polling (fake timers), credential redaction, findings and approvals client, forms, components and routes (synthetic data, server calls mocked)
+pnpm --filter @getdivina/web test      # vitest: API client, sealed session and rotation, login CSRF, sign-in limiter, the login action (CSRF, limiter and server exchange, with a mocked server), config, token form, file loading, connector client, help map, status and error-code mapping, sync polling (fake timers), credential redaction, findings and approvals client, forms, components and routes (synthetic data, server calls mocked), sources and reports
 ```
 
 End-to-end, against real Postgres and the real server (needs Node 22.18+, the repo built and an operator `DATABASE_URL`, as in the server tests). It creates a temporary database, runs the `bootstrap` script for an org and an organization-wide admin token, signs in with it to get a human session, publishes the example promises through that session (and checks that the token alone is refused), starts the server and the built app, and fetches `/promises`, `/promises/{id}` and `/settings/tokens` with and without a session, checks the login form's CSRF nonce and that logout revokes the session:
@@ -106,3 +112,12 @@ DATABASE_URL=postgresql://localhost/postgres node apps/web/scripts/e2e.mjs
 ```
 
 Set `E2E_BROWSER_SCRIPT=/path/to/script.mjs` to run a browser script against the live stack (it receives `WEB_URL` and `API_TOKEN`). Set `DIVINA_COOKIE_SECURE=true` to exercise the production cookie names and flags with a browser that accepts secure cookies on loopback.
+
+The sources and reports pages have their own end-to-end script. It runs the real server with a fake model client (no network, no API key), adds a source, extracts, confirms a clause, reports a finding, and checks the pages and the exports, including a viewer session's refusal:
+
+```sh
+pnpm build
+DATABASE_URL=postgresql://localhost/postgres node apps/web/scripts/e2e-sources.mjs
+```
+
+The script uses the API to seed and change the source. A separate local Chromium smoke test submitted the forms for adding a source, running extraction, saving edits, accepting and rejecting. It used a fake model client.
