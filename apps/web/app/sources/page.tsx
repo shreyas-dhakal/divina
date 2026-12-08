@@ -2,6 +2,7 @@ import Link from "next/link"
 
 import { AddSourceForm } from "@/components/sources/add-source-form"
 import { SensitivityBadge, SyncBadge } from "@/components/sources/bits"
+import { PageHeader } from "@/components/app/page-header"
 import { ProblemCard } from "@/components/app/problem"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -13,11 +14,11 @@ export const dynamic = "force-dynamic"
 export default async function SourcesPage() {
   const r = await loadSources()
   return (
-    <div className="max-w-5xl space-y-4">
-      <h1 className="text-xl font-semibold tracking-tight">Sources</h1>
-      <p className="text-sm text-muted-foreground">
-        Documents Divina reads commitments from. Add one, run extraction, then review the clauses it found.
-      </p>
+    <div className="max-w-5xl space-y-6">
+      <PageHeader
+        title="Sources"
+        description="Documents Divina reads commitments from. Add one, run extraction, then review the clauses it found."
+      />
       {r.state === "error" && <ProblemCard problem={r.problem} />}
       {r.state === "local" && (
         <Card>

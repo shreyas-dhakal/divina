@@ -21,8 +21,8 @@ export function CandidateStateBadge({ state }: { state: CandidateState }) {
 export function Notice({ notice, error }: { notice?: string; error?: string }) {
   return (
     <>
-      {error && <p role="alert" className="mb-4 rounded-md border border-destructive p-3 text-sm">{error}</p>}
-      {notice && <p role="status" className="mb-4 rounded-md border p-3 text-sm">{notice}</p>}
+      {error && <p role="alert" className="mb-4 rounded-md border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive">{error}</p>}
+      {notice && <p role="status" className="mb-4 rounded-md border bg-muted px-3.5 py-2.5 text-sm">{notice}</p>}
     </>
   )
 }

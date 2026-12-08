@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
+import { PageHeader } from "@/components/app/page-header"
 
 import { ProblemCard } from "@/components/app/problem"
 import { StatusBadge } from "@/components/app/status-badge"
@@ -94,11 +95,11 @@ export default async function RunHistoryPage({
 
 function Page({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="max-w-5xl">
+    <div className="max-w-5xl space-y-6">
       <Link href="/settings/connectors" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
         ← Connectors
       </Link>
-      <h1 className="mb-1 text-xl font-semibold tracking-tight">{title}</h1>
+      <PageHeader title={title} />
       {children}
     </div>
   )
