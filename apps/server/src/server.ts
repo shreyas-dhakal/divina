@@ -11,6 +11,7 @@ import { authenticate, recordTokenUse, TokenLimiter, type Scope, type Token } fr
 import { assertRuntimeRole, databaseCode, transaction } from "./db.js";
 import { registerExceptions } from "./exceptions.js";
 import { registerFindings } from "./findings.js";
+import { registerGitHubOidc, type GitHubOidcConfig } from "./github-oidc.js";
 import { invalid, Problem } from "./problem.js";
 import { etag, getPromise, listPromises, projectETag, writePromise } from "./promises.js";
 import { registerImports, type ImportOptions } from "./imports.js";
@@ -81,6 +82,7 @@ export async function buildServer(pool: Pool, options: {
   preAuthPerOrg?: number;
   trustProxy?: FastifyServerOptions["trustProxy"];
   imports?: ImportOptions;
+  githubOidc?: { config: GitHubOidcConfig; fetcher?: typeof fetch };
   connectors?: ConnectorRouteOptions;
 } = {}) {
   await assertRuntimeRole(pool);
@@ -291,6 +293,7 @@ export async function buildServer(pool: Pool, options: {
   app.decorate("connectorSync", connectorSync);
   registerConnectorRoutes(app, projectRoute, withProject, connectorSync, options.connectors);
   registerTokenRoutes(app, pool, limiter);
+  if (options.githubOidc) registerGitHubOidc(app, pool, options.githubOidc.config, options.githubOidc.fetcher);
 
   return app;
 }

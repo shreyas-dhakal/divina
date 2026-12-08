@@ -92,6 +92,11 @@ describe("Action store selection", () => {
     expect(report.shouldFail).toBe(true);
   });
 
+  it("uses the exchanged credential for hosted reads ahead of the legacy token", async () => {
+    const { report } = await review(remote({ token: "legacy-token", oidcToken: fixtureToken }));
+    expect(report.source).toEqual({ project: "acme/web-app", offlineSnapshot: false });
+  });
+
   it("selects remote from divina.json and keeps the enforce rule", async () => {
     await writeFile(join(dir, "divina.json"), JSON.stringify({
       store: "remote", remote: { url: fixture.url, org: "acme", project: "web-app", cacheDir: join(dir, "cache") },

@@ -22,6 +22,9 @@ inputs:
   token:
     description: "Divina API token. Needs promises:read; add findings:write to report checks, impact:read for account counts, and findings:read plus approvals:request to show approvals. For mode export-pr it needs promises:read only. Pass a secret, never a literal value."
     default: ""
+  oidc-audience:
+    description: "Audience for GitHub OIDC authentication. Opts in to token exchange with the explicitly configured HTTPS server. Requires id-token: write. Falls back to the token input when supplied."
+    default: ""
   mode:
     description: "review (default): check a pull request. export-pr: open or update one pull request that syncs PROMISES.md from the server; runs on schedule or workflow_dispatch."
     default: review

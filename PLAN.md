@@ -45,6 +45,7 @@ Divina connects published customer and regulatory commitments to the code a deve
 | Real-model eval | Choose the approved provider, model, fixtures and budget, and decide what document data may be sent. |
 | Docker verification, remaining | Initial runtime checks ran on a local arm64 Colima VM. Still open: amd64 runtime checks, a release-to-release upgrade on a self-hosted installation, a public certificate and live webhook delivery. |
 | Web screenshots and SSO | Decide which catalogue and token flows to capture with synthetic data. Choose the identity provider and the path from interim token sign-in to human sessions for operator writes. |
+| GitHub Action authentication | The Action and server support GitHub OIDC exchange for a scoped project token. Local tests verified signed claims, JWKS caching, and issuance, expiry and project isolation under PostgreSQL. A live GitHub-to-hosted-server run is pending. [Setup](docs/hosted/github-oidc.md) |
 
 ## Known debt and next work
 
@@ -53,4 +54,4 @@ Divina connects published customer and regulatory commitments to the code a deve
 - Schedule and retain external audit checkpoints for each deployment. History after the last trusted checkpoint is still exposed to a database-owner rewrite. Live webhook delivery and deployment load testing remain open. [Review statuses](docs/security/server-review.md) and [external audit checkpoints](apps/server/README.md#external-audit-checkpoints)
 - **F-06:** The database owner can rewrite and re-chain audit history, including the checkpoint. External checkpoints or a keyed MAC kept outside Postgres are deferred. [Security review](docs/security/server-review.md#f-06-medium-owner-role-history-rewrite-is-undetectable)
 - F-01 through F-04 and F-07 through F-13 have code mitigations. Residual work includes F-12's actual container run, live webhook delivery, and the review's unverified shared-promise mutation case across projects. F-11 still permits short redacted excerpt text on the raw endpoint. The shipped clients omit it. [Review statuses](docs/security/server-review.md) and [hardening](apps/server/README.md#hardening)
-- Complete human UI flows for findings, approvals, sources and reports. The Action can display linked approval and exception states while its enforcement remains based on the promise. Weekly reporting, GitHub OIDC, per-source visibility and a restart-safe extraction worker remain open.
+- Complete human UI flows for findings, approvals, sources and reports. The Action can display linked approval and exception states while its enforcement remains based on the promise. Weekly reporting, per-source visibility and a restart-safe extraction worker remain open.

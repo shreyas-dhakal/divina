@@ -18,6 +18,7 @@
     "@getdivina/importers": "workspace:*",
     "@getdivina/spec": "workspace:*",
     "fastify": "^5.8.0",
+    "jose": "^6.2.19",
     "negotiator": "^1.0.0",
     "pg": "^8.16.0"
   },

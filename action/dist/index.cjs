@@ -19784,12 +19784,12 @@ Support boolean input list: \`true | True | TRUE | false | False | FALSE\``);
       return process.env[`STATE_${name}`] || "";
     }
     exports2.getState = getState;
-    function getIDToken(aud) {
+    function getIDToken2(aud) {
       return __awaiter(this, void 0, void 0, function* () {
         return yield oidc_utils_1.OidcClient.getIDToken(aud);
       });
     }
-    exports2.getIDToken = getIDToken;
+    exports2.getIDToken = getIDToken2;
     var summary_1 = require_summary();
     Object.defineProperty(exports2, "summary", { enumerable: true, get: function() {
       return summary_1.summary;
@@ -24135,6 +24135,44 @@ async function lookupExceptions(context, promiseIds2, now = Date.now) {
   return found;
 }
 
+// src/oidc.ts
+var bearer = /^dvn_[a-f0-9-]{36}\.[a-f0-9-]{36}\.[A-Za-z0-9_-]{43}$/i;
+async function withGitHubOidc(inputs, audience, ports) {
+  if (!audience) return inputs;
+  if (inputs.store !== "remote" || !/^[a-z0-9][a-z0-9-]{0,127}$/.test(inputs.org) || !/^[a-z0-9][a-z0-9._-]{0,127}$/.test(inputs.project)) {
+    throw new Error('GitHub OIDC requires "store: remote" and explicit "org" and "project" inputs.');
+  }
+  const url = URL.canParse(inputs.serverUrl) ? new URL(inputs.serverUrl) : void 0;
+  if (!url || url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+    throw new Error('GitHub OIDC requires an explicit HTTPS "server-url" without credentials, a query or a fragment.');
+  }
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/v1/orgs/${inputs.org}/projects/${inputs.project}/auth/github-oidc`;
+  try {
+    const assertion = await ports.getIDToken(audience);
+    ports.setSecret(assertion);
+    const response = await ports.fetcher(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${assertion}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(1e4)
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error("OIDC exchange rejected");
+    }
+    const { token } = await response.json();
+    if (typeof token !== "string" || !bearer.test(token)) throw new Error("Invalid OIDC exchange response");
+    ports.setSecret(token);
+    return { ...inputs, oidcToken: token };
+  } catch {
+    if (!inputs.token) {
+      throw new Error("Divina GitHub OIDC authentication failed. Check the job permission and the server mapping.");
+    }
+    ports.warning("Divina GitHub OIDC authentication failed. Using the supplied token input.");
+    return inputs;
+  }
+}
+
 // src/review.ts
 async function reviewPullRequest(options, ports) {
   const patch = await ports.getDiff();
@@ -24198,21 +24236,25 @@ function resolve2(inputs, env, cwd) {
     org: inputs.org || void 0,
     project: inputs.project || void 0
   };
-  const withToken = inputs.token ? { ...env, DIVINA_TOKEN: inputs.token } : env;
+  const token = inputs.oidcToken ?? inputs.token;
+  const withToken = token ? { ...env, DIVINA_TOKEN: token } : env;
   const config = resolveConfig(withToken, cwd, flags);
+  if (config.store === "remote" && inputs.oidcToken) config.remote.token = inputs.oidcToken;
   return { config, store: createStore(config) };
 }
 
 // src/index.ts
-function storeInputs(token) {
-  return {
-    store: (0, import_core3.getInput)("store"),
+async function storeInputs(audience, forceRemote = false) {
+  const token = (0, import_core3.getInput)("token");
+  if (token) (0, import_core3.setSecret)(token);
+  return withGitHubOidc({
+    store: forceRemote ? "remote" : (0, import_core3.getInput)("store"),
     serverUrl: (0, import_core3.getInput)("server-url"),
     org: (0, import_core3.getInput)("org"),
     project: (0, import_core3.getInput)("project"),
     token,
     promisesPath: (0, import_core3.getInput)("promises-path")
-  };
+  }, audience, { getIDToken: import_core3.getIDToken, setSecret: import_core3.setSecret, warning: import_core3.warning, fetcher: fetch });
 }
 async function exportMain() {
   const event = process.env.GITHUB_EVENT_NAME;
@@ -24223,9 +24265,8 @@ async function exportMain() {
   const repository = process.env.GITHUB_REPOSITORY;
   const apiUrl = process.env.GITHUB_API_URL;
   if (!repository || !apiUrl) throw new Error("GitHub did not provide the repository environment.");
-  const token = (0, import_core3.getInput)("token");
-  if (token) (0, import_core3.setSecret)(token);
-  const client = new HostedClient(resolveRemoteConnection(storeInputs(token), process.env, process.cwd()));
+  const inputs = await storeInputs((0, import_core3.getInput)("oidc-audience"), true);
+  const client = new HostedClient(resolveRemoteConnection(inputs, process.env, process.cwd()));
   const result = await exportPullRequest((0, import_core3.getInput)("promises-path") || "PROMISES.md", {
     exportPromises: () => client.exportPromises(),
     github: createGitHubRepo({ apiUrl, repository, token: (0, import_core3.getInput)("github-token", { required: true }) })
@@ -24238,8 +24279,10 @@ async function main() {
   const mode = (0, import_core3.getInput)("mode") || "review";
   if (mode === "export-pr") return exportMain();
   if (mode !== "review") throw new Error('Input "mode" must be "review" or "export-pr".');
-  if (process.env.GITHUB_EVENT_NAME !== "pull_request") {
-    (0, import_core3.info)("Divina runs on pull_request events. Skipping.");
+  const eventName = process.env.GITHUB_EVENT_NAME;
+  const audience = (0, import_core3.getInput)("oidc-audience");
+  if (eventName !== "pull_request" && !(audience && eventName === "pull_request_target")) {
+    (0, import_core3.info)("Divina review runs on pull_request or OIDC-enabled pull_request_target events. Skipping.");
     return;
   }
   const eventPath = process.env.GITHUB_EVENT_PATH;
@@ -24260,10 +24303,9 @@ async function main() {
     repository,
     pullNumber: event.number,
     token: (0, import_core3.getInput)("github-token", { required: true }),
-    allowReadOnlyComments: isFork || isDependabot
+    allowReadOnlyComments: eventName === "pull_request" && (isFork || isDependabot)
   });
-  const token = (0, import_core3.getInput)("token");
-  if (token) (0, import_core3.setSecret)(token);
+  const inputs = await storeInputs(audience);
   const report = await reviewPullRequest({
     failOnEnforced: (0, import_core3.getBooleanInput)("fail-on-enforced"),
     commentWhenClean: (0, import_core3.getBooleanInput)("comment-when-clean"),
@@ -24272,7 +24314,7 @@ async function main() {
       impact: (0, import_core3.getBooleanInput)("impact")
     }
   }, {
-    openStore: () => openStore(storeInputs(token), process.env, process.cwd()),
+    openStore: () => openStore(inputs, process.env, process.cwd()),
     detect,
     parseUnifiedDiff,
     getDiff: github.getDiff,

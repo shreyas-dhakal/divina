@@ -47,6 +47,7 @@ GitHub gives fork and Dependabot PRs a read-only token by default. If GitHub den
 | `org` | empty | Organisation slug, for `store: remote`. |
 | `project` | empty | Project slug, for `store: remote`. |
 | `token` | empty | Token with `promises:read`. Add `findings:write` to report checks, `impact:read` for account counts, and `findings:read` plus `approvals:request` to show approvals. Pass a secret: `${{ secrets.DIVINA_TOKEN }}`. It is registered as a secret in the log and never written to the comment. It sets `DIVINA_TOKEN`; if `divina.json` names another `remote.tokenEnv`, set that variable with `env:` instead. |
+| `oidc-audience` | empty | Enables GitHub OIDC. Use the configured server audience and grant the job `id-token: write`. Requires explicit hosted inputs. The Action uses the `token` input as a fallback if the exchange fails. |
 | `mode` | `review` | `review` checks a pull request. `export-pr` opens or updates a pull request that syncs `PROMISES.md` from the server (see below). |
 | `report-findings` | `true` | With a remote store and a token, report the result to the server. Ignored for a local store. |
 | `report-required` | `false` | With `true`, a failure to report fails the check. Otherwise it only warns. |
@@ -74,9 +75,46 @@ The comment then includes `Promise source · hosted project acme/web-app`. The `
 
 If the server cannot be reached, the default `remote.onUnavailable: "snapshot"` (set in `divina.json`) never fails the PR for that reason. The Action reads the last cached copy or the committed `PROMISES.md` export instead, logs a warning, and puts a warning in the comment (also on an otherwise clean run, even without `comment-when-clean`) saying that the review used an offline snapshot that may be out of date. Enforced promises in the snapshot still apply under `fail-on-enforced`. With `"onUnavailable": "fail"` the step fails instead. A run that cannot load promises never reports clean.
 
+## GitHub OIDC
+
+For a hosted review without a stored Divina API token, configure the server mapping for this repository and workflow, then save the following as `.github/workflows/divina.yml` on the protected default branch. This example uses `main` and needs `promises:read` and `findings:write`. Use the default `remote.tokenEnv` (`DIVINA_TOKEN`) if `divina.json` configures the store. [Server setup](../docs/hosted/github-oidc.md)
+
+```yaml
+name: Divina hosted review
+on:
+  pull_request_target:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: shreyas-dhakal/divina/action@main
+        with:
+          store: remote
+          server-url: https://divina.example.com
+          org: acme
+          project: web-app
+          oidc-audience: https://divina.example.com
+          impact: "false"
+```
+
+Keep this job limited to the trusted base commit and the GitHub API diff. Exclude PR code and artifacts from the job. Public repositories may have an Actions policy that blocks this event. [GitHub's guidance on pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+
+When the exchange fails, the Action uses the `token` input if supplied and otherwise fails the step. The snapshot policy applies to subsequent store reads. Both credentials from the exchange are masked in the workflow log.
+
 ## Hosted features
 
-All of these need `store: remote` and a `token`. Without them the Action behaves exactly as described above and makes no network call besides GitHub. Every hosted call goes through the typed `HostedClient` to the configured Divina server and nowhere else.
+These features require `store: remote` and a Divina credential with the appropriate scopes. Hosted feature calls go through the typed `HostedClient` to the configured Divina server.
 
 A full workflow with every hosted feature (token scopes: `promises:read`, `findings:write`, `findings:read`, `impact:read`, `approvals:request`):
 
@@ -146,7 +184,7 @@ When a touched promise is enforced and blocks, the comment lists the approval re
 
 ### Export pull request
 
-`mode: export-pr` keeps `PROMISES.md` in step with the server through one pull request. Run it on a schedule or by hand; it skips every other event. It needs `store: remote`, a `token` with `promises:read`, and a `github-token` with `contents: write` and `pull-requests: write`. The repository must allow GitHub Actions to create pull requests.
+`mode: export-pr` keeps `PROMISES.md` in step with the server through one pull request. Run it on a schedule or by hand; it skips every other event. It needs a Divina credential with `promises:read` and a `github-token` with `contents: write` and `pull-requests: write`. The repository must allow GitHub Actions to create pull requests. [OIDC setup for export](../docs/hosted/github-oidc.md#exchange-protocol)
 
 ```yaml
 name: Divina sync
@@ -182,8 +220,8 @@ The merge follows [design section 3.1](../docs/hosted/design.md): the server win
 
 - The tokens are registered with `core.setSecret`, including one read from `divina.json`'s `remote.tokenEnv`, and are never written to the comment or to log lines. Failures print only the HTTP status.
 - Comment text is built from validated server data (counts, enums, validated URLs), and every promise string is escaped for Markdown.
-- Fork and Dependabot PRs without secrets have no token. A hosted store then fails to load promises, as in [Hosted promises](#hosted-promises), and with a local store the comment path is the read-only one described above. With no token the hosted extras never run.
-- The only hosts contacted are the GitHub API and the configured Divina server.
+- Ordinary `pull_request` runs from forks and Dependabot may lack repository secrets. Use a local store for those runs, or opt into the trusted OIDC workflow above for hosted reviews.
+- The Action contacts the GitHub API, the configured Divina server, and, with OIDC enabled, GitHub's runner identity endpoint.
 
 ## Outputs
 
