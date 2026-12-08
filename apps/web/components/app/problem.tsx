@@ -4,7 +4,7 @@ import type { Problem } from "@/lib/catalogue"
 /** A problem-details message from the server (or a local failure), announced to screen readers. */
 export function ProblemCard({ problem, children }: { problem: Problem; children?: React.ReactNode }) {
   return (
-    <Card role="alert" className="border-destructive">
+    <Card role="alert" className="border-destructive/30 bg-destructive/5">
       <CardHeader>
         <CardTitle>{problem.title}</CardTitle>
       </CardHeader>
