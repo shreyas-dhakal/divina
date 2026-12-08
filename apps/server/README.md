@@ -144,16 +144,16 @@ grant update (response) on check_idempotency_keys to divina_app;
   "verdict": "Check whether the annual refund terms still apply.",
   "matches": [{
     "promiseId": "refund-window-annual",
-    "reasons": [{"kind": "file", "path": "src/refunds.ts", "anchor": "**/refunds.ts", "excerpt": "[redacted]"}]
+    "reasons": [{"kind": "file", "path": "src/refunds.ts", "anchor": "**/refunds.ts"}]
   }]
 }
 ```
 
 Send `repo` as `owner/name` and at least one of `prRef`, `ref`, or `headSha`. Use `action`, `agent`, or `cli` for `via` and `ok`, `info`, `review`, or `block` for the reported `severity`. The server derives `reportedBy` from the authenticated bearer as `token:<uuid>`. A finding records a client outcome. It has no effect on merge enforcement.
 
-Finding requests use JSON and are capped at 64 KiB. Each request supports up to 100 distinct project promise IDs and up to 20 reasons per match. Reason kinds are `file`, `symbol`, `key`, and `literal`. To omit paths and anchors, send an empty `reasons` array. Text fields are single-line UTF-8. The limits are 256 bytes for `repo`, `ref`, and `anchor`, 280 for `prRef`, 512 for `path`, 120 for the optional `excerpt`, and 2,048 for the optional `verdict`. A commit SHA is 40 or 64 hexadecimal characters.
+Finding requests use JSON and are capped at 64 KiB. Each request supports up to 100 distinct project promise IDs and up to 20 reasons per match. Reason kinds are `file`, `symbol`, `key`, and `literal`. To omit paths and anchors, send an empty `reasons` array. Text fields are single-line UTF-8. The limits are 256 bytes for `repo`, `ref`, and `anchor`, 280 for `prRef`, 512 for `path`, and 2,048 for the optional `verdict`. A commit SHA is 40 or 64 hexadecimal characters.
 
-Send only detector metadata. If you include an excerpt, redact source content on the client and truncate the remaining line to 120 bytes. Describe verdicts in business terms. The server rejects unknown fields at every nesting level, including `diff`, `patch`, and `files`, and rejects oversized text. Clients must display verdicts and reason text as plain text and escape them for the destination. They are untrusted strings carried in JSON.
+Send only detector metadata and describe verdicts in business terms. The server rejects unknown fields at every nesting level, including `diff`, `patch`, and `files`, and rejects oversized text. Existing clients can still submit a valid legacy `excerpt` of up to 120 UTF-8 bytes for request compatibility. New writes discard it and all raw finding responses omit it, including reads of existing findings and idempotent replays. Old stored excerpts remain subject to database retention. Clients must display verdicts and reason text as plain text and escape them for the destination.
 
 A finding contains the submitted fields, `id`, `reportedBy`, `createdAt`, and `approvalState` (an array of linked `{ id, status }` records). Unset optional finding fields are `null`. Matches are sorted by promise ID and include the published `promiseRev` selected when the server accepted the report. The response includes the `impact` snapshot only with `impact:read` and applies the project's current exposure policy on every read. For each token and project, a repeated `Idempotency-Key` with the same report yields the original finding ID and its current representation. A different report under the same key returns `409`.
 
@@ -277,7 +277,21 @@ When a route has a webhook, the server queues `requested` and `decided` events. 
 
 `X-Divina-Signature` uses `t=<unix-seconds>,v1=<hex>`. The hex value is HMAC-SHA256 over `t.deliveryId.body`, using the exact body bytes and the ID from `X-Divina-Delivery`. See [Hardening](#hardening) for receiver verification and deduplication. Automated tests cover signing and delivery with controlled transports.
 
-Audit events are appended transactionally for approval lifecycle changes, votes, routing, delivery attempts, and token and promise writes. Each export row includes `hash` and `prevHash` as hex strings plus the exact `canonical` JSON string used to hash the row. Compute SHA-256 over the previous hash's decoded bytes (empty for the first event), followed by UTF-8 bytes of `canonical`. Sequence numbers are global and may have gaps. The server also compares the final row to the independently stored org checkpoint to detect a missing tail. The database blocks update, delete and truncate for the runtime role. The owner can rewrite the rows and their checkpoint, so external tamper evidence remains open.
+Audit events are appended transactionally for approval lifecycle changes, votes, routing, delivery attempts, and token and promise writes. Each export row includes `hash` and `prevHash` as hex strings plus the exact `canonical` JSON string used to hash the row. Compute SHA-256 over the previous hash's decoded bytes (empty for the first event), followed by UTF-8 bytes of `canonical`. Sequence numbers are global and may have gaps. The server also compares the final row to the head stored in Postgres to detect a missing tail. The database blocks update, delete and truncate for the runtime role.
+
+### External audit checkpoints
+
+Run the optional checkpoint command from an operator-controlled job independent of the database owner. Set `DATABASE_URL` to a connection with `SELECT` on `audit_events` and `audit_heads` under the audit tenant policy. The packaged runtime role already has these reads. Set `DIVINA_AUDIT_CHECKPOINT_KEY` to a separate 32-byte key in unpadded base64url from your secret manager. Keep the key out of Postgres, its backups, and the HTTP server's environment. From a built checkout, supply the organization's UUID from trusted deployment configuration.
+
+```sh
+node apps/server/dist/audit-checkpoint.js create "$ORG_UUID" --file "$CHECKPOINT_PATH"
+node apps/server/dist/audit-checkpoint.js verify "$ORG_UUID" "$CHECKPOINT_PATH"
+node apps/server/dist/audit-checkpoint.js create "$ORG_UUID" --previous "$CHECKPOINT_PATH" --file "$NEXT_CHECKPOINT_PATH"
+```
+
+`create` recomputes the chain and signs its current head with HMAC-SHA256 over the format version, org UUID, sequence and hash. Omit `--file` to send one JSON record to stdout for an external collector. The file option creates a new mode-0600 file and refuses to overwrite one. Store checkpoints off-host with retention and access controls that exclude the database owner. Use a separate key per deployment and retain earlier keys securely for verification after rotation.
+
+`verify` authenticates the checkpoint, checks that the signed event still occurs at its recorded sequence, and recomputes the current chain in a consistent database snapshot. It exits nonzero on failure and permits valid appends after the saved event. For each subsequent capture with the same key, pass the latest independently retained checkpoint using `--previous` so the command verifies the saved prefix in the same snapshot it signs. A checkpoint protects the prefix through its recorded sequence. Edits after that sequence can escape detection until a later trusted checkpoint covers them. The HTTP verification route checks the in-database chain only.
 
 ## Document import (M4)
 
@@ -383,17 +397,57 @@ grant insert on api_tokens to divina_app;
 grant update (revoked_at, revoked_by_token) on api_tokens to divina_app;
 ```
 
+## Connectors
+
+A connector links one project to an external system (Confluence, Freshdesk, Google Drive, HubSpot, Intercom, Notion, Salesforce, SharePoint, Stripe, Zendesk). Every route is under `/v1/orgs/{org}/projects/{project}/connectors`, requires a bearer token with the `admin` scope on that project (`403` otherwise), and answers `Cache-Control: no-store`. [Connector contract](src/connectors/types.ts)
+
+| Route | Behavior |
+| --- | --- |
+| `GET …/connectors/connector-types` | `{ items: [{ id, kind, displayName }] }` from the static registry. |
+| `POST …/connectors` | Body `{ type, name, config, credentials: { token, extra? } }`. `type` must be registered, `config` goes through the connector's `validateConfig` (`400` with its message), `name` is 1 to 80 characters and unique per project (`409 connector_name_conflict`). Returns `201` with the connector. Accepts `Idempotency-Key` (same key and body replays the response, a different body answers `409 idempotency_conflict`). |
+| `GET …/connectors`, `GET …/connectors/{id}` | `id`, `type`, `kind`, `name`, `config`, `enabled`, `lastSyncAt`, `lastStatus`, `lastErrorCode`, `createdAt`. Never a credential or the sealed bytes. |
+| `PATCH …/connectors/{id}` | Partial update of `name`, `config` (re-validated), `enabled` and `credentials` (rotation). A config change resets incremental sync for the new scope. |
+| `DELETE …/connectors/{id}` | Removes the connector, its runs and its support tickets (`204`). Previously imported sources and accounts are retained. |
+| `POST …/connectors/{id}/check` | Opens the credentials and calls the connector's `check()` with a 15 second timeout. Returns `200 { ok: true }` or `200 { ok: false, code }` where `code` is a connector error code (`auth_failed`, `rate_limited`, `upstream_error`, `not_found`, `invalid_response`, `aborted`) or `invalid_config`. Upstream bodies and credentials are never echoed. Limited to 20 checks per token per minute (`429`). |
+| `POST …/connectors/{id}/sync` | Starts a background sync and returns `202 { "run": { "id": "<uuid>", "status": "running", "startedAt": "<ISO 8601>" } }`. Returns `409 connector_disabled` if the connector is disabled or `200 { "skipped": "already_running" }` if another run holds the lock. Poll the runs endpoint for the outcome. |
+| `GET …/connectors/{id}/runs` | Run history, newest first: `id`, `startedAt`, `finishedAt`, `status`, `itemsSeen`, `itemsNew`, `errorCode`. Query `limit` (1 to 200, default 50) and `cursor` (the `nextCursor` of the previous page). |
+
+The hash-chained audit log records connector changes and checks. The `connector.sync_started` and `connector.sync_finished` events contain run status and item counts.
+
+### Sync behavior
+
+The runner commits each page with its checkpoint. A new run resumes from the last committed cursor. Runs stop after at most 50 pages, 5,000 items, or 10 minutes. Reaching a limit is a successful partial run. When the connector reaches the end, the runner clears the cursor and records the start of the scan as `lastSyncAt` for the next incremental query. An `auth_failed` result disables the connector. Rotate the credentials and re-enable it with `PATCH`. A `rate_limited` result keeps the checkpoint for the next run.
+
+Connector documents are restricted and versioned by connector item identity and content hash. The import uses the existing extraction settings and limits. If extraction is unavailable or refused, the source and its failed import are visible through the sources API. Request extraction from that source again when the model and limits permit. Successful extraction creates proposed candidates for human review.
+
+Account connectors upsert the organization's directory by `external_ref`. Ticket connectors store advisory evidence in `support_tickets` with tenant RLS. They mask email addresses, phone numbers and long digit runs in subjects and bodies and limit stored bodies to 2,000 characters.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `DIVINA_CONNECTOR_SYNC_INTERVAL_MINUTES` | unset | Set a positive integer to enable the scheduler. Each tick considers enabled connectors that have never completed a scan or whose `lastSyncAt` is at least this many minutes old. |
+| `DIVINA_CONNECTOR_SYNC_CONCURRENCY` | `2` | Maximum simultaneous scheduled runs per server process. A Postgres lock enforces one run per connector across manual triggers and scheduled runs on all processes. |
+
+### Credential encryption
+
+Credentials are sealed with AES-256-GCM, bound to the organization, project and connector id, and stored in `credentials_sealed`. Set `DIVINA_CONNECTOR_ENCRYPTION_KEY` to a stable 32-byte base64url key from your secret manager (same format as `DIVINA_WEBHOOK_ENCRYPTION_KEY`). Use a different key for each. Creating a connector, rotating credentials, checking and manually syncing return `503 connector_encryption_unavailable` when the key is unset. A malformed key stops the server at startup.
+
+Key rotation caveat: there is no key identifier or re-wrapping yet. Replacing the key makes every stored credential unreadable (`check` answers `409 credentials_unreadable`) until each connector's credentials are rotated with `PATCH`. To change the key, set the new one and re-enter every connector's credentials. Keep the key out of database backups.
+
 ## Hardening
 
 The packaged deployment and integration fixtures take their runtime grants from [infra/scripts/runtime-grants.sql](../../infra/scripts/runtime-grants.sql). Apply that file after migrations when using the `divina_app` runtime role.
 
 The server applies per-process, one-minute limits of 900 requests per remote address and 6,000 requests per organization selector before authentication. A rejected request returns `429` with `Retry-After`. By default the address comes from the socket. Set `DIVINA_TRUST_PROXY` to a comma-separated list of trusted proxy IP addresses or CIDR ranges only when those proxies control the forwarding headers.
 
-Finding reason `excerpt` is optional, untrusted detector context. Send only redacted text. The server accepts one line of up to 120 UTF-8 bytes, trims surrounding whitespace, and rejects control characters, code fences, and diff headers or hunks. Do not send source or changed lines.
+A direct promise revision affects every project linked to the promise. The write requires the credential to cover every linked project or be org-wide. A token can still replace anchors within its own project using the existing anchor scopes.
 
 Runtime PostgreSQL timeouts default to 10 seconds per statement and 15 seconds idle in a transaction. Override with positive millisecond values in `DIVINA_DB_STATEMENT_TIMEOUT_MS` and `DIVINA_DB_IDLE_TRANSACTION_TIMEOUT_MS`. Webhook delivery runs outside the claim and result transactions. A 30-second claim lease lets another worker recover an interrupted delivery. Receivers should deduplicate by `x-divina-delivery`.
 
-Promise and sync write, finding and account check, and approval idempotency keys expire after 30 days. Sync baselines expire after 90 days from their first capture. The approval maintenance loop prunes old entries in batches. Enable its existing maintenance grant and run `grant execute on function prune_server_replay_state() to divina_app;` as the migration owner. Rows predating the migration receive the migration time for retention. JSON exports and `304` responses do not create baselines. A successful Markdown export saves the baseline for a later three-way sync if the server changes. Re-export the Markdown if an older baseline has expired. Projects default to 1,000 distinct promises, including retired promises, to bound export sizes. The database operator can set `projects.promise_limit` per project. At capacity, creation returns `409 project_promise_limit` and existing promises remain editable.
+Promise and sync write, finding and account check, and approval idempotency keys expire after 30 days. Sync baselines expire after 90 days from their first capture. The dedicated `sync_baselines` store shares content-addressed promise entries within each project. The server writes up to 500 entries per batch and reads a baseline in one database statement. Maintenance prunes expired baselines and removes entries when no baseline references them. Enable pruning with the approval maintenance grant and `grant execute on function prune_server_replay_state() to divina_app;` as the migration owner.
+
+Migration `0080` moves existing baselines out of the replay ledger and keeps their capture times. Follow the [maintenance-window upgrade procedure](../../infra/README.md#upgrade) and restart all API instances on the new version before reopening traffic. Older server versions can only read baselines from the ledger. The new server also reads any remaining legacy snapshots, and clients keep using the same base hashes and wire format.
+
+Successful Markdown exports and sync imports save a baseline for later three-way sync. JSON exports and `304` responses do not create baselines. Re-export the Markdown if an older baseline has expired. Projects default to 1,000 distinct promises, including retired promises, to bound export sizes. The database operator can set `projects.promise_limit` per project. At capacity, creation returns `409 project_promise_limit` and existing promises remain editable.
 
 Import candidate edits, confirmations, and rejections append audit events with the authenticated token ID, candidate ID, and project and import references. The events omit document text and rejection reasons.
 

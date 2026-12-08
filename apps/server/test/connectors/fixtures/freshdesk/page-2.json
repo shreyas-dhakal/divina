@@ -1,0 +1,21 @@
+[
+  {
+    "id": 40,
+    "subject": "Deleted request",
+    "description_text": "Deleted message",
+    "requester_id": 56,
+    "deleted": true,
+    "tags": ["compliance"],
+    "created_at": "2025-12-26T12:00:00Z",
+    "updated_at": "2026-01-02T11:00:00Z"
+  },
+  {
+    "id": 39,
+    "subject": "Dashboard access",
+    "description_text": "I cannot open the dashboard.",
+    "requester_id": 22,
+    "tags": ["access"],
+    "created_at": "2025-12-25T12:00:00Z",
+    "updated_at": "2026-01-01T11:00:00Z"
+  }
+]

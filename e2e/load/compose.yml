@@ -1,0 +1,15 @@
+services:
+  server:
+    # Both networks are private. The webhook worker has no Internet route.
+    networks: !override [database, application]
+
+  k6:
+    image: grafana/k6:1.0.0
+    volumes:
+      - ../../e2e/load:/load:ro
+    networks: [application]
+
+networks:
+  application:
+    # Let Docker allocate a subnet so a normal Divina stack can coexist.
+    ipam: !reset null

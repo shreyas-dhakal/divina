@@ -369,7 +369,7 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     expect(unrecognized.statusCode, unrecognized.body).toBe(409);
     expect(unrecognized.json().code).toBe("unknown_base_hash");
     expect(unrecognized.headers["x-divina-base-hash"]).toBe((await exportMarkdown()).baseHash);
-    for (const table of ["idempotency_keys", "approvals"] as const) {
+    for (const table of ["sync_baselines", "approvals"] as const) {
       expect((await owner.query(`select org_id from ${table} where org_id = $1`, [tenant.orgId])).rows).toHaveLength(1);
     }
     expect((await owner.query(
@@ -377,7 +377,7 @@ describe.skipIf(!databaseUrl)("project sync with PostgreSQL", () => {
     )).rows).toHaveLength(1);
     await transaction(runtime, async (client) => {
       await setTenant(client, foreign.orgId);
-      for (const table of ["idempotency_keys", "approvals", "audit_events"]) {
+      for (const table of ["idempotency_keys", "sync_baselines", "sync_baseline_entries", "sync_baseline_members", "approvals", "audit_events"]) {
         expect((await client.query(`select org_id from ${table} where org_id = $1`, [tenant.orgId])).rows).toEqual([]);
       }
     });

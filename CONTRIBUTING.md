@@ -54,6 +54,20 @@ The pnpm workspace uses TypeScript with NodeNext ESM and Vitest. Use `.js` exten
 | `apps/server`, `apps/web`, `apps/site` | Hosted API and migrations, web catalogue and token settings, public site |
 | `infra/`, `docs/` | Compose and runtime grants, reference docs and pilot materials |
 
+## Developer Certificate of Origin (DCO)
+
+The open-source core packages are MIT. `apps/server`, `packages/importers` and `apps/web` are AGPL-3.0-only. Outside contributions that change any of those three paths must be signed off under the [Developer Certificate of Origin 1.1](https://developercertificate.org/): by signing off you certify that you wrote the change or have the right to submit it under the licence of the files it touches.
+
+Add a sign-off to every commit with `-s`:
+
+```sh
+git commit -s -m "Server: describe the change"
+```
+
+This appends `Signed-off-by: Your Name <you@example.com>`, which must match the commit author. To add it to existing commits, run `git rebase --signoff origin/main` and force-push your branch.
+
+The **DCO** workflow (`.github/workflows/dco.yml`) checks every non-merge commit in a PR that touches those paths and fails if one lacks a matching sign-off. It is a plain script with no third-party app. PRs that touch only MIT packages, docs or CI are not checked, and bot PRs are skipped. There is no CLA: the DCO does not assign copyright or grant extra relicensing rights, and the project owner has not decided on either. Contributors keep their copyright.
+
 ## Tests and pull requests
 
 - Attach an `error` listener immediately to **every** `pg.Pool` created in a server test, including control, owner, runtime and auxiliary pools. The test pattern is `pool.on("error", ignorePoolError)`. Idle clients can emit errors during teardown. Keep query failures observable, close pools before dropping the test database, and leave the pool-handler guard enabled. [Server test examples](apps/server/test/server.test.ts)

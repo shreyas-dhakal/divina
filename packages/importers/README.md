@@ -73,13 +73,30 @@ pnpm --filter @getdivina/importers eval -- --out fixtures/results/fake-client.tx
 
 **The committed result, `fixtures/results/fake-client.txt`, comes from the FAKE client**, which replays hand-written replies in `fixtures/recorded/recorded.json` that were deliberately made imperfect. It exercises the harness. **It says nothing about how accurate any real model is.** No real-model number has been measured for this package.
 
-To measure a real model (never in CI; the script refuses if `CI` is set; this spends money):
+### Real-model run (owner-run, budgeted)
+
+`eval:real` runs the same extraction and scoring against a real model, behind a hard budget and an explicit approved-fixtures directory. **No real-model number has been measured yet**: the runner is tested only with recorded responses, and nothing here has called a provider.
 
 ```sh
-export ANTHROPIC_API_KEY=...            # never commit it
-export DIVINA_IMPORT_MODEL=claude-sonnet-5-5   # optional
-pnpm --filter @getdivina/importers eval -- --client anthropic
+# 1. Dry run first: validates approval, plans the calls, estimates worst-case tokens/cost. Sends nothing, needs no key.
+pnpm --filter @getdivina/importers eval:real -- --dry-run \
+  --approved-dir packages/importers/fixtures --fixtures packages/importers/fixtures --max-tokens 200000
+
+# 2. Real run (never in CI: refused when CI is set; spends money).
+export ANTHROPIC_API_KEY=...            # from the environment only; never written to a report
+pnpm --filter @getdivina/importers eval:real -- \
+  --model claude-sonnet-5-5 \
+  --approved-dir packages/importers/fixtures --fixtures packages/importers/fixtures \
+  --max-tokens 200000 --max-cost-usd 2 --price-in-per-mtok <USD> --price-out-per-mtok <USD>
 ```
+
+Every flag has an env twin (`DIVINA_EVAL_APPROVED_DIR`, `_FIXTURES`, `_MAX_TOKENS`, `_MAX_COST_USD`, `_PRICE_IN`, `_PRICE_OUT`, `_MAX_OUTPUT_TOKENS`, `_MODEL`, `_OUT_DIR`, `_DRY_RUN=1`); flags win. Run `eval:real -- --help` for the list. The model defaults to `DIVINA_IMPORT_MODEL`, else `claude-sonnet-5-5`. Only the `anthropic` provider exists, through the same `ModelClient` interface the importer uses.
+
+- **Approved fixtures only.** `--approved-dir` is required and has no default. The fixtures directory, `labels.json` and every document file must resolve (symlinks followed) under it, or the run is refused before any client exists. Dry runs apply the same checks. Documents marked `restricted` are always refused. To evaluate your own documents, copy them into a directory you have decided may be sent to the provider, label them in a `labels.json` of the same shape, and approve that directory.
+- **Hard cap.** `--max-tokens` is required. Before each request (validation retries included) the runner refuses to start it if spent tokens plus the estimated input plus `--max-output-tokens` (default 4096, sent as `max_tokens`) could exceed the cap. Input is estimated as characters/3 (high on purpose) and billed usage is added after every response. `--max-cost-usd` adds the same check in dollars; it needs both prices, because this package ships no price list: look them up and pass them. When a cap stops the run, remaining sources are marked `not-run`, the partial report is still written, scores cover completed sources only, and the process exits 2. A request that fails at the provider may still be billed without being counted.
+- **Report.** Each run writes `<out-dir>/{dry-run|real}-<model>-<time>.md` and `.json` (default `./eval-reports`, git-ignored; commit one deliberately if you want it recorded). It holds the run settings (model, caps, prices, output limit, directories), plan, actual usage and cost, and per source: precision, recall, expected/candidates/matched/rejected counts, the missed clauses, and the unconverted clauses with the model's reasons. It contains clause text from your approved documents, and no key.
+
+The old `eval --client anthropic` path was removed because it had no cap or approval check.
 
 Five short documents are too few for a stable number. Treat the output as a smoke measurement and grow the fixtures before quoting it.
 

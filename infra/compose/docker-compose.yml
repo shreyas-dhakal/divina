@@ -5,6 +5,11 @@ x-postgres: &postgres-env
   POSTGRES_USER: divina_admin
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
 
+x-app-hardening: &app-hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
 services:
   postgres:
     image: postgres:16-bookworm
@@ -25,6 +30,7 @@ services:
       start_period: 10s
 
   migrate:
+    <<: *app-hardening
     image: "${DIVINA_SERVER_IMAGE:-divina/server:local}"
     pull_policy: never
     restart: "no"
@@ -39,12 +45,12 @@ services:
         condition: service_healthy
 
   server:
+    <<: *app-hardening
     image: "${DIVINA_SERVER_IMAGE:-divina/server:local}"
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.server
     restart: unless-stopped
-    security_opt: [no-new-privileges:true]
     environment:
       DATABASE_URL: "postgresql://divina_app:${DIVINA_DB_PASSWORD:?Set DIVINA_DB_PASSWORD in .env}@postgres:5432/divina"
       # Trust X-Forwarded-For only from these addresses (comma-separated IPs/CIDRs). The default is the
@@ -63,12 +69,12 @@ services:
         condition: service_completed_successfully
 
   web:
+    <<: *app-hardening
     image: "${DIVINA_WEB_IMAGE:-divina/web:local}"
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.web
     restart: unless-stopped
-    security_opt: [no-new-privileges:true]
     environment:
       DIVINA_WEB_SOURCE: ${DIVINA_WEB_SOURCE:-local}
       DIVINA_SERVER_URL: http://server:8080

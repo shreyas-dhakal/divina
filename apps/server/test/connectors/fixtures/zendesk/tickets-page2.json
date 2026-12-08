@@ -1,0 +1,17 @@
+{
+  "tickets": [
+    {
+      "url": "https://acme.zendesk.com/api/v2/tickets/103.json",
+      "id": 103,
+      "subject": "Uptime question",
+      "description": "Is the 99.9% SLA still in effect?",
+      "status": "pending",
+      "requester_id": 90003,
+      "tags": ["sla"],
+      "created_at": "2026-11-03T09:00:00Z"
+    }
+  ],
+  "after_url": "https://acme.zendesk.com/api/v2/incremental/tickets/cursor.json?cursor=CUR3",
+  "after_cursor": "CUR3",
+  "end_of_stream": true
+}

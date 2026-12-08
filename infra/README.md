@@ -99,11 +99,49 @@ Start the restored stack with the release matching the backup. Reapply any exter
 
 ## Upgrade
 
-1. Review release notes and migration compatibility. Rehearse with a recent backup and record the current app image tags, database version and configuration.
-2. Stage both images from the same release and update the environment file. For a source build, set unique image tags for this version before building so the previous images stay available.
-3. In a maintenance window, stop ingress and all writers. For example, run `docker compose --profile proxy stop proxy web server` from `infra/compose`. Take a fresh Postgres backup and capture any corresponding object data before migrating.
-4. Run `docker compose --profile proxy up -d --no-build --wait`. The one-shot migrator runs before the API starts. Check its exit status and logs, then verify the API, UI and client read path before reopening traffic. For a separately managed proxy, coordinate reopening with its operator.
-5. If the upgrade fails, keep traffic closed. Use the previous application images with the prior schema only if documented compatible. Otherwise restore the pre-upgrade dump into a fresh volume and bring up the previous release with its matching configuration and objects. Keep the old volume for diagnosis. Plan a Postgres major-version upgrade separately using a supported database upgrade or dump/restore procedure.
+1. Review the target release notes and rehearse with a recent backup. Record the current Compose project, source revision, image tags or digests and Postgres version. Secure a copy of the previous deployment configuration and credentials, including the webhook encryption key, and retain both previous application images. Keep the existing Postgres version and volume for this procedure. Schedule any Postgres major-version upgrade separately.
+2. From the target release checkout root, select the existing `COMPOSE_PROJECT_NAME` if you customized it. Set `DIVINA_ENV_FILE` to the absolute path of a protected copy of the active environment file, then set `DIVINA_SERVER_IMAGE` and `DIVINA_WEB_IMAGE` in that copy to matching immutable references for the target release. Clear conflicting shell overrides and preserve database credentials and encryption keys. Use the same project and environment file for every command in the upgrade.
+
+   ```sh
+   export DIVINA_ENV_FILE=/absolute/path/to/target.env
+   compose() {
+     docker compose --env-file "$DIVINA_ENV_FILE" -f infra/compose/docker-compose.yml "$@"
+   }
+   compose config --quiet
+   compose pull server web
+   # For a source release, assign unique local tags and use this in place of pull:
+   # compose build server web
+   ```
+
+3. In a maintenance window, close public and private ingress and pause all external writers and jobs. Stop the bundled app services and leave Postgres running. Capture the matching object data while writes are paused, if you use an object store. Run one upgrade at a time.
+
+   ```sh
+   compose --profile proxy stop proxy web server
+   umask 077
+   mkdir -p "$HOME/divina-backups"
+   backup="$HOME/divina-backups/divina-before-upgrade-$(date -u +%Y%m%dT%H%M%SZ).dump"
+   infra/scripts/upgrade.sh "$backup"
+   ```
+
+   The helper checks that the application, proxy and migrator are stopped and the target images are local. It uses [the backup script](scripts/backup.sh) to write a new dump, then runs the target server image's migrator with runtime grants against the running database. If backup fails, migration is skipped. If migration fails, the dump remains at the printed path and the migrator's output is in the terminal. Keep ingress closed and investigate or roll back before proceeding. Store the dump and associated configuration and objects securely.
+4. After the helper succeeds, start the applications with the staged images. The explicit migration in step 3 is the prerequisite for this command. `--no-deps` leaves the running Postgres and the completed migration alone.
+
+   ```sh
+   compose up -d --no-deps --no-build --pull never --wait server web
+   compose ps server web
+   ```
+
+   Check the API health endpoint, an authenticated catalogue read and the web UI via a private path before reopening ingress. If you use bundled Caddy, start it with `compose --profile proxy up -d --no-deps --wait proxy` while public traffic is still blocked, then verify HTTPS before admitting traffic. For an external proxy, coordinate the same checks and reopening with its operator.
+
+### Roll back
+
+Keep ingress closed and writers paused. Only reuse the live database if the release notes explicitly say the previous version supports its current schema. In that case, use the previous release's checkout, environment file and retained images with the same Compose project. Start and verify the previous server and web without running the migrator, as in step 4.
+
+Otherwise, restore the pre-upgrade dump. This returns the database to the backup point. Preserve any writes since that point separately if traffic was reopened.
+
+1. From the target checkout, run `compose --profile proxy down` as defined above to stop the failed deployment and release its fixed network subnet. Leave out `--volumes` to retain its database and Caddy volumes for diagnosis.
+2. From the previous release checkout, use its saved environment file and retained application images. Follow [Back up and restore Postgres](#back-up-and-restore-postgres) with a new Compose project name and an empty volume. Restore the matching object data and keys if used. Reapply external proxy configuration or restore bundled Caddy state as needed for the replacement stack.
+3. Start the previous release, repeat the API, client and web checks, and reopen ingress only after they succeed. Keep the pre-upgrade backup and failed deployment's volume until recovery is confirmed.
 
 ## Data boundary and hardening
 
@@ -118,6 +156,14 @@ The detector runs on developer machines or CI. The Divina API receives promise r
 - Monitor health, migration failures, backup success, certificate renewal and access logs. Keep bodies, tokens and sensitive decision summaries out of logs. Rehearse recovery before production use.
 
 Divina does not claim SOC 2 Type I or Type II. The server, importers and web app are licensed AGPL-3.0-only (see the repository README).
+
+### Check application container hardening
+
+From the checkout root, run `infra/scripts/check-compose-hardening.sh` with Docker Engine, Docker Compose v2, OpenSSL and the bundle's application subnet free. The script builds the server and web images and starts a disposable private Compose stack with temporary credentials and no proxy. It requires a successful migration, healthy applications, a non-root user, a read-only root filesystem, all capabilities dropped and `no-new-privileges` on the application containers. It also checks the running API and web processes through `/proc`. Postgres and the optional Caddy proxy have separate runtime requirements and are outside these hardening assertions. The script removes its project, data volume and tagged images on exit. CI runs the same check.
+
+The private-stack hardening check passed locally on arm64 using Docker 29.5.2 and Compose 5.5.1 on 2026-12-06.
+
+For audit history that can be checked independently of the database owner, run the [external checkpoint command](../apps/server/README.md#external-audit-checkpoints) with a separate key and off-host checkpoint storage.
 
 ## Verified on
 
@@ -135,11 +181,13 @@ Ran, and passed:
 - Teardown with `docker compose down -v` left no containers or volumes behind.
 - Host-side, from before: the key-format checks against the server's `webhookEncryptionKey`, and `trustProxy` through Fastify's `inject`.
 
+On 2026-12-06, a separate disposable arm64 Colima rehearsal used synthetic data and retagged copies of the local app images. The helper refused to run with active services or overwrite a dump, kept the backup after a forced migration failure, and completed a successful migration. The apps restarted healthy. Restoring the dump into a fresh Compose project recovered a test row as it was before the upgrade.
+
 Not verified:
 
 - TLS with a real domain and a public certificate (ACME). The run used `localhost` and Caddy's internal CA.
-- amd64 images. Only arm64 was built.
-- The upgrade procedure, and the maintenance and webhook delivery timers running in the container over time.
+- Runtime deployment on amd64.
+- An upgrade between distinct releases on a self-hosted deployment, and the maintenance and webhook delivery timers running in the container over time.
 - Live webhook delivery to a real receiver (the SSRF guard forbids local targets).
 - Behaviour under load, and image vulnerability scanning.
 - `shellcheck` and `hadolint` are not installed.

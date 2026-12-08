@@ -68,7 +68,7 @@ describe.skipIf(!databaseUrl)("findings and account impact with PostgreSQL", () 
     repo: "acme/web", prRef: "acme/web#12", headSha: "a".repeat(40), via: "action",
     severity: "review", verdict: "<b>Review the annual terms</b>",
     matches: [{
-      promiseId: "annual", reasons: [{ kind: "file", path: "src/refunds.ts", anchor: "**/refunds.ts", excerpt: "[redacted]" }],
+      promiseId: "annual", reasons: [{ kind: "file", path: "src/refunds.ts", anchor: "**/refunds.ts" }],
     }],
   };
 

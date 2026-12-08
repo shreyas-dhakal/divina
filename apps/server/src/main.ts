@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { connectorSyncSchedule, startConnectorScheduler } from "./connectors/scheduler.js";
 import { databaseCode, runtimeTimeouts } from "./db.js";
 import { buildServer } from "./server.js";
 
@@ -13,11 +14,18 @@ if (!connectionString || !Number.isInteger(port) || port < 1 || port > 65_535) {
     console.error(JSON.stringify({ event: "database_pool_error", code: databaseCode(error) }));
   });
   let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let stopScheduler: (() => Promise<void>) | undefined;
   try {
     app = await buildServer(pool);
     await app.listen({ port, host: process.env.HOST ?? "127.0.0.1" });
+    const schedule = connectorSyncSchedule();
+    if (schedule) {
+      const log = app.log;
+      stopScheduler = startConnectorScheduler(app.connectorSync, schedule, () => log.error("connector scheduler operation failed"));
+    }
     const shutdown = async () => {
       try {
+        await stopScheduler?.();
         await app?.close();
         await pool.end();
       } catch {
@@ -31,6 +39,7 @@ if (!connectionString || !Number.isInteger(port) || port < 1 || port > 65_535) {
     const message = error instanceof Error && error.message.startsWith("DATABASE_URL")
       ? error.message : "Could not start the Divina server";
     console.error(JSON.stringify({ event: "startup_failed", message, code: databaseCode(error) }));
+    await stopScheduler?.();
     await app?.close();
     await pool.end();
     process.exitCode = 1;
