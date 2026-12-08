@@ -501,7 +501,7 @@ What needs a session (and refuses every token with `403 human_required`):
 | Token management and session listing and revocation | `admin` |
 | Approval decisions, routing, audit export | as before: approver or admin, admin |
 
-A role that is not allowed gets `403 insufficient_role` (or `admin_required` on the older admin-only routes). A session may read promises (`promises:read` routes, for the web catalogue) but never satisfies a machine scope: findings, sync import, impact and approval requests answer a session with `403 token_required`. Machine routes keep working with tokens exactly as before.
+A role that is not allowed gets `403 insufficient_role` (or `admin_required` on the older admin-only routes). A session may read promises and findings (`promises:read` and `findings:read` routes, for the web catalogue and findings views) and may request an exception with `POST /approvals` (`admin`, `editor` or `approver`; the requester is recorded as `user:<id>` and cannot decide it), but never satisfies any other machine scope: finding writes, sync import and impact answer a session with `403 token_required`. Machine routes keep working with tokens exactly as before.
 
 Sessions end by expiry, logout, revocation, or because the token that created them was revoked or expired. Issuing, rotating and revoking write `session.issued`, `session.rotated` and `session.revoked` to the hash-chained audit log. The runtime database role cannot create users, memberships or sessions directly: sign-in goes through the owner-run function `issue_token_session`, which re-checks the token, and the runtime may only rotate a secret and set `revoked_at`.
 

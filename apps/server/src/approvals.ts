@@ -386,13 +386,14 @@ export async function registerApprovals(app: FastifyInstance, pool: Pool, limite
   registerAudit(app, pool, limiter);
 
   app.post<{ Params: Params }>(base, async (request, reply) => {
+    // A person may request an exception from the web app. A token is the machine path; the requester is recorded either way.
     const result = await withOrg(request, ["approvals:request"], async (client, token) => {
       const data = parseRequest(request.body, token);
-      const result = await idempotent(client, request, token.org_id, `token:${token.id}`, "request", data,
+      const result = await idempotent(client, request, token.org_id, token.actor, "request", data,
         () => requestApproval(client, token, data));
       await getApproval(client, token.org_id, result.id, token.project_ids);
       return result;
-    });
+    }, undefined, { human: ["admin", "editor", "approver"], token: true });
     return reply.code(202).header("cache-control", "no-store")
       .header("location", `/v1/orgs/${request.params.org}/approvals/${result.id}`).send(result);
   });

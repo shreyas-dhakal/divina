@@ -12,7 +12,18 @@ The Divina web app (Next.js, shadcn/ui base-nova). It is a client of the hosted 
 - `/settings/connectors`: manage the project's read-only source connectors (Confluence, Freshdesk, Google Drive, HubSpot, Intercom, Notion, Salesforce, SharePoint, Stripe, Zendesk), grouped as Documents, Accounts and Tickets. Add, edit, enable or disable and delete them; check a connection; start a sync and follow it (polls every 3 seconds, stops when the run ends or after 5 minutes); `/settings/connectors/{id}` shows the run history. See [Connectors](#connectors).
 - `/login`: the interim sign-in described below.
 - Loading, empty, error (the server's problem-details message and code) and unauthorised states, light and dark themes, responsive layout.
-- Findings, Approvals, Sources and Report are disabled "coming soon" entries. The server has findings, approval and source APIs. The app's views for those workflows and weekly reporting are open.
+- `/findings`: findings newest first, filtered by severity, repository and promise. `/findings/[id]`: the finding with its evidence per linked promise (kind, path, anchor and the redacted excerpt the server sends), the promise text, impact as the server exposes it, linked approvals, and a form to request an exception.
+- `/approvals`: promise changes, exceptions and repository edits, filtered by state and kind. `/approvals/[id]`: the request, proposed change, source citation, recorded decisions and, while pending, a decision form with a required reason. Exceptions show requested, active (with expiry and time left) or expired. `/approvals/audit`: the organisation audit trail, newest first, with the server's hash-chain check.
+- Sources and Report are disabled "coming soon" entries.
+
+### Findings and approvals: what to know
+
+- Findings reads and exception *requests* use the signed-in human session: the server lets a session read findings, and lets an `admin`, `editor` or `approver` session request an exception (recorded as `user:<id>`, so the requester can never decide it).
+- Listing, reading and deciding approvals, and the audit trail, are **human-session** endpoints on the server, so the signed-in session is used for them too. No separate credential needs pasting. A leftover pasted approver session, if one exists, is only a fallback.
+- Decisions: approve (needs a source citation), reject, grant an exception (needs an expiry up to 365 days ahead), and request changes. The server records requests for changes as rejections whose reason begins `Changes requested:`. Every decision needs a reason. Repository edits support approval and rejection. A requester cannot decide their own request and the server enforces routing, so a refusal is shown as the server's message.
+- Decisions send an `Idempotency-Key`, so resubmitting the same form replays instead of voting twice.
+- The audit view shows the latest 200 events. "Chain verified" is the server's own check and cannot detect a rewrite by the database owner ([F-06](../../docs/security/server-review.md#f-06-medium-owner-role-history-rewrite-is-undetectable)).
+- Local preview has no findings or approvals and says so.
 
 ## Connectors
 
@@ -84,7 +95,7 @@ Not done: an OIDC or magic-link sign-in, a UI for listing or revoking other peop
 ## Tests
 
 ```sh
-pnpm --filter @getdivina/web test      # vitest: API client, sealed session and rotation, login CSRF, sign-in limiter, the login action (CSRF, limiter and server exchange, with a mocked server), config, token form, file loading, connector client, help map, status and error-code mapping, sync polling (fake timers), credential redaction
+pnpm --filter @getdivina/web test      # vitest: API client, sealed session and rotation, login CSRF, sign-in limiter, the login action (CSRF, limiter and server exchange, with a mocked server), config, token form, file loading, connector client, help map, status and error-code mapping, sync polling (fake timers), credential redaction, findings and approvals client, forms, components and routes (synthetic data, server calls mocked)
 ```
 
 End-to-end, against real Postgres and the real server (needs Node 22.18+, the repo built and an operator `DATABASE_URL`, as in the server tests). It creates a temporary database, runs the `bootstrap` script for an org and an organization-wide admin token, signs in with it to get a human session, publishes the example promises through that session (and checks that the token alone is refused), starts the server and the built app, and fetches `/promises`, `/promises/{id}` and `/settings/tokens` with and without a session, checks the login form's CSRF nonce and that logout revokes the session:

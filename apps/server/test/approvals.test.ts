@@ -155,6 +155,16 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
     expect((await owner.query("select status from approvals where id = $1", [id])).rows[0].status).toBe("expired");
   });
 
+  it("lets a person request an exception and never lets them decide it", async () => {
+    const { secret, userId } = await session(acme.orgId, "approver");
+    const requested = await send("POST", `${base}/approvals`, secret, { ...request, kind: "exception" });
+    expect(requested.statusCode, requested.body).toBe(202);
+    const { rows: [row] } = await owner.query("select requested_by, requester_user_id from approvals where id = $1", [requested.json().id]);
+    expect(row).toEqual({ requested_by: `user:${userId}`, requester_user_id: userId });
+    const decision = await send("POST", `${base}/approvals/${requested.json().id}/decision`, secret, { decision: "reject", note: "mine" });
+    expect(decision.statusCode).toBe(403);
+  });
+
   it("exposes active exceptions only for the approved revision and exact PR", async () => {
     const id = (await create({ kind: "exception" })).json().id;
     const url = `${base}/approvals/${id}/decision`;
