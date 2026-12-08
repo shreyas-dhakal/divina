@@ -44,8 +44,9 @@ export async function promiseRevisions(client: PoolClient, orgId: string, ids: s
      from unnest($2::text[]) with ordinality as requested(slug, pos)
      join promises p on p.org_id = $1 and p.slug = requested.slug and p.status = 'active'
      join promise_revisions r on r.org_id = p.org_id and r.promise_id = p.id and r.rev = p.current_rev
-     where $3::uuid is null or exists (select from promise_anchors a
-       where a.org_id = p.org_id and a.promise_id = p.id and a.project_id = $3)
+     where promise_is_visible(p.org_id, p.id, $3)
+       and ($3::uuid is null or exists (select from promise_anchors a
+         where a.org_id = p.org_id and a.promise_id = p.id and a.project_id = $3))
      order by requested.pos`, [orgId, ids, project ?? null]);
   if (rows.length !== ids.length) throw new Problem(404, "promise_not_found", "One or more promises were not found");
   return rows;

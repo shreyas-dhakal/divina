@@ -143,6 +143,12 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 - Status: Finding creation, listing, detail, and idempotent replay omit excerpts, including excerpts from rows written by older releases. New rows store only reason metadata. Valid legacy input still participates in the idempotency hash for client compatibility. The PostgreSQL regression test verifies those paths. Historical excerpts remain in database rows and backups, and other free-text metadata still requires safe input from clients.
 
 - `findings.ts:75-77`: `reasons[].excerpt` (120 bytes) and `verdict` (2048 bytes) are client text; only strings starting with diff headers are rejected. Design 7.1 says source and changed lines never leave the client. A client bug or a hostile agent can still upload code.
+
+### Source visibility
+
+Tenant isolation remains enforced by PostgreSQL RLS. Server queries check source visibility with invoker functions using the verified request's transaction-local identity. Provenance comes from database source links, including earlier promise revisions and sourced account scope. A hidden match hides the whole finding, including the raw JSON detail and its excerpts, verdict and aggregate impact. Approval reads and webhook delivery also check any linked finding. [Source visibility API](../../apps/server/README.md#source-visibility)
+
+Older sources migrate to `org-wide`, which retains the original access under each route's permissions. A human organization administrator can change visibility. Approved machine tokens are selected by token UUID, and named groups or roles apply to current human membership. The API checks access again before replaying source-derived responses or claiming a webhook retry. The database operator, backups, and copies previously sent to API or webhook clients remain outside these request-time controls.
 - Fix: drop `excerpt` from the wire format, or document it as untrusted and out of scope for the "no source" promise.
 
 ### F-12 (Info): the shipped compose stack cannot start, and webhooks would not run

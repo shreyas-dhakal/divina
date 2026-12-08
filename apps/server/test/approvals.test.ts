@@ -35,7 +35,7 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
   const groupId = randomUUID();
   const record = { id: "refund", promise: "Annual refunds are available.", owner: "legal", source: "Terms §4", severity: "review" };
   const request = { project: "web", promiseId: "refund", summary: "Intentional conflict", kind: "promise_change", prUrl: "https://github.com/acme/web/pull/123" };
-  const send = (method: "POST" | "PUT" | "GET" | "DELETE", url: string, token: string, payload?: object, key?: string) =>
+  const send = (method: "POST" | "PUT" | "GET" | "DELETE" | "PATCH", url: string, token: string, payload?: object, key?: string) =>
     app.inject({ method, url, headers: {
       authorization: `Bearer ${token}`, ...(key ? { "idempotency-key": key } : {}),
     }, payload });
@@ -390,4 +390,166 @@ describe.skipIf(!databaseUrl)("approval API with PostgreSQL", () => {
       client.release();
     }
   });
+
+  it("rechecks source visibility across raw findings, filtered reads, reports, exports, sync and queued webhooks", async () => {
+    const allScopes = ["admin", "promises:read", "promises:write", "findings:read", "findings:write",
+      "impact:read", "sync:write", "approvals:request"] as const;
+    const reader = await issueToken(owner, acme.orgId, null, [...allScopes]);
+    const allowed = await issueToken(owner, acme.orgId, acme.projectId, [...allScopes]);
+    const hidden = { ...record, id: "restricted-refund", owner: "restricted-team", source: "Synthetic private citation" };
+    const excerpt = "Synthetic private excerpt";
+    const created = await send("POST", `${project}/sources`, acme.token,
+      { title: "Synthetic visibility fixture", kind: "contract", text: excerpt });
+    expect(created.statusCode, created.body).toBe(201);
+    const sourceId = created.json().id;
+    expect(created.json().visibility).toEqual({ mode: "org-wide" });
+    expect((await send("POST", `${project}/promises`, reader, hidden, "publish-source")).statusCode).toBe(201);
+    const { rows: [promise] } = await owner.query("select id from promises where org_id = $1 and slug = $2", [acme.orgId, hidden.id]);
+    await owner.query(`insert into promise_sources (org_id, promise_id, rev, source_document_id, locator, quote)
+      values ($1, $2, 1, $3, 'section 1', $4)`, [acme.orgId, promise.id, sourceId, excerpt]);
+    await owner.query(`insert into promise_anchors (org_id, promise_id, project_id, rev, anchors)
+      values ($1, $2, $3, 1, 'null'::jsonb)`, [acme.orgId, promise.id, otherProject]);
+    expect((await send("PUT", `${project}/promises/${hidden.id}`, reader, hidden)).statusCode).toBe(200);
+    expect((await send("GET", `${base}/projects/mobile/promises/${hidden.id}`, reader)).statusCode).toBe(200);
+    await owner.query("update projects set impact_exposure = 'counts' where id = $1", [acme.projectId]);
+    const routing = `${project}/approval-routing`;
+    expect((await send("PUT", `${routing}/webhook-secret`, admin, {
+      secret: randomBytes(32).toString("base64url"),
+    })).statusCode).toBe(200);
+    expect((await send("PUT", routing, admin, { owner: null, webhookUrl: "https://example.test/visibility" })).statusCode).toBe(200);
+
+    const findingBody = { repo: "acme/web", prRef: "acme/web#123", severity: "review", via: "agent", verdict: excerpt,
+      matches: [{ promiseId: record.id, reasons: [] }, { promiseId: hidden.id, reasons: [
+        { kind: "file", path: "src/refunds.ts", anchor: "*.ts", excerpt },
+      ] }] };
+    const finding = await send("POST", `${project}/findings`, reader, findingBody, "finding-source");
+    expect(finding.statusCode, finding.body).toBe(201);
+    const findingId = finding.json().id;
+    const rawFinding = `${project}/findings/${findingId}`;
+    expect((await send("GET", rawFinding, reader)).json().matches[1].reasons[0].excerpt).toBeUndefined();
+    const approvalBody = { ...request, findingId, summary: excerpt };
+    const approval = await send("POST", `${base}/approvals`, reader, approvalBody, "approval-source");
+    expect(approval.statusCode, approval.body).toBe(202);
+    const approvalId = approval.json().id;
+    const approvalUrl = `${base}/approvals/${approvalId}`;
+    expect((await send("GET", approvalUrl, admin)).json().summary).toBe(excerpt);
+    const failing = new MemoryNotifier({ result: "http_error", httpStatus: 503 });
+    await runApprovalMaintenance(pool, failing);
+    expect(failing.deliveries.some(({ payload }) => "approvalId" in payload && payload.approvalId === approvalId)).toBe(true);
+
+    const markdown = (token: string, etag?: string) => app.inject({
+      url: `${project}/export`, headers: {
+        authorization: `Bearer ${token}`, accept: "text/markdown", ...(etag ? { "if-none-match": etag } : {}),
+      },
+    });
+    const exported = await markdown(reader);
+    expect(exported.body).toContain(hidden.id);
+    const syncBody = { baseHash: exported.headers["x-divina-base-hash"], promises: [{ ...hidden, promise: "Repository edit" }] };
+    const sync = await send("POST", `${project}/sync/import`, reader, syncBody, "sync-source");
+    expect(sync.json().items[0]).toMatchObject({ status: "conflict", fields: { promise: { server: hidden.promise } } });
+    const anchorUrl = `${project}/promises/${hidden.id}/anchors`;
+    const replace = () => app.inject({ method: "PUT", url: anchorUrl, payload: { anchors: { files: ["src/refunds.ts"] } },
+      headers: { authorization: `Bearer ${reader}`, "if-match": '"2"', "idempotency-key": "anchor-source" } });
+    expect((await replace()).statusCode).toBe(200);
+
+    const visibilityUrl = `${project}/sources/${sourceId}/visibility`;
+    const change = (visibility: object, actor = admin) => send("PATCH", visibilityUrl, actor, { visibility });
+    expect((await change({ mode: "project-only" }, reader)).statusCode).toBe(403);
+    expect((await change({ mode: "project-only" }, otherAdmin)).statusCode).toBe(403);
+    expect((await change({ mode: "project-only" })).statusCode).toBe(200);
+    expect((await owner.query(
+      "select data from audit_events where subject_id = $1 and action = 'source.visibility_changed' order by seq desc limit 1",
+      [sourceId])).rows[0].data).toEqual({ from: { mode: "org-wide" }, to: { mode: "project-only" } });
+    expect((await send("GET", `${project}/promises/${hidden.id}`, reader)).statusCode).toBe(200);
+    expect((await send("GET", `${base}/projects/mobile/promises/${hidden.id}`, reader)).statusCode).toBe(404);
+    expect((await send("GET", `${base}/impact?promises=${hidden.id}`, reader)).statusCode).toBe(404);
+
+    expect((await change({ mode: "restricted", groupIds: [randomUUID()] })).statusCode).toBe(400);
+    expect((await change({ mode: "restricted", roles: ["admin"] })).statusCode).toBe(200);
+    expect((await send("GET", approvalUrl, admin)).json().summary).toBe(excerpt);
+    expect((await change({ mode: "restricted", groupIds: [groupId], tokenIds: [allowed.slice(4, 40)] })).statusCode).toBe(200);
+    expect((await send("GET", rawFinding, allowed)).body).toContain(excerpt);
+    expect((await send("GET", `${project}/impact?promises=${hidden.id}`, allowed)).statusCode).toBe(200);
+
+    expect((await send("PUT", routing, admin, { owner: hidden.owner, groupId })).statusCode).toBe(200);
+    const exception = await send("POST", `${base}/approvals`, allowed, {
+      ...request, promiseId: hidden.id, kind: "exception", summary: excerpt,
+    });
+    expect(exception.statusCode, exception.body).toBe(202);
+    const exceptionUrl = `${base}/approvals/${exception.json().id}`;
+    expect((await send("GET", exceptionUrl, legal)).json().summary).toBe(excerpt);
+    expect((await send("GET", exceptionUrl, outsider)).statusCode).toBe(404);
+    const decision = await send("POST", `${exceptionUrl}/decision`, legal, {
+      decision: "exception", note: excerpt, expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    expect(decision.statusCode, decision.body).toBe(200);
+    const exceptions = `${project}/exceptions?prRef=acme%2Fweb%23123&promises=${hidden.id}`;
+    expect((await send("GET", exceptions, allowed)).json().items[0].active).toBe(true);
+    expect((await send("GET", exceptions, reader)).json()).toEqual({ items: [{ promiseId: hidden.id, active: false }] });
+    await owner.query(`delete from group_members where org_id = $1 and group_id = $2
+      and user_id = (select user_id from approval_sessions where org_id = $1 and secret_hash = $3)`,
+    [acme.orgId, groupId, createHash("sha256").update(legal).digest()]);
+    expect((await send("GET", exceptionUrl, legal)).statusCode).toBe(404);
+
+    for (const url of [
+      `${project}/promises/${hidden.id}`, rawFinding, approvalUrl, `${project}/impact?promises=${hidden.id}`,
+      `${base}/impact?promises=${hidden.id}`, `${project}/sources/${sourceId}`,
+    ]) {
+      const denied = await send("GET", url, reader);
+      expect(denied.statusCode, url).toBe(404);
+      expect(denied.body).not.toContain(excerpt);
+    }
+    expect((await send("POST", `${base}/impact`, reader, { promiseIds: [hidden.id] })).statusCode).toBe(404);
+    expect((await send("GET", `${project}/promises?owner=restricted-team&limit=1`, reader)).json()).toEqual({
+      items: [], nextCursor: null,
+    });
+    expect((await send("GET", `${project}/findings?promise=${record.id}`, reader)).json().items)
+      .not.toContainEqual(expect.objectContaining({ id: findingId }));
+    expect((await send("GET", `${project}/findings?promise=${hidden.id}`, reader)).json()).toEqual({
+      items: [], nextCursor: null,
+    });
+    expect((await send("GET", `${project}/export`, reader)).body).not.toContain(hidden.id);
+    const filtered = await markdown(reader, String(exported.headers.etag));
+    expect(filtered.statusCode).toBe(200);
+    expect(filtered.body).not.toContain(hidden.id);
+    expect(filtered.headers["x-divina-base-hash"]).not.toBe(exported.headers["x-divina-base-hash"]);
+    expect((await send("POST", `${project}/sync/import`, reader, syncBody)).json().code).toBe("unknown_base_hash");
+    expect((await send("POST", `${project}/sync/import`, reader, syncBody, "sync-source")).statusCode).toBe(404);
+    expect((await send("POST", `${project}/sync/import`, reader, { promises: [hidden] })).json().items)
+      .toEqual([{ id: hidden.id, status: "unknown" }]);
+    expect((await replace()).statusCode).toBe(404);
+    expect((await send("POST", `${project}/promises`, reader, hidden, "publish-source")).statusCode).toBe(404);
+    expect((await send("POST", `${project}/findings`, reader, findingBody, "finding-source")).statusCode).toBe(404);
+    expect((await send("POST", `${project}/findings`, reader, findingBody)).statusCode).toBe(404);
+    expect((await send("POST", `${base}/approvals`, reader, approvalBody, "approval-source")).statusCode).toBe(404);
+    expect((await send("POST", `${base}/approvals`, reader, approvalBody)).statusCode).toBe(404);
+    expect((await send("GET", approvalUrl, admin)).statusCode).toBe(404);
+    expect((await send("GET", `${base}/approvals?kind=all`, admin)).json().items)
+      .not.toContainEqual(expect.objectContaining({ id: approvalId }));
+    for (const format of ["ndjson", "csv"]) {
+      const audit = await send("GET", `${base}/audit?format=${format}`, admin);
+      expect(audit.statusCode, audit.body).toBe(200);
+      for (const secret of [excerpt, hidden.id, approvalId, sourceId]) expect(audit.body).not.toContain(secret);
+    }
+    expect((await send("GET", `${base}/audit/verify`, admin)).json()).toEqual({ valid: true });
+
+    await owner.query("update approval_webhook_jobs set due_at = now() where approval_id = $1 and state = 'queued'", [approvalId]);
+    const notifier = new MemoryNotifier();
+    await runApprovalMaintenance(pool, notifier);
+    expect(notifier.deliveries.some(({ payload }) => "approvalId" in payload && payload.approvalId === approvalId)).toBe(false);
+    expect((await owner.query("select distinct state from approval_webhook_jobs where approval_id = $1", [approvalId])).rows)
+      .toEqual([{ state: "cancelled" }]);
+
+    const accountPromise = { ...record, id: "source-backed-impact" };
+    expect((await send("POST", `${project}/promises`, reader, accountPromise)).statusCode).toBe(201);
+    await owner.query(`with account as (
+      insert into accounts (org_id, external_ref, attributes) values ($1, 'synthetic', '{}') returning id
+    )
+    insert into promise_account_scope (org_id, promise_id, account_id, kind, source_document_id)
+      select p.org_id, p.id, a.id, 'commitment', $3 from promises p cross join account a
+      where p.org_id = $1 and p.slug = $2`, [acme.orgId, accountPromise.id, sourceId]);
+    const impactUrl = `${project}/impact?promises=${accountPromise.id}`;
+    expect((await send("GET", impactUrl, allowed)).json().promises[0].id).toBe(accountPromise.id);
+    expect((await send("GET", impactUrl, reader)).statusCode).toBe(404);
+  }, 20_000);
 });

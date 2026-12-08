@@ -33,14 +33,14 @@ grant insert on promises, promise_revisions, promise_anchors, idempotency_keys,
   sync_baselines, sync_baseline_entries, sync_baseline_members, promise_sources, source_documents, imports, import_candidates, import_unconverted to divina_app;
 grant update (current_rev) on promises to divina_app;
 grant update (response) on idempotency_keys to divina_app;
-grant update (title, body, sha256, uri, version, updated_at) on source_documents to divina_app;
+grant update (title, body, sha256, uri, version, updated_at, visibility) on source_documents to divina_app;
 grant update (status, stats, error_code, finished_at) on imports to divina_app;
 grant update (state, proposed, edited_by, resolved_by_actor, resolved_at, resulting_promise_id, reject_reason)
   on import_candidates to divina_app;
 
 -- Account sync and finding ingest.
 grant select (org_id, id, external_ref, display_name, attributes) on accounts to divina_app;
-grant select (org_id, account_id, promise_id, kind, value) on promise_account_scope to divina_app;
+grant select (org_id, account_id, promise_id, kind, value, source_document_id) on promise_account_scope to divina_app;
 grant select on findings, finding_matches, check_idempotency_keys to divina_app;
 grant insert (org_id, external_ref, display_name, attributes) on accounts to divina_app;
 grant insert on findings, finding_matches, check_idempotency_keys to divina_app;

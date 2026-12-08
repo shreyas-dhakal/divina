@@ -25,6 +25,7 @@ Divina connects published customer and regulatory commitments to the code a deve
 - The private Compose stack passed the application hardening check on arm64. CI runs the same check on Linux. [Container checks](infra/README.md#check-application-container-hardening)
 - The [Compose k6 baseline](e2e/load/README.md#local-baseline) completed 483 timed requests on arm64 Colima with zero failures or dropped iterations. PostgreSQL had one requested webhook job per approval.
 - Self-hosted backup, migration and rollback rehearsed in disposable arm64 Compose projects with synthetic data and retagged copies of the same local application images. [Rehearsal scope](infra/README.md#verified-on)
+- Per-source visibility is exercised with PostgreSQL and a restricted runtime login across catalogue and finding filters, raw findings and candidate quotes, exports, sync and replay, impact, approvals, exceptions and filtered audit history. A controlled notifier covers cancellation of queued and retrying webhook deliveries. [Source visibility](apps/server/README.md#source-visibility)
 
 ## Built, verification pending
 
@@ -56,4 +57,4 @@ Divina connects published customer and regulatory commitments to the code a deve
 - Schedule and retain external audit checkpoints for each deployment. History after the last trusted checkpoint is still exposed to a database-owner rewrite. Live webhook delivery and deployment load testing remain open. [Review statuses](docs/security/server-review.md) and [external audit checkpoints](apps/server/README.md#external-audit-checkpoints)
 - **F-06:** The database owner can rewrite and re-chain audit history, including the checkpoint. External checkpoints or a keyed MAC kept outside Postgres are deferred. [Security review](docs/security/server-review.md#f-06-medium-owner-role-history-rewrite-is-undetectable)
 - F-01 through F-04 and F-07 through F-13 have code mitigations. Residual work includes F-12's actual container run, live webhook delivery, and the review's unverified shared-promise mutation case across projects. F-11 still permits short redacted excerpt text on the raw endpoint. The shipped clients omit it. [Review statuses](docs/security/server-review.md) and [hardening](apps/server/README.md#hardening)
-- Complete human UI flows for findings, approvals, sources and reports. The Action can display linked approval and exception states while its enforcement remains based on the promise. Per-source visibility and a restart-safe extraction worker remain open.
+- Complete human UI flows for findings, approvals, sources and reports. The Action can display linked approval and exception states while its enforcement remains based on the promise. A restart-safe extraction worker remains open.

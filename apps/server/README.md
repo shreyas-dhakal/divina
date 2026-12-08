@@ -341,11 +341,11 @@ POST sources -> POST sources/{id}/extract -> (background job) -> candidates: pro
 
 ### Endpoints
 
-All under `/v1/orgs/{org}/projects/{project}`. They need **both** `admin` and `promises:write`: source text and quotes can be contract content, so a read-only detector token (`promises:read`) gets `403`. The operator supplies the bearer for this review flow, as for `POST /promises`. Interim web login does not implement human sessions for these routes. Errors are `application/problem+json` with a stable `code`. Mutating routes accept `Idempotency-Key`.
+All under `/v1/orgs/{org}/projects/{project}`. Document registration, extraction and candidate review need **both** `admin` and `promises:write`. A read-only detector token (`promises:read`) gets `403` on those routes. The operator supplies the bearer for this review flow, as for `POST /promises`. Changing an existing visibility setting requires an administrator session. Errors are `application/problem+json` with a stable `code`. Registration, extraction, confirmation and rejection accept `Idempotency-Key`.
 
 | Route | Behavior |
 | --- | --- |
-| `POST /sources` | Register a document. Body: `{ title, kind, sensitivity?, text }` **or** `{ title, kind, sensitivity: "public", url }`. `kind`: `terms contract compliance policy support call other`. `sensitivity`: `public internal restricted` (default `internal`). `201` new; `200` with `change: "unchanged"` for identical text or `change: "updated"` (new `version`, `previousSha256`) when the same `title` is registered with different text. Re-registering with another `kind` or `sensitivity` is `409 source_metadata_mismatch`. Text is stored with its SHA-256. |
+| `POST /sources` | Register a document. Body: `{ title, kind, sensitivity?, visibility?, text }` **or** `{ title, kind, sensitivity: "public", visibility?, url }`. `kind`: `terms contract compliance policy support call other`. `sensitivity`: `public internal restricted` (default `internal`). `201` new; `200` with `change: "unchanged"` for identical text or `change: "updated"` (new `version`, `previousSha256`) when the same `title` is registered with different text. Re-registering with another `kind`, `sensitivity` or explicit `visibility` is `409 source_metadata_mismatch`. Text is stored with its SHA-256. |
 | `GET /sources`, `GET /sources/{id}` | Metadata and the latest import (never the text). Up to 200. |
 | `POST /sources/{id}/extract` | Starts a background extraction, `202` with `import` and a `Location`. If the newest import already covers this exact text it is returned (`reused: true`, no model call). A changed document needs a new call. |
 | `GET /imports/{id}` | `status` (`queued running ready failed`), `stats` (`chunks candidates unconverted skippedKnown rejected droppedFields`), `errorCode`, and `sourceChangedSince`. |
@@ -355,6 +355,22 @@ All under `/v1/orgs/{org}/projects/{project}`. They need **both** `admin` and `p
 | `POST /candidates/{id}/reject` | Body `{ reason }`. The clause is remembered: re-importing the document does not propose it again. |
 
 **Imported promises are not enforced.** Confirming sets no `enforce` and no anchors, so the promise is listed (`severity` as reviewed) but nothing blocks on it until matching anchors exist and a person sets `enforce: true` on a `block` promise. Importers never set either.
+
+### Source visibility
+
+Source metadata includes a `visibility` object. The server checks visibility in addition to tenant, project, scope and approval-routing permissions.
+
+| Setting | Audience |
+| --- | --- |
+| `{"mode":"org-wide"}` | The existing audience under each route's permissions. This is the default for new and migrated sources. |
+| `{"mode":"project-only"}` | Reads in the source's own project context. Org-wide impact and audit exports have no project context. |
+| `{"mode":"restricted","roles":["admin"],"groupIds":[…],"tokenIds":[…]}` | Human sessions with a listed org membership role or current group membership, and API tokens explicitly listed by UUID. Supply at least one audience. Roles are `admin`, `editor`, `approver` and `viewer`. Group and token IDs must belong to the same org. |
+
+Set visibility on creation or send `PATCH /sources/{id}/visibility` with `{"visibility":{…}}` using an organization administrator's human session. The patch returns `{ id, visibility }` and records the change in the audit chain. An API token with `admin` still needs an explicit token grant to review restricted sources. For example, include the reviewing token's UUID in `tokenIds` to extract and confirm candidates. Document `sensitivity` separately controls URL fetch and model extraction rules.
+
+The server checks all linked sources across a promise's revision history and any sourced account scope. Catalogue filters, JSON and Markdown exports, and sync baselines use the reader's visible records. Sync rejects a historical base that includes an inaccessible record. A finding is visible only if every match is visible, since its verdict, excerpts and impact snapshot can refer to any match. Approval details and exceptions also check linked findings. An authenticated caller who lacks visibility gets the same direct-read response as for a missing resource. Cached mutation responses are checked again before replay.
+
+Webhook jobs are rechecked when claimed for each attempt. Destinations have no source audience, so the server cancels jobs derived from any project-only or restricted source. Audit exports omit inaccessible events in both formats. Exported events retain their original hashes, so the export can contain gaps while `GET /audit/verify` still verifies the full stored chain. Visibility changes apply to subsequent reads and delivery claims. Copies already exported or delivered remain with their recipients.
 
 ### Flags, configuration and limits
 
@@ -389,7 +405,7 @@ Every resolution records the actor (`token:<id>`) and time on the candidate (`re
 
 ### Not done
 
-Approver role for confirming `block` promises (no roles on tokens yet), per-source group visibility, encrypted storage of restricted text (stored as plain text in Postgres, rely on disk/database encryption), PDF/DOCX parsing, the review UI, support-ticket importer, extraction-quality numbers from a real model (the existing harness has been run with recorded model responses).
+Approver role for confirming `block` promises (no roles on tokens yet), encrypted storage of restricted text (stored as plain text in Postgres, rely on disk/database encryption), PDF/DOCX parsing, the review UI, support-ticket importer, extraction-quality numbers from a real model (the existing harness has been run with recorded model responses).
 
 ### Database grants for the runtime role
 

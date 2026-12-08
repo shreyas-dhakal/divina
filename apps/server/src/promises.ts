@@ -4,6 +4,7 @@ import { setAuditActor } from "./audit.js";
 import { sha256, type Token } from "./auth.js";
 import { renderSection } from "./markdown.js";
 import { Problem } from "./problem.js";
+import { canReadPromiseSlugs } from "./source-visibility.js";
 import type { Filters } from "./validation.js";
 
 interface PromiseRow {
@@ -39,7 +40,7 @@ const visible = `
     where org_id = p.org_id and project_id = $1 and promise_id = p.id
     order by rev desc limit 1
   ) a on true
-  where p.status = 'active'`;
+  where p.status = 'active' and promise_is_visible(p.org_id, p.id, $1)`;
 
 const details = `
   select p.slug, r.rev, r.promise, r.value, r.scope, r.source, r.severity, r.owner,
@@ -136,6 +137,9 @@ export async function writePromise(
       if (!previous?.request_hash.equals(requestHash)) {
         throw new Problem(409, "idempotency_conflict", "Idempotency-Key was used with a different promise");
       }
+      if (!await canReadPromiseSlugs(client, project, [record.id])) {
+        throw new Problem(404, "promise_not_found", "Active promise not found in this project");
+      }
       return previous.response;
     }
   }
@@ -149,6 +153,7 @@ export async function writePromise(
        on conflict (org_id, slug) do nothing returning id, current_rev`
     : `update promises p set current_rev = p.current_rev + 1
        where p.org_id = $1 and p.slug = $2 and p.status = 'active'
+         and promise_is_visible(p.org_id, p.id, $3)
          and exists (select from promise_anchors a where a.org_id = p.org_id and a.promise_id = p.id and a.project_id = $3)
        returning p.id, p.current_rev`;
   const { rows: [identity] } = await client.query<{ id: string; current_rev: number }>(
@@ -156,10 +161,16 @@ export async function writePromise(
   );
   if (!identity) {
     if (create) {
-      const visible = token.project_ids === null || (await client.query(`
-        select 1 from promises p join promise_anchors a on a.org_id = p.org_id and a.promise_id = p.id
-        where p.org_id = $1 and p.slug = $2 and p.status = 'active' and a.project_id = any($3::uuid[]) limit 1`,
-        [token.org_id, record.id, token.project_ids])).rowCount;
+      const visible = (await client.query(`
+        select 1 from promises p
+        where p.org_id = $1 and p.slug = $2 and (
+          ($3::uuid[] is null and promise_is_visible(p.org_id, p.id, $4))
+          or (p.status = 'active' and exists (
+            select from promise_anchors a where a.org_id = p.org_id and a.promise_id = p.id
+              and ($3::uuid[] is null or a.project_id = any($3))
+              and promise_is_visible(p.org_id, p.id, a.project_id)
+          ))
+        ) limit 1`, [token.org_id, record.id, token.project_ids, project])).rowCount;
       if (visible) throw new Problem(409, "promise_exists", "A promise with this id already exists in the organization");
     }
     throw new Problem(404, "promise_not_found", "Active promise not found in this project");

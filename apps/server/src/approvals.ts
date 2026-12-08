@@ -145,10 +145,14 @@ const approvalSelect = `select a.*, p.slug as promise_slug, j.slug as project_sl
   from approvals a join promises p on p.org_id = a.org_id and p.id = a.promise_id
   join projects j on j.org_id = a.org_id and j.id = a.project_id`;
 
+const approvalSourceAccess = `promise_is_visible(a.org_id, a.promise_id, a.project_id)
+  and finding_is_visible(a.org_id, a.finding_id, a.project_id)`;
+
 async function getApproval(client: PoolClient, orgId: string, id: string, projects: string[] | null = null, lock = false) {
   const { rows: [found] } = await client.query<Approval>(`
     ${approvalSelect} where a.org_id = $1 and a.id = $2 and a.kind in ('promise_change', 'exception', 'repo_edit')
-    and ($3::uuid[] is null or a.project_id = any($3)) ${lock ? "for update of a" : ""}`, [orgId, id, projects]);
+    and ($3::uuid[] is null or a.project_id = any($3)) and ${approvalSourceAccess}
+    ${lock ? "for update of a" : ""}`, [orgId, id, projects]);
   if (!found) throw notFound();
   return found;
 }
@@ -226,6 +230,7 @@ async function requestApproval(client: PoolClient, token: Token, data: ReturnTyp
   if (data.findingId && !(await client.query(`
     select from findings f join finding_matches m on m.org_id = f.org_id and m.finding_id = f.id
     where f.org_id = $1 and f.project_id = $2 and f.id = $3 and m.promise_id = $4 and m.promise_rev = $5
+      and finding_is_visible(f.org_id, f.id, $2)
       and f.pr_ref in ($6, $7)`,
   [token.org_id, project.id, data.findingId, promise!.id, record.meta.rev, data.prUrl, prReference(data.prUrl, project.repo_url)])).rowCount) {
     throw new Problem(404, "finding_not_found", "Finding for this promise and project was not found");
@@ -383,8 +388,10 @@ export async function registerApprovals(app: FastifyInstance, pool: Pool, limite
   app.post<{ Params: Params }>(base, async (request, reply) => {
     const result = await withOrg(request, ["approvals:request"], async (client, token) => {
       const data = parseRequest(request.body, token);
-      return idempotent(client, request, token.org_id, `token:${token.id}`, "request", data,
+      const result = await idempotent(client, request, token.org_id, `token:${token.id}`, "request", data,
         () => requestApproval(client, token, data));
+      await getApproval(client, token.org_id, result.id, token.project_ids);
+      return result;
     });
     return reply.code(202).header("cache-control", "no-store")
       .header("location", `/v1/orgs/${request.params.org}/approvals/${result.id}`).send(result);
@@ -429,6 +436,7 @@ export async function registerApprovals(app: FastifyInstance, pool: Pool, limite
       const selectedKinds = kind === "all" ? kinds : kind === undefined ? kinds.slice(0, 2) : [kind];
       const { rows } = await client.query<Approval>(`${approvalSelect}
         where a.org_id = $1 and a.kind = any($7::text[])
+          and ${approvalSourceAccess}
           and ($2::text is null or (case when a.status = 'pending' and a.expires_at <= statement_timestamp()
             or a.status = 'approved' and a.exception_expires_at <= statement_timestamp() then 'expired' else a.status end) = $2)
           and ($3::uuid is null or a.routed_group_id = $3) and ($4::uuid is null or a.id > $4)

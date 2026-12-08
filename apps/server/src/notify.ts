@@ -130,6 +130,7 @@ type Job = {
   status: string; pending: boolean; summary: string; slug: string; promise_slug: string | null;
   pr_url: string | null; impact_counts: ApprovalImpactCounts | null; outcome: string | null;
   impact_exposure: string; impact_count_floor: number;
+  source_visible: boolean;
 };
 
 async function claimWebhook(client: PoolClient, orgId: string) {
@@ -137,6 +138,8 @@ async function claimWebhook(client: PoolClient, orgId: string) {
     select j.id, j.kind, j.approval_id, a.project_id, r.webhook_url, s.secret, a.status, a.summary, a.pr_url, a.impact_counts,
       a.outcome, a.status = 'pending' and a.expires_at > statement_timestamp() as pending, o.slug,
       p.slug as promise_slug, project.impact_exposure, project.impact_count_floor,
+      (promise_is_visible(a.org_id, a.promise_id, null)
+        and finding_is_visible(a.org_id, a.finding_id, null)) as source_visible,
       1 + (select count(*)::int from approval_webhook_attempts h
         where h.org_id = j.org_id and h.job_id = j.id) as attempt
     from approval_webhook_jobs j
@@ -150,7 +153,8 @@ async function claimWebhook(client: PoolClient, orgId: string) {
     where j.org_id = $1 and j.state = 'queued' and j.due_at <= statement_timestamp()
     order by j.due_at, j.id limit 1 for update of j skip locked`, [orgId]);
   if (!job) return undefined;
-  if (!job.webhook_url || !job.secret || (!job.pending && (job.kind === "reminder" || job.kind === "escalated"))) {
+  if (!job.source_visible || !job.webhook_url || !job.secret
+    || (!job.pending && (job.kind === "reminder" || job.kind === "escalated"))) {
     await client.query("update approval_webhook_jobs set state = 'cancelled' where org_id = $1 and id = $2", [orgId, job.id]);
     return null;
   }
