@@ -9,9 +9,23 @@ The Divina web app (Next.js, shadcn/ui base-nova). It is a client of the hosted 
 - `/promises`: catalogue with a severity filter and text search. Shows severity, enforce, owner, source, scope, value, whether anchors are confirmed, and (server mode) the revision.
 - `/promises/[id]`: one promise with its anchors, confirmed state, and in server mode the revision, update time and origin.
 - `/settings`: connection summary. `/settings/tokens`: list tokens (prefix, scopes, project, expiry, last used), create a token (the secret is shown once), revoke.
+- `/settings/connectors`: manage the project's read-only source connectors (Confluence, Freshdesk, Google Drive, HubSpot, Intercom, Notion, Salesforce, SharePoint, Stripe, Zendesk), grouped as Documents, Accounts and Tickets. Add, edit, enable or disable and delete them; check a connection; start a sync and follow it (polls every 3 seconds, stops when the run ends or after 5 minutes); `/settings/connectors/{id}` shows the run history. See [Connectors](#connectors).
 - `/login`: the interim sign-in described below.
 - Loading, empty, error (the server's problem-details message and code) and unauthorised states, light and dark themes, responsive layout.
 - Findings, Approvals, Sources and Report are disabled "coming soon" entries. The server has findings, approval and source APIs. The app's views for those workflows and weekly reporting are open.
+
+## Connectors
+
+The page is a client of the connector admin API in `apps/server` (`/v1/orgs/{org}/projects/{project}/connectors`, see the server README, "Connectors"). It needs:
+
+- A signed-in **admin** token. Without one the page shows the server's refusal.
+- A server with the connectors API. `Sync now` also needs the sync route (`POST …/connectors/{id}/sync`); on a server without it the action shows the server's error.
+- `DIVINA_CONNECTOR_ENCRYPTION_KEY` set on the **server**. Without it, adding a connector, replacing credentials and checking a connection answer `503 connector_encryption_unavailable`; the page shows that message and names the setting. Listing, renaming, enabling and deleting still work.
+- Not local preview mode: there the page says connectors are unavailable.
+
+Credentials are write-only. They go from a password input to the server in one request, are never prefilled, kept in client state or put in a URL, and any server message that quotes them is scrubbed before it is shown. Editing offers "Replace credentials" instead of showing the old ones. The inputs are cleared on submit, so after a rejected submit you retype them.
+
+Per-connector guidance (credential, required scopes, config keys, example config) lives in one typed map, `lib/connector-help.ts`. When you add a connector to the server, add its entry there: a test fails if a registered connector has no entry. A type without an entry still works with a generic form. Error codes are explained in `lib/connector-status.ts`.
 
 ## Run it
 
@@ -65,7 +79,7 @@ Not done: sign-in rate limiting and a login-form CSRF token (the sign-in action 
 ## Tests
 
 ```sh
-pnpm --filter @getdivina/web test      # vitest: API client, sealed session, config, token form, file loading
+pnpm --filter @getdivina/web test      # vitest: API client, sealed session, config, token form, file loading, connector client, help map, status and error-code mapping, sync polling (fake timers), credential redaction
 ```
 
 End-to-end, against real Postgres and the real server (needs Node 22.18+, the repo built and an operator `DATABASE_URL`, as in the server tests). It creates a temporary database, runs the `bootstrap` script for an org and admin token, publishes the example promises, starts the server and the built app, and fetches `/promises`, `/promises/{id}` and `/settings/tokens` with and without a session:

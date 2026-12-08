@@ -1,12 +1,9 @@
 import { writeFileSync } from "node:fs";
-import { AnthropicModelClient } from "../anthropic.js";
 import { RecordedModelClient } from "../recorded.js";
 import { formatReport, loadRecorded, runEval } from "./run.js";
 
 export const FAKE_BANNER =
   "FAKE CLIENT: replays hand-written responses (fixtures/recorded/recorded.json). No model was called. These numbers test the harness only and say NOTHING about real model accuracy.";
-export const REAL_BANNER =
-  "REAL MODEL RUN on 5 small synthetic documents. A measurement of this model on these fixtures only; not a general accuracy claim.";
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -19,10 +16,7 @@ async function main(): Promise<void> {
   if (which === "fake") {
     text = formatReport(await runEval(new RecordedModelClient(loadRecorded())), FAKE_BANNER);
   } else if (which === "anthropic") {
-    if (process.env.CI) throw new Error("Refusing to call a paid API in CI (CI is set).");
-    // Fixtures are synthetic, so allowing restricted here sends no real data.
-    const client = new AnthropicModelClient({ allowRestricted: true });
-    text = formatReport(await runEval(client), REAL_BANNER);
+    throw new Error("--client anthropic was removed: it had no budget cap or approved-fixtures check. Use `pnpm --filter @getdivina/importers eval:real` (see README#evaluation).");
   } else {
     throw new Error(`Unknown --client "${which}" (use fake or anthropic)`);
   }

@@ -16,7 +16,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "eval": "tsc -p tsconfig.json && node dist/eval/cli.js"
+    "eval": "tsc -p tsconfig.json && node dist/eval/cli.js",
+    "eval:real": "tsc -p tsconfig.json && node dist/eval/real-cli.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

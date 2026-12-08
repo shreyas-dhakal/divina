@@ -12,14 +12,14 @@ Reproductions live in `docs/security/probes/` (`.txt` so the test runner does no
 | F-02 | Medium | Audit actor can be forged through `confirmedBy`, plus CSV formula injection in the audit export | Reported |
 | F-03 | Medium | "Counts-only" impact leaks the exact distribution of contract terms through `proposed` values; no small-count floor | Reported |
 | F-04 | Medium | Rate limiting only applies after a successful token lookup; unauthenticated floods are unlimited and cost DB round trips | Reported |
-| F-05 | Medium | Scope model diverges from design 7.5: tokens can edit promises (`admin` + `promises:write`) and import accounts (`admin`) | Reported |
-| F-06 | Medium | A holder of the owner role can rewrite audit history and re-chain it undetected (no external anchor or keyed MAC) | Reported |
+| F-05 | Medium | Scope model diverges from design 7.5: tokens can edit promises (`admin` + `promises:write`) and import accounts (`admin`) | Operator exception remains. Direct shared-promise revisions require access to every linked project. |
+| F-06 | Medium | A holder of the owner role can rewrite audit history and re-chain it undetected (no external anchor or keyed MAC) | Optional external HMAC checkpoints protect the recorded prefix. |
 | F-07 | Low | A project-restricted token can probe promise slugs of sibling projects via `409 promise_exists` | Reported |
 | F-08 | Low | The deployed runtime role has full DML on every table (including `api_tokens`, `approval_sessions`, `users`); tests never exercise this | Reported |
 | F-09 | Low | No `statement_timeout`; webhook delivery holds a pooled connection and a row lock during outbound HTTP | Reported |
 | F-10 | Low | Unbounded growth: sync-base snapshots written on `GET /export`, idempotency tables never pruned, no cap on promises per project | Reported |
-| F-11 | Low | Finding `excerpt` is free text that may carry source code; only diff headers are blocked | Reported |
-| F-12 | Info | Compose stack cannot start as shipped (migrate env var and missing migrations in the image); maintenance timer disabled for `divina_app` | Reported |
+| F-11 | Low | Finding `excerpt` is free text that may carry source code; only diff headers are blocked | Raw responses omit excerpts, including legacy rows. New rows store reason metadata only. |
+| F-12 | Info | Compose stack cannot start as shipped (migrate env var and missing migrations in the image); maintenance timer disabled for `divina_app` | Bundle startup fixed. Runtime application hardening verified on arm64 and checked in CI. |
 | F-13 | Info | Webhook signing secret stored in plaintext; no replay timestamp; version header; no security headers; 5xx errors are not logged | Reported |
 
 No critical findings. I found no cross-tenant read or write path (section "Checked and found clean").
@@ -97,12 +97,12 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 - Where: `server.ts:208,222` (`admin` + `promises:write` create and edit promises, including `severity: block` and `enforce: true`, with `origin: api`, no approval); `accounts.ts:148` (`admin` imports account PII); `sync.ts:373` (`promises:write` alone may replace anchors).
 - Design 7.5: "Anything with a human decision (decide, edit promises, sources, tokens): session only, never a token". The README documents these as M1 "admin publish", so this is a documented divergence, not an accident, but the design table and the code now disagree and a leaked `admin` token is a full-write credential for a project.
-- Not found: any route that mints tokens or decides approvals with a token. `dvn_` bearers on human routes get `403 human_required` (matrix above and `approvals.test.ts`). A project-restricted token editing a promise shared by two projects changes it for both (cannot be demonstrated through the API today because only an owner can create the second anchor row).
+- At the time of review, `dvn_` bearers on human routes received `403 human_required` (matrix above and `approvals.test.ts`). The shared-promise regression test provisions the second project link through its database fixture. It checks that the direct revision is denied to a token scoped to only one linked project, a project-local anchor edit leaves the sibling's representation intact, and an org-wide operator can revise the shared record.
 - Fix: either update design 7.5 to record `admin`/`promises:write` as M1-only operator scopes, or gate them behind a feature flag and plan their removal when the web app exists.
 
 ### F-06 (Medium): owner-role history rewrite is undetectable
 
-- Status: Documented the audit chain's trust boundary in design 7.5. External checkpoints and a keyed MAC held outside the database are deferred. Commit `0887f83` and `apps/server/test/approvals.test.ts` cover detection of local chain changes and deletion.
+- Status: The [external checkpoint command](../../apps/server/README.md#external-audit-checkpoints) signs the head with an operator-held HMAC key, exports it to a new file or stdout, and independently recomputes the chain when verifying the saved prefix. The PostgreSQL integration test covers valid appends, a wrong key, a wrong organization and an authenticated checkpoint with a different prefix hash. Deployments must enable the job and retain trusted checkpoints outside the database owner's control. The interval after the last retained checkpoint remains exposed to owner rewrites.
 
 - Where: `migrations/0030_approval_audit.sql` (`chain_audit_insert`, `verify_audit_chain`, `audit_heads`).
 - What is protected: row edits and deletes by anyone but the owner are blocked by triggers; modification of a row, deletion of the oldest row, deletion of the tail row and a changed checkpoint are each detected by `verify_audit_chain` (verified by the existing `approvals.test.ts` "detects changed and deleted rows").
@@ -140,7 +140,7 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 
 ### F-11 (Low): findings accept source-like text
 
-- Status: Fixed. Trimmed redacted excerpts are limited to one line and 120 UTF-8 bytes, and code fences and diff markers are rejected. Fix commit `6db4e13`. Regression commit `bac9873` adds coverage in `apps/server/test/security-hardening.test.ts`.
+- Status: Finding creation, listing, detail, and idempotent replay omit excerpts, including excerpts from rows written by older releases. New rows store only reason metadata. Valid legacy input still participates in the idempotency hash for client compatibility. The PostgreSQL regression test verifies those paths. Historical excerpts remain in database rows and backups, and other free-text metadata still requires safe input from clients.
 
 - `findings.ts:75-77`: `reasons[].excerpt` (120 bytes) and `verdict` (2048 bytes) are client text; only strings starting with diff headers are rejected. Design 7.1 says source and changed lines never leave the client. A client bug or a hostile agent can still upload code.
 - Fix: drop `excerpt` from the wire format, or document it as untrusted and out of scope for the "no source" promise.
@@ -151,6 +151,7 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 - Verified by query: `divina_app` cannot execute `approval_maintenance_orgs()` (revoked from public), so the `onReady` check in `approvals.ts:389` leaves the maintenance timer off and webhook jobs would never be delivered in that deployment. Approval and exception expiry are computed at read time, so no security decision depends on the timer.
 - Status: Fixed in the bundle and verified with local PostgreSQL and Compose configuration validation. Container builds, startup and proxy routing await a Docker daemon.
 - Update (2026-12-04): the images now build, the stack boots on a real Docker daemon, and the proxy, rate-limit and backup/restore behaviour was verified in containers; see `infra/README.md#verified-on`.
+- The [container hardening check](../../infra/README.md#check-application-container-hardening) passed on arm64 under Docker 29.5.2 and Compose 5.5.1 and now runs in CI. It boots the private stack and checks non-root execution, a read-only root filesystem, dropped capabilities and no-new-privileges for the application services. Live webhook delivery and container maintenance timer verification remain open.
 
 ### F-13 (Info)
 
@@ -182,6 +183,5 @@ Credential edge cases, measured: other org's token on this org's route `403 tena
 - **The Docker images and compose stack** were not built or started (no Docker here). F-12 is from reading and from querying privileges directly. (Update 2026-12-04: since built and booted; see `infra/README.md#verified-on`.)
 - **Web sessions** (`dvs_` issuance, expiry policy, CSRF): no issuing endpoint exists yet; I tested only how sessions are consumed.
 - **Behaviour under load** (F-04, F-09): shown by request counts and timings on a single connection, not by a load test.
-- **Whether a project-restricted token can change a promise shared across projects**: the API cannot create the second anchor row, so I could only read the code.
 - **`packages/*`, `action/`, `apps/web`** outside what the server imports from `@getdivina/spec`.
 - **GitHub OIDC token exchange** (design 7.5 "Proposed", M3): not implemented.

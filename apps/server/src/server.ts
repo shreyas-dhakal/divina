@@ -3,6 +3,9 @@ import { STATUS_CODES } from "node:http";
 import Fastify, { LogController, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from "fastify";
 import Negotiator from "negotiator";
 import type { Pool, PoolClient } from "pg";
+import { registerConnectorRoutes, type ConnectorRouteOptions } from "./connectors/routes.js";
+import { connectorEncryptionKey } from "./connectors/credentials.js";
+import type { SyncServices } from "./connectors/sync.js";
 import { registerApprovals } from "./approvals.js";
 import { authenticate, recordTokenUse, TokenLimiter, type Scope, type Token } from "./auth.js";
 import { assertRuntimeRole, databaseCode, transaction } from "./db.js";
@@ -17,6 +20,9 @@ import { registerTokenRoutes } from "./tokens.js";
 import { listQuery, ORG_SLUG, PROJECT_SLUG, readRecord } from "./validation.js";
 
 declare module "fastify" {
+  interface FastifyInstance {
+    connectorSync: SyncServices;
+  }
   interface FastifyContextConfig {
     liveness?: boolean;
   }
@@ -77,6 +83,7 @@ export async function buildServer(pool: Pool, options: {
   trustProxy?: FastifyServerOptions["trustProxy"];
   imports?: ImportOptions;
   githubOidc?: { config: GitHubOidcConfig; fetcher?: typeof fetch };
+  connectors?: ConnectorRouteOptions;
 } = {}) {
   await assertRuntimeRole(pool);
   const { rows: [tokenMetadata] } = await pool.query<{ writable: boolean }>(
@@ -277,7 +284,14 @@ export async function buildServer(pool: Pool, options: {
   app.register((routes) => registerFindings(routes, projectRoute, withOrg, withProject));
   app.register((routes) => registerApprovals(routes, pool, limiter, withOrg));
   registerExceptions(app, projectRoute, withProject);
-  registerImports(app, pool, withProject, options.imports);
+  const imports = registerImports(app, pool, withProject, options.imports);
+  const key = options.connectors?.encryptionKey;
+  const connectorSync: SyncServices = { pool, imports, ...options.connectors?.sync };
+  const encryptionKey = key === undefined ? connectorEncryptionKey() : key;
+  if (encryptionKey) connectorSync.encryptionKey = encryptionKey;
+  if (options.connectors?.fetch) connectorSync.fetch = options.connectors.fetch;
+  app.decorate("connectorSync", connectorSync);
+  registerConnectorRoutes(app, projectRoute, withProject, connectorSync, options.connectors);
   registerTokenRoutes(app, pool, limiter);
   if (options.githubOidc) registerGitHubOidc(app, pool, options.githubOidc.config, options.githubOidc.fetcher);
 

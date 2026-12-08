@@ -7,6 +7,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { PoolClient, Pool } from "pg";
 import { setAuditActor } from "./audit.js";
 import { sha256, type Scope, type Token } from "./auth.js";
+import { ConnectorError, type ConnectorDocument } from "./connectors/types.js";
 import { setTenant, transaction } from "./db.js";
 import { fetchPublicDocument, FetchBlocked, type FetchPolicy } from "./fetch-source.js";
 import { invalid, Problem } from "./problem.js";
@@ -258,9 +259,14 @@ function applyEdits(proposed: Record<string, unknown>, edits: Record<string, unk
   return record;
 }
 
+export interface ConnectorImports {
+  store(db: PoolClient, scope: { org: string; project: string; connector: string; actor: string },
+    document: ConnectorDocument): Promise<{ enqueue?: () => void } | undefined>;
+}
+
 export function registerImports(
   app: FastifyInstance, pool: Pool, withProject: WithProject, options: ImportOptions = {},
-): void {
+): ConnectorImports {
   const limits = resolveLimits(options.limits);
   const extraction = options.extraction ?? (process.env.DIVINA_EXTRACTION === "on" ? "on" : "off");
   const fetchPolicy: FetchPolicy = { maxBytes: limits.maxSourceBytes, ...options.fetchPolicy };
@@ -276,6 +282,53 @@ export function registerImports(
   app.addHook("onClose", async () => { await queue.idle(); });
 
   const sourceRoute = `${projectRoute}/sources`;
+  const enqueue = (org: string, row: ImportRow, model: ModelClient) =>
+    queue.add(row.id, () => runExtraction(pool, org, row.id, model, app));
+
+  async function recoverInterruptedImports(db: PoolClient, org: string) {
+    await db.query("select pg_advisory_xact_lock(hashtextextended('document-extraction:' || $1, 0))", [org]);
+    await db.query(`
+      update imports set status = 'failed', error_code = 'interrupted', finished_at = statement_timestamp()
+      where org_id = $1 and status in ('queued', 'running') and started_at < statement_timestamp() - make_interval(mins => $3)
+        and not (id = any($2::uuid[]))`, [org, [...queue.inFlight], STALE_MINUTES]);
+  }
+
+  async function checkExtractionBudget(db: PoolClient, org: string) {
+    const { rows: [load] } = await db.query<{ recent: number; active: number; retry: number | null }>(`
+      select count(*) filter (where started_at > statement_timestamp() - interval '1 hour')::int as recent,
+             count(*) filter (where status in ('queued', 'running'))::int as active,
+             ceil(extract(epoch from (min(started_at) filter (where started_at > statement_timestamp() - interval '1 hour')
+               + interval '1 hour' - statement_timestamp())))::int as retry
+      from imports where org_id = $1 and extractor <> 'connector'`, [org]);
+    if (load!.active >= limits.activePerOrg) {
+      throw new Problem(429, "extraction_busy", "This organization already has the maximum number of extraction jobs running", { "retry-after": "30" });
+    }
+    if (load!.recent >= limits.extractionsPerHour) {
+      throw new Problem(429, "extraction_rate_limited", "Hourly extraction limit reached for this organization",
+        { "retry-after": String(Math.max(1, load!.retry ?? 60)) });
+    }
+  }
+
+  function checkExtractionSource(source: { sensitivity: Sensitivity; chars: number }, model: ModelClient) {
+    if (source.sensitivity === "restricted" && model.allowRestricted !== true) {
+      throw new Problem(403, "restricted_not_allowed",
+        "This source is restricted and the configured model client is not allowed to receive restricted documents");
+    }
+    if (source.chars > limits.maxExtractChars) {
+      throw new Problem(413, "source_too_large_for_extraction", `Source exceeds ${limits.maxExtractChars} characters`);
+    }
+  }
+
+  async function createImport(db: PoolClient, org: string, project: string, source: string, hash: Buffer,
+    actor: string, model: ModelClient | undefined, errorCode: string | null) {
+    const { rows: [row] } = await db.query<ImportRow>(`
+      insert into imports (org_id, project_id, source_document_id, extractor, status, content_sha256, requested_by,
+        error_code, finished_at)
+      values ($1, $2, $3, $4, $5, $6, $7, $8::text, case when $8::text is not null then statement_timestamp() end)
+      returning ${importColumns}`, [org, project, source, model && !errorCode ? `model:${model.id}` : "connector",
+      errorCode ? "failed" : "queued", hash, actor, errorCode]);
+    return row!;
+  }
 
   // ------------------------------------------------------------------ sources
 
@@ -304,7 +357,8 @@ export function registerImports(
       db, token, project, key, JSON.stringify(["source", input.title, input.kind, input.sensitivity, digest.toString("hex")]),
       async () => {
         const { rows: [existing] } = await db.query<SourceRow>(
-          `select ${sourceColumns} from source_documents where org_id = $1 and project_id = $2 and title = $3 for update`,
+          `select ${sourceColumns} from source_documents where org_id = $1 and project_id = $2 and title = $3
+             and connector_id is null for update`,
           [token.org_id, project, input.title]);
         if (!existing) {
           const { rows: [row] } = await db.query<SourceRow>(`
@@ -366,6 +420,7 @@ export function registerImports(
       if (!model) {
         throw new Problem(503, "extraction_unavailable", "No model client is configured (set ANTHROPIC_API_KEY)");
       }
+      await recoverInterruptedImports(db, token.org_id);
       const sourceId = uuidParam(request);
       const { rows: [source] } = await db.query<{
         id: string; sensitivity: Sensitivity; sha256: Buffer; chars: number;
@@ -373,19 +428,9 @@ export function registerImports(
           where org_id = $1 and project_id = $2 and id = $3 for update`, [token.org_id, project, sourceId]);
       if (!source) throw new Problem(404, "source_not_found", "Source not found in this project");
 
-      let enqueue: string | undefined;
+      let pending: ImportRow | undefined;
       const reply = await idempotent(db, token, project, key, JSON.stringify(["extract", sourceId, hex(source.sha256)]), async () => {
-        if (source.sensitivity === "restricted" && model.allowRestricted !== true) {
-          throw new Problem(403, "restricted_not_allowed",
-            "This source is restricted and the configured model client is not allowed to receive restricted documents");
-        }
-        if (source.chars > limits.maxExtractChars) {
-          throw new Problem(413, "source_too_large_for_extraction", `Source exceeds ${limits.maxExtractChars} characters`);
-        }
-        await db.query(`
-          update imports set status = 'failed', error_code = 'interrupted', finished_at = statement_timestamp()
-          where org_id = $1 and status in ('queued', 'running') and started_at < statement_timestamp() - make_interval(mins => $3)
-            and not (id = any($2::uuid[]))`, [token.org_id, [...queue.inFlight], STALE_MINUTES]);
+        checkExtractionSource(source, model);
         const { rows: [same] } = await db.query<ImportRow>(`
           select ${importColumns} from imports
           where org_id = $1 and source_document_id = $2 and status in ('queued', 'running', 'ready')
@@ -394,32 +439,13 @@ export function registerImports(
         if (same?.content_sha256?.equals(source.sha256)) {
           return { status: same.status === "ready" ? 200 : 202, body: { import: importBody(same, source.sha256), reused: true } };
         }
-        const { rows: [load] } = await db.query<{ recent: number; active: number; retry: number | null }>(`
-          select count(*) filter (where started_at > statement_timestamp() - interval '1 hour')::int as recent,
-                 count(*) filter (where status in ('queued', 'running'))::int as active,
-                 ceil(extract(epoch from (min(started_at) filter (where started_at > statement_timestamp() - interval '1 hour')
-                   + interval '1 hour' - statement_timestamp())))::int as retry
-          from imports where org_id = $1`, [token.org_id]);
-        if (load!.active >= limits.activePerOrg) {
-          throw new Problem(429, "extraction_busy", "This organization already has the maximum number of extraction jobs running", { "retry-after": "30" });
-        }
-        if (load!.recent >= limits.extractionsPerHour) {
-          throw new Problem(429, "extraction_rate_limited", "Hourly extraction limit reached for this organization",
-            { "retry-after": String(Math.max(1, load!.retry ?? 60)) });
-        }
-        const { rows: [row] } = await db.query<ImportRow>(`
-          insert into imports (org_id, project_id, source_document_id, extractor, status, content_sha256, requested_by)
-          values ($1, $2, $3, $4, 'queued', $5, $6) returning ${importColumns}`,
-          [token.org_id, project, sourceId, `model:${model.id}`, source.sha256, actorOf(token)]);
-        enqueue = row!.id;
-        return { status: 202, body: { import: importBody(row!, source.sha256), reused: false } };
+        await checkExtractionBudget(db, token.org_id);
+        pending = await createImport(db, token.org_id, project, sourceId, source.sha256, actorOf(token), model, null);
+        return { status: 202, body: { import: importBody(pending, source.sha256), reused: false } };
       });
-      return { reply, enqueue, org: token.org_id, model };
+      return { reply, pending, org: token.org_id, model };
     });
-    if (outcome.enqueue) {
-      const importId = outcome.enqueue;
-      queue.add(importId, () => runExtraction(pool, outcome.org, importId, outcome.model, app));
-    }
+    if (outcome.pending) enqueue(outcome.org, outcome.pending, outcome.model);
     return reply.code(outcome.reply.status).header("cache-control", "no-store")
       .header("location", `/v1/orgs/${request.params.org}/projects/${request.params.project}/imports/${(outcome.reply.body as { import: { id: string } }).import.id}`)
       .send(outcome.reply.body);
@@ -553,6 +579,41 @@ export function registerImports(
     });
     return reply.code(result.status).header("cache-control", "no-store").send(result.body);
   });
+  return {
+    async store(db, { org, project, connector, actor }, document) {
+      if (!document.externalId || !noControl(document.externalId) || !noControl(document.title) || !noControl(document.text)) {
+        throw new ConnectorError("invalid_response", "Connector document violates source limits");
+      }
+      const title = Array.from(document.title.trim() || "Untitled").slice(0, 200).join("");
+      const hash = createHash("sha256").update(document.text).digest();
+      const model = extraction === "on" ? modelClient() : undefined;
+      if (model?.allowRestricted) await recoverInterruptedImports(db, org);
+      const { rows: [source] } = await db.query<{ id: string; chars: number }>(`
+        insert into source_documents
+          (org_id, project_id, connector_id, external_id, title, kind, import_kind, uri, sha256, sensitivity, body, created_by)
+        values ($1, $2, $3, $4, $5, 'other', 'other', $6, $7, 'restricted', $8, $9)
+        on conflict (org_id, project_id, connector_id, external_id) where connector_id is not null do update
+        set title = excluded.title, body = excluded.body, sha256 = excluded.sha256, uri = excluded.uri,
+          version = source_documents.version + 1, updated_at = statement_timestamp()
+        where source_documents.sha256 is distinct from excluded.sha256
+        returning id, char_length(body) as chars`, [org, project, connector, document.externalId, title,
+        document.url ?? null, hash, document.text, actor]);
+      if (!source) return;
+
+      let errorCode: string | null = model ? null : "extraction_unavailable";
+      if (model) {
+        try {
+          checkExtractionSource({ ...source, sensitivity: "restricted" }, model);
+          await checkExtractionBudget(db, org);
+        } catch (error) {
+          if (!(error instanceof Problem)) throw error;
+          errorCode = error.code;
+        }
+      }
+      const row = await createImport(db, org, project, source.id, hash, actor, model, errorCode);
+      return model && !errorCode ? { enqueue: () => enqueue(org, row, model) } : {};
+    },
+  };
 }
 
 function uuidParam(request: Req): string {
@@ -646,7 +707,7 @@ async function runExtraction(pool: Pool, org: string, importId: string, model: M
         where org_id = $1 and id = $2`, [org, importId, JSON.stringify(stats)]);
     });
   } catch (error) {
-    app.log.error({ importId, errorName: error instanceof Error ? error.name : "unknown" }, "extraction failed");
+    app.log.error({ importId }, "extraction failed");
     await fail(error instanceof RestrictedDocumentError ? "restricted_not_allowed" : "extraction_failed");
   }
 }
