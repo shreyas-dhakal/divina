@@ -1,12 +1,15 @@
+import { ChevronRight } from "lucide-react"
 import Link from "next/link"
 
 import { Notice } from "@/components/app/notice"
+import { PageHeader } from "@/components/app/page-header"
 import { ProblemCard } from "@/components/app/problem"
 import { ApprovalFilterBar, ExceptionStatus, KindBadge, StateBadge } from "@/components/approvals/approval-bits"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { buttonVariants } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { context, humanClient, load } from "@/lib/review/server"
 import { formatTime, isApprovalKind, isApprovalState, withParams } from "@/lib/review/view"
+import { cn } from "@/lib/utils"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Approvals · Divina" }
@@ -21,45 +24,52 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   const result = await load("Cannot load approvals", () => client.listApprovals({ status, kind, cursor: q.cursor && /^[0-9a-f-]{36}$/i.test(q.cursor) ? q.cursor : undefined }), { human: true })
 
   return (
-    <div className="max-w-5xl">
-      <h1 className="mb-1 text-xl font-semibold">Approvals</h1>
-      <p className="mb-4 text-sm text-muted-foreground">
-        Promise changes, exceptions and repository edits waiting for a person. <Link href="/approvals/audit" className="underline underline-offset-4">Audit trail</Link>
-      </p>
+    <>
+      <PageHeader
+        title="Approvals"
+        description="Review requests for promise changes, exceptions and repository edits."
+        actions={<Link href="/approvals/audit" className={cn(buttonVariants({ variant: "outline" }))}>Audit trail</Link>}
+      />
       {q.error && <Notice kind="error">{q.error}</Notice>}
-      <>
-          <ApprovalFilterBar status={status} kind={kind} />
-          {result.state === "problem" && <ProblemCard problem={result.problem} />}
-          {result.state === "ok" && result.data.items.length === 0 && (
-            <Card><CardContent className="py-6 text-sm text-muted-foreground">No approvals match, or none are routed to you.</CardContent></Card>
-          )}
-          {result.state === "ok" && result.data.items.length > 0 && (
-            <>
-              <ul className="divide-y rounded-lg border" aria-label="Approvals">
-                {result.data.items.map((a) => (
-                  <li key={a.id}>
-                    <Link href={`/approvals/${a.id}`} className="block space-y-1 p-3 hover:bg-accent">
-                      <div className="flex flex-wrap items-center gap-2">
+      <ApprovalFilterBar status={status} kind={kind} />
+      {result.state === "problem" && <ProblemCard problem={result.problem} />}
+      {result.state === "ok" && result.data.items.length === 0 && (
+        <Card><CardContent className="text-muted-foreground">No approvals match, or none are routed to you.</CardContent></Card>
+      )}
+      {result.state === "ok" && result.data.items.length > 0 && (
+        <>
+          <Card className="py-0">
+            <ul className="divide-y" aria-label="Approvals">
+              {result.data.items.map((a) => (
+                <li key={a.id}>
+                  <Link href={`/approvals/${a.id}`} className="group flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-5">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-mono font-medium wrap-anywhere">{a.promiseId}</span>
                         <StateBadge state={a.state} />
                         <KindBadge kind={a.kind} />
-                        <span className="font-mono text-sm">{a.promiseId}</span>
-                        <span className="text-xs text-muted-foreground">requested {formatTime(a.requestedAt)}</span>
                         <ExceptionStatus approval={a} />
                       </div>
-                      <p className="text-sm">{a.summary}</p>
-                      <p className="text-xs text-muted-foreground">Routed to {a.routedRole}{a.requiredDecisions > 1 ? `, ${a.requiredDecisions} decisions needed` : ""}</p>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              {result.data.nextCursor && (
-                <Link href={withParams("/approvals", { status, kind: kind === "all" ? undefined : kind, cursor: result.data.nextCursor })} className="mt-3 inline-block text-sm underline underline-offset-4">
-                  More
-                </Link>
-              )}
-            </>
+                      <p className="wrap-anywhere">{a.summary}</p>
+                      <p className="text-xs text-muted-foreground wrap-anywhere">
+                        Requested {formatTime(a.requestedAt)} · Routed to {a.routedRole}{a.requiredDecisions > 1 ? `, ${a.requiredDecisions} decisions needed` : ""}
+                      </p>
+                    </div>
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          {result.data.nextCursor && (
+            <div className="mt-4">
+              <Link href={withParams("/approvals", { status, kind: kind === "all" ? undefined : kind, cursor: result.data.nextCursor })} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+                More approvals
+              </Link>
+            </div>
           )}
-      </>
-    </div>
+        </>
+      )}
+    </>
   )
 }

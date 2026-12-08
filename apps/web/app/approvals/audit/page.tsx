@@ -1,9 +1,14 @@
+import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
 
+import { Notice } from "@/components/app/notice"
+import { PageHeader } from "@/components/app/page-header"
 import { ProblemCard } from "@/components/app/problem"
 import { AuditTable } from "@/components/approvals/approval-bits"
 import { Badge } from "@/components/ui/badge"
+import { buttonVariants } from "@/components/ui/button"
 import { context, humanClient, load } from "@/lib/review/server"
+import { cn } from "@/lib/utils"
 
 export const dynamic = "force-dynamic"
 export const metadata = { title: "Audit trail · Divina" }
@@ -22,20 +27,28 @@ export default async function AuditPage() {
   const events = audit.state === "ok" ? [...audit.data.events].reverse() : []
 
   return (
-    <div className="max-w-5xl">
-      <Link href="/approvals" className="text-sm text-muted-foreground underline-offset-4 hover:underline">← Approvals</Link>
-      <div className="mt-2 mb-1 flex flex-wrap items-center gap-2">
-        <h1 className="text-xl font-semibold">Audit trail</h1>
-        {chain.state === "ok" && (chain.data.valid ? <Badge variant="secondary">chain verified</Badge> : <Badge variant="destructive">chain broken</Badge>)}
-        {chain.state === "problem" && <Badge variant="outline">chain not verified</Badge>}
-      </div>
-      <p className="mb-4 text-sm text-muted-foreground">
-        Every approval request, decision and exception, newest first.
-        {audit.state === "ok" && audit.data.truncated && ` Showing the latest ${SHOWN}; export the full trail with the API.`}{" "}
-        Verification is the server&apos;s own hash-chain check. It cannot detect a rewrite by the database owner.
-      </p>
-      {chain.state === "problem" && <p className="mb-4 text-sm text-destructive">{chain.problem.detail}</p>}
+    <>
+      <Link href="/approvals" className={cn(buttonVariants({ variant: "ghost", size: "sm", className: "mb-3 -ml-2 text-muted-foreground" }))}>
+        <ArrowLeft data-icon="inline-start" aria-hidden="true" /> Approvals
+      </Link>
+      <PageHeader
+        title="Audit trail"
+        description={
+          <>
+            Every approval request, decision and exception, newest first.
+            {audit.state === "ok" && audit.data.truncated && ` Showing the latest ${SHOWN}; export the full trail with the API.`}{" "}
+            Verification is the server&apos;s own hash-chain check. It cannot detect a rewrite by the database owner.
+          </>
+        }
+        actions={
+          <>
+            {chain.state === "ok" && (chain.data.valid ? <Badge variant="secondary">chain verified</Badge> : <Badge variant="destructive">chain broken</Badge>)}
+            {chain.state === "problem" && <Badge variant="outline">chain not verified</Badge>}
+          </>
+        }
+      />
+      {chain.state === "problem" && <Notice kind="error">{chain.problem.detail}</Notice>}
       <AuditTable events={events} />
-    </div>
+    </>
   )
 }
