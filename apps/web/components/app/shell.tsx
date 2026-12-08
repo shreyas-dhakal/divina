@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { config, getSession } from "@/lib/server-session"
 
-const soon = ["Sources", "Report"]
+const soon: string[] = []
 
 export async function Shell({ children }: { children: React.ReactNode }) {
   const cfg = config()
@@ -33,6 +33,12 @@ export async function Shell({ children }: { children: React.ReactNode }) {
                 {name}
               </Link>
             ))}
+            <Link href="/sources" className="rounded-md px-2 py-1.5 text-sm font-medium hover:bg-accent hover:text-accent-foreground">
+              Sources
+            </Link>
+            <Link href="/reports" className="rounded-md px-2 py-1.5 text-sm font-medium hover:bg-accent hover:text-accent-foreground">
+              Report
+            </Link>
             {soon.map((name) => (
               <span
                 key={name}

@@ -29,4 +29,4 @@ export function proxy(request: NextRequest) {
   return NextResponse.redirect(new URL("/login", request.url))
 }
 
-export const config = { matcher: ["/login", "/promises/:path*", "/settings/:path*"] }
+export const config = { matcher: ["/login", "/promises/:path*", "/settings/:path*", "/sources/:path*", "/reports/:path*"] }

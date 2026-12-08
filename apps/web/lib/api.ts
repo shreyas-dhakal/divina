@@ -167,6 +167,10 @@ export function createClient(o: ClientOptions) {
   const json = { "content-type": "application/json" }
   const promises = `/v1/orgs/${org}/projects/${project}/promises`
   return {
+    /** Low-level typed request for modules that add their own endpoints (sources, reports). */
+    request,
+    /** Base paths for the signed-in org and project. */
+    paths: { org: `/v1/orgs/${org}`, project: `/v1/orgs/${org}/projects/${project}` },
     /** All active promises for the project: follows cursors to the end. */
     async listPromises(): Promise<HostedPromise[]> {
       const all: HostedPromise[] = []
