@@ -3,7 +3,7 @@ import type { ActionProblem } from "@/app/connector-actions"
 /** The server's message verbatim (credentials already scrubbed), its code, and what to do about a missing key. */
 export function ProblemText({ problem }: { problem: ActionProblem }) {
   return (
-    <div role="alert" className="space-y-1 rounded-md border border-destructive p-3 text-sm">
+    <div role="alert" className="space-y-1 rounded-md border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-sm">
       <p>{problem.message}</p>
       {(problem.code || problem.status) && (
         <p className="font-mono text-xs text-muted-foreground">

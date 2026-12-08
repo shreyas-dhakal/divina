@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
+import { PageHeader } from "@/components/app/page-header"
 import { CodeStatusBadge, EnforceBadge, ErrorList, SeverityBadge } from "@/components/app/promise-bits"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { codeStatus, describeLiteral, literalSentence } from "@/lib/anchors"
@@ -33,14 +34,13 @@ export default async function PromiseDetail({ params }: { params: Promise<{ id: 
   const literals = (a?.literals ?? []).map(describeLiteral)
 
   return (
-    <div className="max-w-3xl space-y-4">
-      <Link href="/promises" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
+    <div className="max-w-3xl space-y-6">
+      <Link href="/promises" className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
         ← All promises
       </Link>
-      <div>
-        <h1 className="font-mono text-xl font-semibold">{p.id}</h1>
-        <p className="mt-1">{p.promise}</p>
-        <div className="mt-2 flex flex-wrap gap-1">
+      <div className="space-y-3">
+        <PageHeader title={p.id} description={p.promise} />
+        <div className="-mt-5 flex flex-wrap gap-1.5">
           <SeverityBadge severity={p.severity} />
           <EnforceBadge enforce={p.enforce} />
           <CodeStatusBadge status={codeStatus(p)} />
@@ -51,7 +51,7 @@ export default async function PromiseDetail({ params }: { params: Promise<{ id: 
           <CardTitle>Details</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
+          <dl className="grid grid-cols-[8rem_1fr] gap-y-2.5 text-sm">
             <dt className="text-muted-foreground">Owner</dt>
             <dd>{p.owner ?? "-"}</dd>
             <dt className="text-muted-foreground">Source</dt>
