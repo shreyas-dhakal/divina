@@ -33,7 +33,7 @@ grant insert on promises, promise_revisions, promise_anchors, idempotency_keys,
   sync_baselines, sync_baseline_entries, sync_baseline_members, promise_sources, source_documents, imports, import_candidates, import_unconverted to divina_app;
 grant update (current_rev) on promises to divina_app;
 grant update (response) on idempotency_keys to divina_app;
-grant update (body, sha256, uri, version, updated_at) on source_documents to divina_app;
+grant update (title, body, sha256, uri, version, updated_at) on source_documents to divina_app;
 grant update (status, stats, error_code, finished_at) on imports to divina_app;
 grant update (state, proposed, edited_by, resolved_by_actor, resolved_at, resulting_promise_id, reject_reason)
   on import_candidates to divina_app;
@@ -79,9 +79,15 @@ grant usage on sequence audit_events_seq_seq to divina_app;
 grant select on connectors, connector_runs to divina_app;
 grant insert (id, org_id, project_id, connector_type, name, config, credentials_sealed, enabled, created_by)
   on connectors to divina_app;
-grant update (name, config, credentials_sealed, enabled, updated_at, sync_cursor, last_sync_at, last_status, last_error_code)
+grant update (name, config, credentials_sealed, enabled, updated_at, sync_cursor, sync_started_at, sync_page_size,
+  last_sync_at, last_status, last_error_code)
   on connectors to divina_app;
 grant delete on connectors to divina_app;
 grant insert (id, connector_id, org_id, project_id, started_at, status) on connector_runs to divina_app;
 grant update (finished_at, status, items_seen, items_new, error_code) on connector_runs to divina_app;
 grant execute on function public.audit_connector_checked(uuid, text, boolean, text) to divina_app;
+grant execute on function public.due_connectors(integer) to divina_app;
+grant select on support_tickets to divina_app;
+grant insert (org_id, project_id, connector_id, external_id, tags, created_at, subject_masked, body_masked, requester_ref)
+  on support_tickets to divina_app;
+grant update (tags, subject_masked, body_masked, requester_ref) on support_tickets to divina_app;

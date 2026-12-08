@@ -7,8 +7,9 @@ import { TokenLimiter } from "../auth.js";
 import { databaseCode } from "../db.js";
 import { invalid, Problem } from "../problem.js";
 import type { WithProject } from "../server.js";
-import { connectorEncryptionKey, openCredentials, sealCredentials } from "./credentials.js";
+import { openCredentials, sealCredentials } from "./credentials.js";
 import { getConnector, listConnectorTypes } from "./registry.js";
+import { startConnectorSync, type SyncServices } from "./sync.js";
 import { ConnectorConfigError, ConnectorError, type ConnectorCredentials } from "./types.js";
 
 export interface ConnectorRouteOptions {
@@ -18,6 +19,8 @@ export interface ConnectorRouteOptions {
   encryptionKey?: Buffer | null;
   checkTimeoutMs?: number;
   checksPerMinute?: number;
+  /** Injectable connector lookup and run bounds for tests. */
+  sync?: Pick<SyncServices, "getConnector" | "maxPages" | "maxItems" | "timeoutMs">;
 }
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
@@ -100,14 +103,21 @@ function readConfig(input: unknown, type: string): unknown {
   return input;
 }
 
-export function registerConnectorRoutes(app: FastifyInstance, base: string, withProject: WithProject, options: ConnectorRouteOptions = {}): void {
+export function registerConnectorRoutes(app: FastifyInstance, base: string, withProject: WithProject, sync: SyncServices,
+  options: ConnectorRouteOptions = {}): void {
   const route = `${base}/connectors`;
   type Params = { org: string; project: string; id?: string };
-  const key = options.encryptionKey === undefined ? connectorEncryptionKey() : options.encryptionKey ?? undefined;
+  const key = sync.encryptionKey;
   const timeoutMs = options.checkTimeoutMs ?? 15_000;
   const checkLimiter = new TokenLimiter(options.checksPerMinute ?? 20, 60_000, "Connector check rate limit exceeded", 10_000);
   const timer = setInterval(() => checkLimiter.sweep(), 60_000).unref();
-  app.addHook("onClose", async () => clearInterval(timer));
+  const shutdown = new AbortController();
+  const running = new Set<Promise<unknown>>();
+  app.addHook("preClose", async () => {
+    clearInterval(timer);
+    shutdown.abort();
+  });
+  app.addHook("onClose", async () => { await Promise.all(running); });
 
   const requireKey = (): Buffer => {
     if (!key) {
@@ -204,6 +214,10 @@ export function registerConnectorRoutes(app: FastifyInstance, base: string, with
         const { rows: [row] } = await client.query<ConnectorRow>(
           `update connectors set name = coalesce($4, name), config = coalesce($5::jsonb, config),
              enabled = coalesce($6, enabled), credentials_sealed = coalesce($7, credentials_sealed),
+             sync_cursor = case when $5 is null or $5::jsonb = config then sync_cursor end,
+             sync_started_at = case when $5 is null or $5::jsonb = config then sync_started_at end,
+             sync_page_size = case when $5 is null or $5::jsonb = config then sync_page_size end,
+             last_sync_at = case when $5 is null or $5::jsonb = config then last_sync_at end,
              updated_at = statement_timestamp()
            where org_id = $1 and project_id = $2 and id = $3 returning ${columns}`,
           [token.org_id, project, connectorId, input.name === undefined ? null : readName(input.name), config,
@@ -226,6 +240,30 @@ export function registerConnectorRoutes(app: FastifyInstance, base: string, with
       if (!rowCount) throw notFound();
     });
     return reply.code(204).header("cache-control", "no-store").send();
+  });
+
+  app.post<{ Params: Params }>(`${route}/:id/sync`, async (request, reply) => {
+    const connectorId = id(request);
+    const scope = await withProject(request, ["admin"], async (client, token, project) => {
+      const { rows: [row] } = await client.query<{ enabled: boolean }>(
+        "select enabled from connectors where org_id = $1 and project_id = $2 and id = $3",
+        [token.org_id, project, connectorId]);
+      if (!row) throw notFound();
+      if (!row.enabled) throw new Problem(409, "connector_disabled", "Connector is disabled");
+      requireKey();
+      return { org: token.org_id, project, actor: `token:${token.id}` };
+    }, true);
+    const started = await startConnectorSync({ ...sync, ...scope, signal: shutdown.signal }, connectorId, "manual");
+    reply.header("cache-control", "no-store");
+    if ("skipped" in started) {
+      if (started.skipped === "disabled") throw new Problem(409, "connector_disabled", "Connector is disabled");
+      return reply.send(started);
+    }
+    const completion = started.completion.catch(() => {
+      request.log.error({ runId: started.run.id }, "could not record connector sync outcome");
+    }).finally(() => running.delete(completion));
+    running.add(completion);
+    return reply.code(202).send({ run: started.run });
   });
 
   app.post<{ Params: Params }>(`${route}/:id/check`, async (request, reply) => {

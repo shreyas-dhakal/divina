@@ -399,23 +399,37 @@ grant update (revoked_at, revoked_by_token) on api_tokens to divina_app;
 
 ## Connectors
 
-A connector links one project to an external system (Confluence, Freshdesk, Google Drive, HubSpot, Intercom, Notion, Salesforce, SharePoint, Stripe, Zendesk). This section is the registry, credential storage and admin API only; nothing runs a sync yet. The contract is in [src/connectors/types.ts](src/connectors/types.ts). Migration `0090` adds `connectors` and `connector_runs` (tenant RLS, column-level runtime grants). Every route is under `/v1/orgs/{org}/projects/{project}/connectors`, requires a bearer token with the `admin` scope on that project (`403` otherwise), and answers `Cache-Control: no-store`.
+A connector links one project to an external system (Confluence, Freshdesk, Google Drive, HubSpot, Intercom, Notion, Salesforce, SharePoint, Stripe, Zendesk). Every route is under `/v1/orgs/{org}/projects/{project}/connectors`, requires a bearer token with the `admin` scope on that project (`403` otherwise), and answers `Cache-Control: no-store`. [Connector contract](src/connectors/types.ts)
 
 | Route | Behavior |
 | --- | --- |
 | `GET …/connectors/connector-types` | `{ items: [{ id, kind, displayName }] }` from the static registry. |
 | `POST …/connectors` | Body `{ type, name, config, credentials: { token, extra? } }`. `type` must be registered, `config` goes through the connector's `validateConfig` (`400` with its message), `name` is 1 to 80 characters and unique per project (`409 connector_name_conflict`). Returns `201` with the connector. Accepts `Idempotency-Key` (same key and body replays the response, a different body answers `409 idempotency_conflict`). |
 | `GET …/connectors`, `GET …/connectors/{id}` | `id`, `type`, `kind`, `name`, `config`, `enabled`, `lastSyncAt`, `lastStatus`, `lastErrorCode`, `createdAt`. Never a credential or the sealed bytes. |
-| `PATCH …/connectors/{id}` | Partial update of `name`, `config` (re-validated), `enabled` and `credentials` (rotation). |
-| `DELETE …/connectors/{id}` | Removes the connector and its runs (`204`). |
+| `PATCH …/connectors/{id}` | Partial update of `name`, `config` (re-validated), `enabled` and `credentials` (rotation). A config change resets incremental sync for the new scope. |
+| `DELETE …/connectors/{id}` | Removes the connector, its runs and its support tickets (`204`). Previously imported sources and accounts are retained. |
 | `POST …/connectors/{id}/check` | Opens the credentials and calls the connector's `check()` with a 15 second timeout. Returns `200 { ok: true }` or `200 { ok: false, code }` where `code` is a connector error code (`auth_failed`, `rate_limited`, `upstream_error`, `not_found`, `invalid_response`, `aborted`) or `invalid_config`. Upstream bodies and credentials are never echoed. Limited to 20 checks per token per minute (`429`). |
+| `POST …/connectors/{id}/sync` | Starts a background sync and returns `202 { "run": { "id": "<uuid>", "status": "running", "startedAt": "<ISO 8601>" } }`. Returns `409 connector_disabled` if the connector is disabled or `200 { "skipped": "already_running" }` if another run holds the lock. Poll the runs endpoint for the outcome. |
 | `GET …/connectors/{id}/runs` | Run history, newest first: `id`, `startedAt`, `finishedAt`, `status`, `itemsSeen`, `itemsNew`, `errorCode`. Query `limit` (1 to 200, default 50) and `cursor` (the `nextCursor` of the previous page). |
 
-Audit events (hash-chained, written by an owner trigger so no path skips them): `connector.created`, `connector.updated`, `connector.credentials_rotated`, `connector.deleted` and `connector.checked`. Payloads hold only the project, type, name, enabled flag and check outcome, never credentials.
+The hash-chained audit log records connector changes and checks. The `connector.sync_started` and `connector.sync_finished` events contain run status and item counts.
+
+### Sync behavior
+
+The runner commits each page with its checkpoint. A new run resumes from the last committed cursor. Runs stop after at most 50 pages, 5,000 items, or 10 minutes. Reaching a limit is a successful partial run. When the connector reaches the end, the runner clears the cursor and records the start of the scan as `lastSyncAt` for the next incremental query. An `auth_failed` result disables the connector. Rotate the credentials and re-enable it with `PATCH`. A `rate_limited` result keeps the checkpoint for the next run.
+
+Connector documents are restricted and versioned by connector item identity and content hash. The import uses the existing extraction settings and limits. If extraction is unavailable or refused, the source and its failed import are visible through the sources API. Request extraction from that source again when the model and limits permit. Successful extraction creates proposed candidates for human review.
+
+Account connectors upsert the organization's directory by `external_ref`. Ticket connectors store advisory evidence in `support_tickets` with tenant RLS. They mask email addresses, phone numbers and long digit runs in subjects and bodies and limit stored bodies to 2,000 characters.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `DIVINA_CONNECTOR_SYNC_INTERVAL_MINUTES` | unset | Set a positive integer to enable the scheduler. Each tick considers enabled connectors that have never completed a scan or whose `lastSyncAt` is at least this many minutes old. |
+| `DIVINA_CONNECTOR_SYNC_CONCURRENCY` | `2` | Maximum simultaneous scheduled runs per server process. A Postgres lock enforces one run per connector across manual triggers and scheduled runs on all processes. |
 
 ### Credential encryption
 
-Credentials are sealed with AES-256-GCM, bound to the organization, project and connector id, and stored in `credentials_sealed`. Set `DIVINA_CONNECTOR_ENCRYPTION_KEY` to a stable 32-byte base64url key from your secret manager (same format as `DIVINA_WEBHOOK_ENCRYPTION_KEY`; use a different key). Without it, creating a connector, rotating credentials and `check` answer `503 connector_encryption_unavailable`; list, get, rename, enable or disable and delete keep working. A malformed key stops the server at startup.
+Credentials are sealed with AES-256-GCM, bound to the organization, project and connector id, and stored in `credentials_sealed`. Set `DIVINA_CONNECTOR_ENCRYPTION_KEY` to a stable 32-byte base64url key from your secret manager (same format as `DIVINA_WEBHOOK_ENCRYPTION_KEY`). Use a different key for each. Creating a connector, rotating credentials, checking and manually syncing return `503 connector_encryption_unavailable` when the key is unset. A malformed key stops the server at startup.
 
 Key rotation caveat: there is no key identifier or re-wrapping yet. Replacing the key makes every stored credential unreadable (`check` answers `409 credentials_unreadable`) until each connector's credentials are rotated with `PATCH`. To change the key, set the new one and re-enter every connector's credentials. Keep the key out of database backups.
 

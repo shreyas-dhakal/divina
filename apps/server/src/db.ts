@@ -19,6 +19,20 @@ export async function transaction<T>(
   const client = await pool.connect();
   let discard = false;
   try {
+    return await clientTransaction(client, run, readOnly, () => { discard = true; });
+  } finally {
+    client.release(discard);
+  }
+}
+
+/** Run a transaction on a connection whose lifetime is managed by the caller. */
+export async function clientTransaction<T>(
+  client: PoolClient,
+  run: (client: PoolClient) => Promise<T>,
+  readOnly: boolean,
+  onRollbackFailure: () => void,
+): Promise<T> {
+  try {
     await client.query(readOnly ? "begin isolation level repeatable read read only" : "begin");
     await client.query("set local search_path = public, pg_temp");
     const result = await run(client);
@@ -28,11 +42,9 @@ export async function transaction<T>(
     try {
       await client.query("rollback");
     } catch {
-      discard = true;
+      onRollbackFailure();
     }
     throw error;
-  } finally {
-    client.release(discard);
   }
 }
 
